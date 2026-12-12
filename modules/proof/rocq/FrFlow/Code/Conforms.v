@@ -1,20 +1,24 @@
-(** An execution of code read as trees.
+(** An execution of the code.
 
     A model speaks of an execution: the event at each moment (`FrFlow.Executions`, generated from the model's
-    vocabulary). Here is what it is for an execution to be one of some code, read from its TASTy as trees
-    (`FrFlow.Scala.Tree`) whose meaning is `FrFlow.Scala.Meaning`.
+    vocabulary). Here is what it is for an execution to be one of some code (`conforms`, `runs`): the code is
+    the table of what its files define, and what is known of its classes, with the program each call of it
+    runs (`Naming.classes`, `run`).
 
     It is said call by call. A call of a method of the code, or of a function the code wrote, is made by one
     actor; the events that actor makes directly inside the call are the steps of the method's program, in
-    order, one event for each operation: an object made, a field read or written, a call made and its response.
-    Events of other actors, and events inside the calls the call makes, come between; nothing is said here of
-    how they interleave. A call of what is outside the code (the JDK, a class not read) is an event with any
-    response: what it gives is what the model assumes of it. Code with no meaning here (`Chaos`) may make any
-    event.
+    order, one event for each operation: an object made, a field read or written, a call made and its response
+    (`op_event`, `takes`, `follows`). Events of other actors, and events inside the calls the call makes, come
+    between; nothing is said here of how they interleave. A call of what is outside the code (the JDK, a class
+    not read) is an event with any response: what it gives is what the model assumes of it. Code with no
+    meaning here (`Chaos`) may make any event.
 
-    The execution's values are the code's by a naming: each value of the execution names at most one value of
-    the code, and each value of the code has at most one name. Numbers, texts, truth values and unit are named
-    by themselves. *)
+    Each kind of call of the code has its law (`method_calls`, `module_calls`, `value_calls`, `function_calls`,
+    `constructor_calls`). The other laws say that a call of the code is no event made and responded to at once,
+    that an object is made once and a call responded to once, what a thread reads of a variable, and that the
+    objects of the code's classes are touched only in calls of the code (`fields_private`).
+
+    The execution's values are the code's by a naming, which is in `Naming.v` and exported from here. *)
 
 From FrFlow Require Import Executions.
 From Stdlib Require Import String List ZArith Bool Ascii.
@@ -22,160 +26,9 @@ Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
 Require Import FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Table FrFlow.Scala.Value.
 Require Import FrFlow.Scala.Meaning FrFlow.Scala.Library FrFlow.Code.Outside.
 Require FrFlow.Scala.Jdk.
+Require Export FrFlow.Code.Naming.
 Import ListNotations.
 Open Scope string_scope.
-
-Definition res : Type := Machine.res code obj.
-Definition program : Type := Machine.P code obj res.
-
-(** ** Names *)
-
-(** Which value of the code a value of the execution is, and the class of the object at each place. What the
-    JDK throws is known by its class alone, here as in the code's values. *)
-Record naming := Naming {
-  val_of : Value -> option val;
-  class_at : nat -> string;
-  of_unit : val_of Value_Unit_ = Some VUnit;
-  of_bool : forall b : bool, val_of (Value_Bool_ (b = true)) = Some (VBool b);
-  of_int : forall z, val_of (Value_Int_ z) = Some (vint z);
-  of_str : forall s, val_of (Value_Str s) = Some (vstr s);
-  of_thrown : forall cls, val_of (Value_Thrown cls) = Some (VExn (made_exn cls));
-  of_null : val_of Value_Null = Some vnull;
-  one_name : forall x y v, val_of x = Some v -> val_of y = Some v -> x = y;
-  ref_class : forall x c r, val_of x = Some (vref c r) -> class_at r = c }.
-
-Definition names (N : naming) (x : Value) (v : val) : Prop := val_of N x = Some v.
-
-Lemma names_one (N : naming) x v w : names N x v -> names N x w -> v = w.
-Proof. unfold names. intros H1 H2. rewrite H1 in H2. injection H2. auto. Qed.
-
-(** What was thrown, as a value. *)
-Definition thrown (x : exn) : val := match x with Thrown cls r => vref cls r | _ => VExn x end.
-
-(** A response is the result. *)
-Definition gives (N : naming) (a : Response) (x : res) : Prop :=
-  match a, x with
-  | Response_Returned y, inr v => names N y v
-  | Response_Threw y, inl e => names N y (thrown e)
-  | _, _ => False
-  end.
-
-(** ** Types
-
-    What the JVM keeps of types, as far as a proof needs it: a truth value, a number and unit are those. What
-    is known of a class the code mentions is read from its class file where the code is read (`classes`):
-    whether its objects are known by their identity, whether it is a class of what is thrown, and which method
-    a function is called by where it is taken as an interface. Of any other type nothing is said. *)
-
-Record classes := Classes {
-  identities : list string;    (* classes of the JDK that keep `Object`'s `equals`: an object is itself, no data *)
-  throwables : list string;    (* classes of what is thrown *)
-  functions : list string;     (* the one method of each interface a function is taken as: its class and name *)
-  heirs : list string;         (* classes outside the JDK below one known by its identity, or functions *)
-  objects : list string;       (* classes above an object the code names: a Scala `object` is a value of them *)
-  bodies : code -> option (val -> program) }.   (* what a call runs, where the code is given as programs *)
-
-Definition reference (known : classes) (cls : string) : bool := existsb (String.eqb cls) (identities known).
-
-Definition identity (v : val) : Prop :=
-  match v with
-  | VTid _ | VObj (Ext _ _) | VObj Null => True
-  | VObj (Ref c _) => is_var c = false /\ c <> lazy_class   (* an object: not the place of a variable *)
-  | _ => False
-  end.
-
-(** A type that says nothing of what its values are (`Any`, a value passed where any is taken), and the class
-    of an object that is alone of its class. *)
-Definition general (cls : string) : bool :=
-  existsb (String.eqb cls) ["java.lang.Object"; "scala.Any"; "scala.AnyRef"; "scala.AnyVal"; "scala.Nothing";
-    "scala.Null"; "scala.Matchable"; "scala.runtime.BoxedUnit"].
-
-Fixpoint module_class (cls : string) : bool :=
-  match cls with
-  | EmptyString => false
-  | String c EmptyString => Ascii.eqb c "$"%char
-  | String _ rest => module_class rest
-  end.
-
-(** Scala's own types of functions, of the arities code is read with. *)
-Definition function_class (cls : string) : bool :=
-  existsb (String.eqb cls) ["scala.Function0"; "scala.Function1"; "scala.Function2"; "scala.Function3";
-    "scala.Function4"; "scala.Function5"; "scala.ContextFunction1"; "scala.ContextFunction2";
-    "scala.ContextFunction3"].
-
-(** A class of what is thrown, and a value of one: none, or an exception. *)
-Definition throwable (known : classes) (cls : string) : bool := existsb (String.eqb cls) (throwables known).
-
-(** A value of any class is itself where a name holds it (the place of a variable and an argument passed by
-    name are values of no class): that much is said even of a type that says nothing else. A set of Scala that
-    does not change is the data it is made of; an option is none, some value (itself where a name holds it,
-    as any value of a class is), or no object. A value of any
-    other class is also one a call can be made on: neither unit nor an object named alone, but where the
-    class is above an object the code names (`objects`): a Scala `object` is a value of the classes its class
-    inherits from, and the code read passes some as such. That no other class has one among its values is
-    assumed of what calls the code. A value of a type
-    of functions is a function made where it is written (in the code or outside it), itself where a name holds
-    it (no method that a name alone calls), or an object of a class of the code that is one. A value of a class
-    of the JDK known by its identity is an object of the code only where the code has a class below it. *)
-Definition of_class (known : classes) (cls : string) (v : val) : Prop :=
-  if String.eqb cls "scala.Unit" then v = VUnit
-  else if String.eqb cls "scala.Boolean" then exists b, v = VBool b
-  else if String.eqb cls "scala.Int" then exists z, v = vint z
-  else if reference known cls then identity v /\ forall c r, v = vref c r -> In c (heirs known)
-  else if general cls || module_class cls then held v = oret v
-  else if throwable known cls then v = vnull \/ exists e, Jdk.as_exn v = Some e
-  else if String.eqb cls c_set then exists xs, v = vdata c_set [VList xs]
-  else if function_class cls then
-    (exists d e g, v = VCode (Fn d e g) /\ held v = oret v) \/ (exists c r, v = vref c r /\ In c (heirs known))
-  else if String.eqb cls "scala.Option" then
-    v = Library.none \/ (exists x, v = Library.some x /\ held x = oret x) \/ v = vnull
-  else if existsb (String.eqb cls) (objects known)
-    then held v = oret v /\ (receiver v = [v] \/ exists m, v = VObj (Module m))
-    else held v = oret v /\ receiver v = [v].
-
-Lemma identity_receiver (v : val) : identity v -> receiver v = [v].
-Proof.
-  destruct v as [| | | | o | |]; try contradiction; try reflexivity. destruct o; try contradiction; reflexivity.
-Qed.
-
-(** A reference is itself where a name holds it: no variable to read, no function to call. *)
-Lemma held_identity (v : val) : identity v -> held v = oret v.
-Proof.
-  destruct v as [| | | | o | |]; try contradiction; try reflexivity. destruct o; try contradiction; try reflexivity.
-  intros [H1 H2]. unfold held. rewrite H1, (proj2 (String.eqb_neq _ _) H2). reflexivity.
-Qed.
-
-(** What a signature says a definition gives: what follows its last colon. *)
-Fixpoint after_last (s : string) : option string :=
-  match s with
-  | EmptyString => None
-  | String c rest =>
-      match after_last rest with
-      | Some r => Some r
-      | None => if Ascii.eqb c ":"%char then Some rest else None
-      end
-  end.
-
-Definition returns (known : classes) (method : string) (x : res) : Prop :=
-  match x with
-  | inr v => match after_last method with Some cls => of_class known cls v | None => True end
-  | inl (Thrown cls r) => identity (vref cls r)
-  | inl _ => True
-  end.
-
-(** The method a function is called by where the code applies it itself (a local method called by its name, a
-    function it holds applied): one name, whatever interface the function is of. What applies it from outside
-    the code names the interface's method. *)
-Definition function_apply : string := "scala.Function apply".
-
-(** A call of a function is by the method of the interface it is taken as: of Scala's own function types, or
-    of an interface with one method. Of these a call runs the function's body. *)
-Definition applies (known : classes) (method : string) : bool :=
-  existsb (fun p => String.prefix p method) (["scala.Function0 apply "; "scala.Function1 apply ";
-    "scala.Function2 apply "; "scala.Function3 apply "; "scala.ContextFunction1 apply ";
-    "scala.ContextFunction2 apply "; function_apply] ++ functions known).
-
-Definition by_name_apply : string := "scala.Function0 apply :java.lang.Object".
 
 Section Conforms.
 
@@ -185,10 +38,10 @@ Section Conforms.
   Variable known : classes.
   (** What a call runs: the program the code has for it (`bodies`: its function, run step after step).
       Of what the code has none for, anything may happen. *)
-  Definition run (c : code) (arg : val) : program :=
+  Definition run (c : code) (arg : val) : program res :=
     match bodies known c with
     | Some p => p arg
-    | None => chaos_res "a call of what the code has no function for"
+    | None => stuck_call "a call of what the code has no function for"
     end.
 
   Variable N : naming.
@@ -208,17 +61,22 @@ Section Conforms.
     | _ => None
     end.
 
+  (** A value is of the class of what the field holds, where that class is known. *)
   Definition field_typed (cls name : string) (v : val) : Prop :=
     match field_class cls name with Some c => of_class known c v | None => True end.
 
   (** The object at a place, as the execution names it. *)
   Definition at_place (y : Value) (r : nat) : Prop := names N y (vref (class_at N r) r).
 
+  (** The fields an object is made with, as the execution names them: each by its label, with the name of what
+      it holds. *)
   Definition holding (cls : string) (fields : list (string * val)) (hs : list Executions.Held) : Prop :=
     Forall2 (fun fv h => Held_field h = field_label cls (fst fv) /\ names N (Held_value h) (snd fv)) fields hs.
 
   (** ** The event of an operation *)
 
+  (** The event an operation is, in the call made at `i` by `a`, with what the operation gives: an object made,
+      a field read, marked, written or entered. No other operation is an event here. *)
   Definition op_event (a : Value) (i : Z) {X : Type} (o : Machine.op code obj X) : X -> Event -> Prop :=
     match o in Machine.op _ _ X return X -> Event -> Prop with
     | ObjNew cls fields => fun x e => exists r y hs,
@@ -256,23 +114,24 @@ Section Conforms.
   (** What a program does next, past what makes no event: a loop's turn, an initialiser run where an object is
       made, an argument that a primitive of the language takes by name evaluated where it stands (the right side
       of `&&` and `||`). *)
-  Inductive settles : program -> program -> Prop :=
+  Inductive settles : program res -> program res -> Prop :=
     | settled p : settles p p
-    | settles_iter (S B : Type) (body : S -> Machine.P code obj (S + B)) s k p :
-        settles (unfold_iter body s k) p -> settles (Iter body s k) p
+    | settles_loop (S B : Type) (body : S -> Machine.program code obj (S + B)) s k p :
+        settles (unfold_loop body s k) p -> settles (Loop body s k) p
     | settles_init cls arg k p :
-        settles (pbind (run (Init cls) arg) k) p -> settles (Call (Init cls) arg k) p
+        settles (and_then (run (Init cls) arg) k) p -> settles (Call (Init cls) arg k) p
     | settles_forced b sc k p :
-        settles (pbind (run (Thunk b sc) (VList [])) k) p -> settles (Call (Thunk b sc) (VList []) k) p.
+        settles (and_then (run (Thunk b sc) (VList [])) k) p -> settles (Call (Thunk b sc) (VList []) k) p.
 
   (** Where a call is: running what is left of its program; waiting for the response of a call it made;
       ended; or lost, in code with no meaning. *)
   Inductive stage :=
-    | Running (p : program)
-    | Waiting (called : Z) (typed : res -> Prop) (k : res -> program)
+    | Running (p : program res)
+    | Waiting (called : Z) (typed : res -> Prop) (k : res -> program res)
     | Ended
     | Lost.
 
+  (** The arguments a call is given: the values of the list it is made with. *)
   Definition arguments (arg : val) : list val := match arg with VList vs => vs | _ => [] end.
 
   (** A function applied as a call of its own: not an argument a primitive takes by name, which is evaluated
@@ -296,13 +155,13 @@ Section Conforms.
   (** One event of the call made at `i` by `a`, at the moment `w`: the call goes from one stage to the next. *)
   Inductive takes (a : Value) (i w : Z) (e : Event) : stage -> stage -> Prop :=
     | takes_op p X (o : Machine.op code obj X) k x :
-        settles p (Vis o k) -> op_event a i o x e -> takes a i w e (Running p) (Running (k x))
+        settles p (Perform o k) -> op_event a i o x e -> takes a i w e (Running p) (Running (k x))
     | takes_invoke p m args k ys :
-        settles p (Vis (ExtCall 0 m args) k) -> Forall2 (names N) ys args ->
+        settles p (Perform (ExtCall 0 m args) k) -> Forall2 (names N) ys args ->
         e = Event_Invoke a (Some i) (Invocation_mk m ys) ->
         takes a i w e (Running p) (Waiting w (returns known m) k)
     | takes_atomic p m args k ys r spawns x :
-        settles p (Vis (ExtCall 0 m args) k) -> Forall2 (names N) ys args ->
+        settles p (Perform (ExtCall 0 m args) k) -> Forall2 (names N) ys args ->
         e = Event_Atomic a (Some i) (Invocation_mk m ys) r spawns -> gives N r x -> returns known m x ->
         takes a i w e (Running p) (Running (k x))
     | takes_method p s on args k ys :
@@ -318,8 +177,9 @@ Section Conforms.
         e = Event_Respond a called r spawns -> gives N r x -> typed x ->
         takes a i w e (Waiting called typed k) (Running (k x))
     | takes_end p x r :
-        settles p (Ret x) -> e = Event_Respond a i r [] -> gives N r x -> takes a i w e (Running p) Ended
-    | takes_unsaid p X (o : Machine.op code obj X) k : settles p (Vis o k) -> unsaid o -> takes a i w e (Running p) Lost
+        settles p (Done x) -> e = Event_Respond a i r [] -> gives N r x -> takes a i w e (Running p) Ended
+    | takes_unsaid p X (o : Machine.op code obj X) k :
+        settles p (Perform o k) -> unsaid o -> takes a i w e (Running p) Lost
     | takes_lost : takes a i w e Lost Lost.
 
   (** An event the call made at `i` by `a` makes itself: not one inside a call it makes. *)
@@ -339,6 +199,7 @@ Section Conforms.
     | _, _ => False
     end.
 
+  (** An event of the call's own, at a stage: one it makes itself, or the response of the call it waits for. *)
   Definition its (st : stage) (a : Value) (i : Z) (e : Event) : Prop := direct a i e \/ answers st a e.
 
   Variable history : Z -> Event.
@@ -346,7 +207,7 @@ Section Conforms.
   (** The call made at `i` by `a` runs `p`: it makes no event of its own before it is made, nor after it has
       responded; at each moment after it is made, the call is at a stage; an event of its own takes it to the
       next, and any other event leaves it where it is. *)
-  Definition follows (a : Value) (i : Z) (p : program) : Prop :=
+  Definition follows (a : Value) (i : Z) (p : program res) : Prop :=
     (forall w, w <= i -> ~ direct a i (history w)) /\
     (forall k w r spawns, history k = Event_Respond a i r spawns -> k < w -> ~ direct a i (history w)) /\
     exists at_ : Z -> stage,
@@ -423,12 +284,12 @@ Section Conforms.
 
   (** What a call of the constructor of a class of the code runs: the object is made, the class's initialiser
       runs on it, and the call gives the object. *)
-  Definition constructs (cls : string) (args : list val) : program :=
-    Vis (ObjNew cls (fields_of T cls)) (fun x =>
+  Definition constructs (cls : string) (args : list val) : program res :=
+    Perform (ObjNew cls (fields_of T cls)) (fun x =>
       match x with
       | inr r => Call (Init cls) (VList (vref cls r :: args)) (fun made =>
-          Ret (match made with inr _ => inr (vref cls r) | inl e => inl e end))
-      | inl e => Ret (inl e)
+          Done (match made with inr _ => inr (vref cls r) | inl e => inl e end))
+      | inl e => Done (inl e)
       end).
 
   (** A call of the constructor of a class of the code, from outside it: it runs what making an object of the
@@ -525,6 +386,10 @@ Section Conforms.
     constructor_calls /\ variables_hold /\ value_calls /\ fields_private.
 
 End Conforms.
+
+(** Where Rocq compares two programs it unfolds `run` after everything else: a generated file gives it a name
+    of its own (`Code_run`), and comparing the two by running the function called would run the code. *)
+Strategy 1 [run].
 
 (** The execution is one of the code read: under some naming of its values. *)
 Definition runs (T : table) (known : classes) (history : Z -> Event) : Prop :=

@@ -62,9 +62,10 @@ the result, and of an `update` member the structure after it.
 So a class is read once, into A-normal form. What a statement's own terms are (the DSL's, `core.term`) is
 unchanged: a statement is lowered to Rocq, and evaluated in Scala, as it was.
 
-**What is trusted.** The Scala compiler and the JVM, and Rocq's kernel; the reading of TASTy into A-normal form
-and the machine's step function, which are tested against the JVM and not proven (CODE.md, section 12); that
-inputs are data (no `null`, strings well formed); and the assumptions the developer accepted.
+**What is trusted.** The Scala compiler and the JVM, and Rocq's kernel; the reading of TASTy into A-normal
+form, the program each statement is and the machine that runs it, which are tested against the JVM and not
+proven (CODE.md, section 12); that inputs are data (no `null`, strings well formed); and the assumptions the
+developer accepted.
 
 **How the reading is tested.** `frflow.eval.agree` holds classes with a member for each kind of Scala read, and
 one that changes state and holds two structures. Each member is run on the JVM on drawn inputs, and the result
@@ -216,9 +217,9 @@ Not built in this shape: two classes for one trait in one model.
 A claim that mentions a member of a class is stated over the code read into A-normal form
 ([CODE.md](CODE.md)). Every value the member takes, gives and holds has a reading.
 
-**Readings** (`FrFlow/Code/Reading.v`; generated `FrFlowGen/<Model>/Readings.v`). A reading of a type `X` reads a
-value of the machine, in a heap, as a value of `X`, or not at all. The generated file has one per type of the
-model that has one:
+**Readings** (`FrFlow/Code/Reading.v`, `ReadingEnums.v`; generated `FrFlowGen/<Model>/Readings.v`). A reading of
+a type `X` reads a value of the machine, in a heap, as a value of `X`, or not at all. The generated file has one
+per type of the model that has one:
 
 | Scala | Read as |
 |---|---|
@@ -238,9 +239,9 @@ the model is built (`MemberNotRead`).
 (`Delivery$`) is initialised and keeps it in the module's field of the case's name; a `match` on it compares
 objects (the Scala 3 Reference, "Enumerations"). The machine does the same, so the reading speaks of the module:
 the generated `e_<Type>` says where the module's object is, the module's class, the class of those objects and
-the cases' names, and a value is read as the case whose field of the module holds it (`Reading.r_cases`). Such a
-reading is only meaningful where the module is initialised (`Reading.cases_made`), and that is part of what a
-call is taken from (below).
+the cases' names, and a value is read as the case whose field of the module holds it (`ReadingEnums.r_cases`).
+Such a reading is only meaningful where the module is initialised (`Reading.cases_made`), and that is part of
+what a call is taken from (below).
 
 **The statement.** A claim is a proposition over functions on typed values, one function for each member it
 mentions (`<node>_claim`). A member that does not change its object is a function `State -> args -> Result`;
@@ -282,8 +283,9 @@ open at once (`frflow_by_hand`); no search is run on it. A proof may use either 
    computes gives, whichever thread makes it and whatever the state, which it leaves as it was; a receiver of a
    class without fields is any `object Class.class`. A call that reads or changes the state is stated with
    `total Code_run thread (Code_run (Method method) (VList (receiver :: arguments))) state post`, which names
-   the thread and the state. The rules of `FrFlow/Rules/Alone.v` take a function of the code step by step, from
-   a state in which its arguments are read; each reads the code from the goal: `alone_enter` (a method, from its first step), `alone_run` (as far as
+   the thread and the state. The rules of `FrFlow/Rules/AloneRules.v` and the tactics of `FrFlow/Rules/Alone.v`
+   take a function of the code step by step, from a state in which its arguments are read; each reads the code
+   from the goal: `alone_enter` (a method, from its first step), `alone_run` (as far as
    the code goes by itself), `alone_branch`, `alone_called` and `alone_called_as` (a call, by a lemma proven of
    what it runs; the second where the call names a trait's member), `alone_into` (a call, run in place),
    `alone_compare` and `alone_compared` (two objects of different classes compared, by the first's `equals`),
@@ -385,7 +387,7 @@ programs", 1983). `Total.total` takes what is relied on of the others and guaran
 (`Total.interference`): a call that is no step runs in place, and a step is proven from every state the others
 may leave, with its guarantee (`Total.total_apart`). `Computes.among_rg` gives `among_all` from the method gone
 through under them: in every run in which each of the others' moves is one relied on, each step is one
-guaranteed. The rules of `FrFlow/Rules/Alone.v` for it: `among_moved` (the others move: what is read again,
+guaranteed. The tactics of `FrFlow/Rules/Alone.v` for it: `among_moved` (the others move: what is read again,
 and what a `val` still holds), `among_called_as` (a step, by a lemma proven of what it runs alone),
 `among_guarantee`. Of a member that is its own step, `Computes.among_one` gives `among_all` from the function
 the method computes: the others move once, before it.
@@ -405,7 +407,7 @@ SLS 5.1.4); on an object of no class of the code it is a call outside the code (
 values passed and returned, so the pure translation of an imperative program is a consequence of the type
 system. Scala's counterpart is experimental (capture and separation checking, which the traits of structures
 use); beyond it purity is a convention. So FrFlow does not translate a class into a pure function: the class is
-kept as code a step function runs, with a heap, and the pure function a claim speaks of is one the proof shows
+kept as code the machine runs, with a heap, and the pure function a claim speaks of is one the proof shows
 the method computes (`Computes.computed`). Stainless verifies a fragment of Scala ("PureScala") against contract
 annotations on the functions; here the proofs are in the repository beside the refinement graph, in Rocq, and
 the property proven is the claims of the graph above the code.
@@ -449,7 +451,7 @@ the property proven is the claims of the graph above the code.
 | A statement's term language and its interpreters | `modules/core/src/main/scala/frflow/core/term/` (`algebra`, `language`, `interpret`, `optimize`) |
 | The prover's syntax, the lowering into it, its interpreters | `modules/proof/src/main/scala/frflow/proof/prover/` (`ast`, `term`, `lower`) and `proof/rocq/` |
 | A structure's Declaration, `Call`, `State` | `modules/dsl/src/main/scala/frflow/dsl/structure/`; `StructureSuite`, `FrSpecSuite` |
-| What a method of the code computes; readings; rules for code run by one thread | `modules/proof/rocq/FrFlow/Code/` (`Computes.v`, `Reading.v`) and `FrFlow/Rules/` (`Total.v`, `Alone.v`, `Collections.v`, `Sequential.v`) |
+| What a method of the code computes; readings; rules for code run by one thread | `modules/proof/rocq/FrFlow/Code/` (`Computes.v`, `Reading.v`, `ReadingFacts.v`, `ReadingEnums.v`, `ReadingTactics.v`) and `FrFlow/Rules/` (`Total.v`, `AloneRules.v`, `Alone.v`, `Collections.v`, `Sequential.v`) |
 | Which members are stated over the code, and the generated readings | `modules/proof/src/main/scala/frflow/proof/terms/` (`Computes`), `core/analysis/ReadAs.scala`, `proof/rocq/ReadingsModule.scala`; `ComputedSuite` |
 | A service proven of its claims | `examples/links/`; `LinksSuite`; `LinksRocqSuite` and the other Rocq suites in `frflow.project.services` |
 | Services proven among other calls | `examples/payments/`; `PaymentsSuite`; `PaymentsRocqSuite` |

@@ -12,6 +12,7 @@ Import ListNotations.
 Open Scope string_scope.
 Open Scope list_scope.
 
+(** Symbol equality as a truth value: whether two references name the same definition. *)
 Definition sym_eqb (a b : sym) : bool :=
   match a, b with
   | NoSym, NoSym => true
@@ -20,8 +21,10 @@ Definition sym_eqb (a b : sym) : bool :=
   | _, _ => false
   end.
 
+(** Whether the definition `s` is one of a list. *)
 Definition known (s : sym) (among : list sym) : bool := existsb (sym_eqb s) among.
 
+(** The definitions of a list, each once: where it occurs last. *)
 Fixpoint distinct (ss : list sym) : list sym :=
   match ss with
   | [] => []
@@ -73,8 +76,10 @@ Definition mentions (t : tree) : list sym :=
     these without synchronisation has no data race, and so runs as an interleaving of its threads' steps (the
     Java Language Specification, 17.4.5): what every proof by interleaving assumes of the code. Each comes with
     its flags and annotations, `@scala.volatile` among them. *)
+(** Whether `flag` is one of the flags. *)
 Definition flagged (flag : string) (flags : list string) : bool := existsb (String.eqb flag) flags.
 
+(** The variables of a tree: each value declared in it that is flagged `Mutable`, with its flags. *)
 Definition variables (t : tree) : list (sym * list string) :=
   flat_map (fun n => match n with
     | ValDef s flags _ _ => if flagged "Mutable" flags then [(s, flags)] else []
@@ -113,6 +118,8 @@ Definition inside (package : string) (s : sym) : bool :=
   | _ => false
   end.
 
+(** A definition from outside `package`: a member whose owner is not inside it. A package, or a definition made
+    inside a method, is not one. *)
 Definition outsider (package : string) (s : sym) : bool :=
   match s with
   | Member owner _ signature => negb (within package owner) && negb (String.eqb signature "package")
@@ -124,7 +131,9 @@ Section Program.
   Variable package : string.
   Variable files : list tree.
 
+  (** The members the files define. *)
   Definition defined : list sym := over_list defines files.
+  (** The definitions the files refer to. *)
   Definition mentioned : list sym := over_list mentions files.
 
   (** What the code refers to in its own package and does not define. *)
@@ -147,6 +156,7 @@ Definition same (a b : list sym) : bool :=
     making an object is taken to reach each of its methods that overrides one from outside the package (code
     outside may call it back). So `reaches` is at least what runs; it may hold more. *)
 
+(** A definition of the program: its name, what its body refers to, and what it overrides. *)
 Record entry := Entry { e_sym : sym; e_calls : list sym; e_overrides : list sym }.
 
 Section Reach.
@@ -162,6 +172,8 @@ Section Reach.
       | ClassDef _ _ _ _ _ _ | TypeDef _ _ _ => []
       | other => mentions other end) body.
 
+  (** The entry of a tree: of a method, of a value that has a right side, or of a class, under its constructor's
+      name with what making an object of it runs. Any other tree has none. *)
   Definition entry_of (t : tree) : list entry :=
     match t with
     | DefDef (Member _ _ _ as s) _ _ _ rhs overridden =>
@@ -171,10 +183,13 @@ Section Reach.
     | _ => []
     end.
 
+  (** The entries of every tree of the files. *)
   Definition table : list entry := flat_map entry_of (over_list nodes files).
 
+  (** What the body of the definition `s` refers to. *)
   Definition calls_of (s : sym) : list sym :=
     flat_map (fun e => if sym_eqb s (e_sym e) then e_calls e else []) table.
+  (** The definitions of the program that override `s`. *)
   Definition overriders (s : sym) : list sym :=
     flat_map (fun e => if known s (e_overrides e) then [e_sym e] else []) table.
 
@@ -200,6 +215,7 @@ Section Reach.
   (** What the definitions `from` reach, and what they take from outside the package. *)
   Definition reaches (from : list sym) : list sym * list sym :=
     reach (4 * length (over_list nodes files)) from [].
+  (** What the definitions `reached` take from outside the package: what their bodies refer to there, each once. *)
   Definition reaches_outside (reached : list sym) : list sym :=
     distinct (filter (outsider package) (flat_map calls_of reached)).
 

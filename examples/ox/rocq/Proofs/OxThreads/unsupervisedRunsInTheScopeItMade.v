@@ -45,7 +45,7 @@ Proof.
     step. intros wget ysget Hwget _ Hysget Hmkget. split; [miss |].
     intros wgetd rget xget Hwgetd Hdoneget Hgivesget Hretget.
     meets_head.
-    { apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
+    { apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
       pose proof (Hamong _ _ _ Hrr Hpast) as Hin. cbn [In] in Hin. destruct Hin as [<- | []].
       destruct Hmakes as [E | (? & ? & E)]; destruct Hmkget as [E' | (? & ? & E')]; rewrite E in E';
         discriminate E'. }
@@ -54,7 +54,7 @@ Proof.
     intros wappd rapp spapp xapp Hwappd Hrespapp Hgivesapp.
     destruct xapp as [e | vs].
     { (* making the scope threw: so does this call, and no scope was made *)
-      meets_head. apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
+      meets_head. apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
       pose proof (Hamong _ _ _ Hrr Hpast) as Hin. cbn [In] in Hin. destruct Hin as [<- | [<- | []]].
       - destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |].
         pose proof (responded_once C Hrespm Hrespapp) as Eb. rewrite Eb in Hrespm. rewrite Hrespapp in Hrespm.
@@ -66,7 +66,7 @@ Proof.
     apply args_two in Hyssc as (ysc & yg & -> & Hysc & Hyg). split; [miss |].
     intros wscd rsc spsc xsc Hwscd Hrespsc Hgivessc.
     meets_head.
-    all: apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp.
+    all: apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp.
     all: pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin; destruct Hin as [<- | [<- | [<- | []]]].
     all: try (exfalso; destruct Hmakes as [E | (? & ? & E)]; rewrite Hinvsc in E; discriminate E).
     all: try (exfalso; destruct Hmakes as [E | (? & ? & E)]; destruct Hmkget as [E' | (? & ? & E')];

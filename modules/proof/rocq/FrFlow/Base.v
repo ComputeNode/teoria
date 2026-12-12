@@ -1,56 +1,76 @@
 (** FrFlow's support for the Rocq it generates: what the generated definitions are written with, and the tactics
     the generated theorems call. Fixed text of FrFlow's, on the standard library alone. *)
-From Stdlib Require Export ZArith List String Lia Classical ClassicalDescription PropExtensionality
-  FunctionalExtensionality Setoid Morphisms.
+From Stdlib Require Export ZArith List String Lia Classical ClassicalDescription PropExtensionality.
+From Stdlib Require Export FunctionalExtensionality Setoid Morphisms.
 Export ListNotations.
 #[global] Open Scope Z_scope.
 
 (** A model's Booleans are propositions, and its `if` is on one: decided classically. *)
 Definition ite {A : Type} (P : Prop) (a b : A) : A := if excluded_middle_informative P then a else b.
+(** A proposition read as a Boolean is the proposition itself. *)
 Definition decide (P : Prop) : Prop := P.
 
+(** If-then-else on a condition that holds: its first branch. *)
 Lemma ite_true {A : Type} (P : Prop) (a b : A) : P -> ite P a b = a.
 Proof. intro H. unfold ite. destruct (excluded_middle_informative P); [reflexivity | contradiction]. Qed.
+(** If-then-else on a condition that does not hold: its second branch. *)
 Lemma ite_false {A : Type} (P : Prop) (a b : A) : ~ P -> ite P a b = b.
 Proof. intro H. unfold ite. destruct (excluded_middle_informative P); [contradiction | reflexivity]. Qed.
 
 (** Lists, with the inputs in the order the generated terms give them. *)
 Definition List_filter {A : Type} (p : A -> Prop) (xs : list A) : list A :=
   filter (fun x => if excluded_middle_informative (p x) then true else false) xs.
+(** The first member of a list that `p` holds of, if there is one. *)
 Definition List_find {A : Type} (p : A -> Prop) (xs : list A) : option A :=
   find (fun x => if excluded_middle_informative (p x) then true else false) xs.
+(** List fold from the left: `f` applied to `init` and each member in turn, each result given to the next. *)
 Definition List_foldl {A B : Type} (f : B -> A -> B) (init : B) (xs : list A) : B := fold_left f xs init.
+(** What `f` gives of each member of a list, in order. *)
 Definition List_map {A B : Type} (f : A -> B) (xs : list A) : list B := map f xs.
+(** The lists `f` gives of each member of a list, one after another. *)
 Definition List_flatMap {A B : Type} (f : A -> list B) (xs : list A) : list B := flat_map f xs.
+(** The members of two lists paired by position, as far as the shorter list goes. *)
 Definition List_zip {A B : Type} (xs : list A) (ys : list B) : list (A * B) := combine xs ys.
+(** List with no duplicates: no member of the list occurs in it twice. *)
 Definition List_Nodup {A : Type} (xs : list A) : Prop := NoDup xs.
+(** `p` holds of every member of the list with every member after it. *)
 Definition List_Pairwise {A : Type} (p : A -> A -> Prop) (xs : list A) : Prop := ForallOrdPairs p xs.
+(** Option get with default: what the option holds, or `d` where it holds nothing. *)
 Definition Option_getD {A : Type} (o : option A) (d : A) : A := match o with Some a => a | None => d end.
 
+(** The filter of two lists appended is their filters appended. *)
 Lemma List_filter_app {A : Type} (p : A -> Prop) (xs ys : list A) :
   List_filter p (xs ++ ys) = List_filter p xs ++ List_filter p ys.
 Proof. apply filter_app. Qed.
+(** The filter of a list keeps the first member where `p` holds of it, before the filter of the rest. *)
 Lemma List_filter_cons {A : Type} (p : A -> Prop) (x : A) (xs : list A) :
   List_filter p (x :: xs) = ite (p x) (x :: List_filter p xs) (List_filter p xs).
 Proof. unfold List_filter, ite. simpl. destruct (excluded_middle_informative (p x)); reflexivity. Qed.
+(** The filter of the empty list is empty. *)
 Lemma List_filter_nil {A : Type} (p : A -> Prop) : List_filter p (@nil A) = nil.
 Proof. reflexivity. Qed.
+(** The members of a filter are the members of the list that `p` holds of. *)
 Lemma List_filter_In {A : Type} (p : A -> Prop) (x : A) (xs : list A) :
   In x (List_filter p xs) <-> In x xs /\ p x.
 Proof.
   unfold List_filter. rewrite filter_In. destruct (excluded_middle_informative (p x)); intuition discriminate.
 Qed.
+(** A fold over two lists appended is the fold over the second, from what the fold over the first gives. *)
 Lemma List_foldl_app {A B : Type} (f : B -> A -> B) (init : B) (xs ys : list A) :
   List_foldl f init (xs ++ ys) = List_foldl f (List_foldl f init xs) ys.
 Proof. apply fold_left_app. Qed.
+(** A fold over a list is the fold over its rest, from what `f` gives of `init` and the first member. *)
 Lemma List_foldl_cons {A B : Type} (f : B -> A -> B) (init : B) (x : A) (xs : list A) :
   List_foldl f init (x :: xs) = List_foldl f (f init x) xs.
 Proof. reflexivity. Qed.
+(** A fold over the empty list is `init`. *)
 Lemma List_foldl_nil {A B : Type} (f : B -> A -> B) (init : B) : List_foldl f init nil = init.
 Proof. reflexivity. Qed.
+(** What is found in a list: its first member where `p` holds of it, else what is found in the rest. *)
 Lemma List_find_cons {A : Type} (p : A -> Prop) (x : A) (xs : list A) :
   List_find p (x :: xs) = ite (p x) (Some x) (List_find p xs).
 Proof. unfold List_find, ite. simpl. destruct (excluded_middle_informative (p x)); reflexivity. Qed.
+(** Nothing is found in the empty list. *)
 Lemma List_find_nil {A : Type} (p : A -> Prop) : List_find p (@nil A) = None.
 Proof. reflexivity. Qed.
 
@@ -62,12 +82,19 @@ Create Rewrite HintDb frflow.
     running code tells a generated definition from the standard library's. *)
 Create HintDb frflow_defs.
 #[global] Hint Unfold decide List_map List_flatMap List_zip List_Nodup Option_getD : frflow_defs.
+(** FrFlow definition: the mark of a generated definition. `f` has it where an instance is declared for `f`. *)
 Class Frflow_def {A : Type} (f : A) : Prop := frflow_def : True.
+(** `decide` is marked. *)
 #[global] Instance : Frflow_def (@decide) := I.
+(** `List_map` is marked. *)
 #[global] Instance : Frflow_def (@List_map) := I.
+(** `List_flatMap` is marked. *)
 #[global] Instance : Frflow_def (@List_flatMap) := I.
+(** `List_zip` is marked. *)
 #[global] Instance : Frflow_def (@List_zip) := I.
+(** `List_Nodup` is marked. *)
 #[global] Instance : Frflow_def (@List_Nodup) := I.
+(** `Option_getD` is marked. *)
 #[global] Instance : Frflow_def (@Option_getD) := I.
 
 (** The library's functions are rewritten by their lemmas, never computed by `cbn`. *)
@@ -81,6 +108,7 @@ Ltac frflow_case P :=
   let h := fresh "h" in
   destruct (classic P) as [h | h];
   [ repeat (rewrite (ite_true P) in * by exact h) | repeat (rewrite (ite_false P) in * by exact h) ].
+(** Every `if` of the goal and of the hypotheses taken by cases, until none is left. *)
 Ltac frflow_split := repeat match goal with
   | |- context [ite ?P _ _] => frflow_case P
   | H : context [ite ?P _ _] |- _ => frflow_case P
@@ -111,9 +139,13 @@ Ltac frflow_cases := repeat match goal with
   | H : context [match ?o with Some _ => _ | None => _ end] |- _ => destruct o eqn:?
   end.
 
+(** The goal and the hypotheses simplified until nothing changes: the list lemmas, computation, each `if` by cases,
+    variables that are equal put in place, the lemmas under quantifiers, what is known by cases. *)
 Ltac frflow_simpl :=
   repeat (progress (autorewrite with frflow in *; cbn in *; frflow_split; subst; frflow_under; frflow_cases)).
 
+(** A hypothesis says there is no such thing, and there is one: `search` finds it, and what is said of it is
+    equal terms or arithmetic. *)
 Ltac frflow_refute search := solve [match goal with H : ~ _ |- _ =>
   exfalso; apply H; eexists; split; [ solve [search] | first [reflexivity | lia] ] end].
 
@@ -122,6 +154,7 @@ Lemma frflow_all_cons {A : Type} (x : A) (R P : A -> Prop) :
   (forall b, x = b \/ R b -> P b) -> P x /\ (forall b, R b -> P b).
 Proof. intros H. split; [apply H; left; reflexivity | intros b r; apply H; right; exact r]. Qed.
 
+(** `List_Pairwise p` holds of the empty list. *)
 Lemma List_Pairwise_nil {A : Type} (p : A -> A -> Prop) : List_Pairwise p [].
 Proof. constructor. Qed.
 
@@ -131,9 +164,13 @@ Proof. constructor. Qed.
 Ltac frflow_leaf := first
   [ reflexivity | lia | congruence | tauto
   | solve [firstorder (subst; cbn in *; first [lia | congruence])] ].
+(** `H` says something of every member of a list written out: the goal follows from what it says of one member,
+    the first that gives it. *)
 Ltac frflow_one_member H := first
   [ solve [let h := fresh "h" in pose proof (proj1 (frflow_all_cons _ _ _ H)) as h; cbn in h; frflow_leaf]
   | apply frflow_all_cons in H; destruct H as [_ H]; cbn beta in H; frflow_one_member H ].
+(** A statement about values written out, taken into its parts, each closed by `frflow_leaf`, by one member of a
+    list, or by cases of what is known. *)
 Ltac frflow_values :=
   unfold not in *; intros;
   repeat match goal with
@@ -150,8 +187,11 @@ Ltac frflow_values :=
     | solve [exfalso; match goal with H : _ -> False |- _ => apply H end;
              intros; frflow_cases; subst; cbn in *; frflow_leaf] ].
 
+(** Two propositions that are equal are each the other's condition. *)
 Lemma frflow_eq_iff (P Q : Prop) : P = Q -> (P <-> Q).
 Proof. intros ->. tauto. Qed.
+(** Propositions in the form the search reads: a conjunction to show in its parts, two propositions equal as each
+    giving the other, a double negation as what it negates twice. *)
 Ltac frflow_props := repeat match goal with
   | |- _ /\ _ => split
   | |- @eq Prop _ _ => apply propositional_extensionality
@@ -163,12 +203,14 @@ Ltac frflow_props := repeat match goal with
     known, its own conditions met by what is known: the answer of a call a class makes of what it holds, by the
     claims on it. Only a claim that ends in an equation is rewritten with: Rocq would rewrite with an order too. *)
 Ltac frflow_given := first [eassumption | solve [repeat split; eassumption]].
+(** `H` ends in an equation or in two propositions each the other's condition, under one to six quantifiers. *)
 Ltac frflow_equation H := lazymatch type of H with
   | forall a, _ = _ => idtac | forall a b, _ = _ => idtac | forall a b c, _ = _ => idtac
   | forall a b c d, _ = _ => idtac | forall a b c d e, _ = _ => idtac | forall a b c d e f, _ = _ => idtac
   | forall a, _ <-> _ => idtac | forall a b, _ <-> _ => idtac | forall a b c, _ <-> _ => idtac
   | forall a b c d, _ <-> _ => idtac | forall a b c d e, _ <-> _ => idtac | forall a b c d e f, _ <-> _ => idtac
   end.
+(** The goal and the hypotheses rewritten with the claims that end so, eight times at most. *)
 Ltac frflow_rewrite := do 8 (try match goal with
   | H : forall _, _ |- _ => frflow_equation H; erewrite H by frflow_given
   | H : forall _, _, h : _ |- _ => frflow_equation H; erewrite H in h by frflow_given
@@ -176,10 +218,14 @@ Ltac frflow_rewrite := do 8 (try match goal with
 (** A claim taken as given that gives the goal, its conditions met by what is known or by what the claims say is
     equal: what a call keeps, by the claim that the call of what the class holds keeps it. *)
 Ltac frflow_side := first [ frflow_given | lia | solve [frflow_rewrite; first [ lia | eassumption ]] ].
+(** The goal, rewritten with the claims, is arithmetic, or known, or what a claim gives once each of the claim's
+    conditions is met (`frflow_side`). *)
 Ltac frflow_backward := solve [
   frflow_rewrite; first [ lia | eassumption
   | match goal with H : forall _, _ |- _ => eapply H; clear H; frflow_side end ] ].
 
+(** What is left of an obligation once simplified: arithmetic, a search in propositional and first-order logic,
+    and then the cases named below. *)
 Ltac frflow_close := first
   [ lia | tauto | congruence
   | solve [intuition (subst; cbn in *; try lia; try congruence; eauto 8)]
@@ -205,7 +251,6 @@ Ltac frflow_auto :=
     of FrFlow's automation goes through code. *)
 Ltac frflow_by_hand := fail "A statement about the code read is proven by hand, in the node's proof file.".
 
-(** What is left of a statement about the theory as a whole once its witnesses are given. *)
 (** One part of what an anonymous constructor gives: a witness of an `exists`, or a proof of a conjunct. *)
 Ltac frflow_give x := first [ exists x | split; [ exact x | ] | exact x ].
 
@@ -217,15 +262,20 @@ Create Rewrite HintDb frflow_eval.
 #[global] Hint Rewrite @List_filter_cons @List_filter_nil @List_foldl_cons @List_foldl_nil @List_find_cons
   @List_find_nil : frflow_eval.
 
+(** The head of an application: `f` of `f a b c`; of a term applied to nothing, the term. *)
 Ltac frflow_head t := lazymatch t with ?f _ => frflow_head f | _ => t end.
+(** `f` is a generated definition: a constant marked as one (`Frflow_def`). *)
 Ltac frflow_is_def f := is_const f; let _ := constr:(_ : Frflow_def f) in idtac.
+(** Every generated definition of the goal put in place of its name, every `let` kept. *)
 Ltac frflow_code := repeat match goal with
   | |- context [?f] => frflow_is_def f; progress (cbv beta delta [f])
   end.
 
+(** What holds of some member of the rest of a list written out holds of some member of the list. *)
 Lemma frflow_ex_tail {A : Type} (a : A) (R Q : A -> Prop) :
   (exists d, R d /\ Q d) -> exists d, (a = d \/ R d) /\ Q d.
 Proof. intros [d [r q]]. exists d. split; [right; exact r | exact q]. Qed.
+(** What holds of the first member of a list written out and of each of the rest holds of every member. *)
 Lemma frflow_each_cons {A : Type} (a : A) (R Q : A -> Prop) :
   Q a -> (forall x, R x -> Q x) -> forall x, a = x \/ R x -> Q x.
 Proof. intros qa rest x [<- | r]; [exact qa | exact (rest x r)]. Qed.
@@ -334,6 +384,8 @@ with frflow_run := repeat match goal with
       remember u as z eqn:E; frflow_cbv E; subst z
   end.
 
+(** What is asked, alone: the goal's generated definition put in place of its name, the claims it is asked under
+    and the variables nothing reads cleared, what else is known put back in the goal. *)
 Ltac frflow_alone :=
   lazymatch goal with |- ?g => let f := frflow_head g in tryif frflow_is_def f then cbv beta delta [f] else idtac end;
   intros;
@@ -363,6 +415,7 @@ Ltac frflow_example := first
       end ]
   | tryif frflow_refuted then fail else frflow_auto ].
 
+(** What is left of a statement about the theory as a whole once its witnesses are given. *)
 Ltac frflow_witness := first
   [ solve [timeout 100 frflow_evaluate]
   | repeat (autounfold with frflow_defs in *; intros); cbn in *; frflow_simpl;

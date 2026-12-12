@@ -112,7 +112,7 @@ Proof.
       typed Htyheld.
       meets_head.
       (* it is among them: it has been interrupted, by what holds of what was last written there *)
-      { apply meets_ret. intros rr Hk Hpastret Hrr Hgives. split.
+      { apply meets_done. intros rr Hk Hpastret Hrr Hgives. split.
         { intros insQ yoQ fldQ yQ HwQ. rewrite Hrr in HwQ. discriminate HwQ. }
         intros rQ spQ _ Hall.
         assert (In vthreadg b) as Hin.
@@ -170,7 +170,7 @@ Proof.
         - exists tg. split; [exact Hvthreadg |]. destruct Hnow as (fQ & vQ & toQ & HtoQ & HcQ).
           exists fQ, vQ, toQ. split; [lia | exact HcQ]. }
       (* and it returns *)
-      intros. meets_head. apply meets_ret. intros rr Hk Hpastret Hrr Hgives. split;
+      intros. meets_head. apply meets_done. intros rr Hk Hpastret Hrr Hgives. split;
         [intros insQ yoQ fldQ yQ HwQ; rewrite Hrr in HwQ; discriminate HwQ |].
       intros rQ spQ _ _. destruct Hnow as (fQ & vQ & toQ & HtoQ & HcQ). exists fQ, vQ, toQ.
       split; [lia | exact HcQ]. }
@@ -239,7 +239,7 @@ Proof.
       typed Htyheld.
       meets_head.
       (* it is among them: it has been interrupted, by what holds of what was last written there *)
-      { apply meets_ret. intros rr Hk Hpastret Hrr Hgives. split.
+      { apply meets_done. intros rr Hk Hpastret Hrr Hgives. split.
         { intros insQ yoQ fldQ yQ HwQ. rewrite Hrr in HwQ. discriminate HwQ. }
         intros rQ spQ _ Hall.
         assert (In vthreadg b) as Hin.
@@ -297,7 +297,7 @@ Proof.
         - exists tg. split; [exact Hvthreadg |]. destruct Hnow as (fQ & vQ & toQ & HtoQ & HcQ).
           exists fQ, vQ, toQ. split; [lia | exact HcQ]. }
       (* and it returns *)
-      intros. meets_head. apply meets_ret. intros rr Hk Hpastret Hrr Hgives. split;
+      intros. meets_head. apply meets_done. intros rr Hk Hpastret Hrr Hgives. split;
         [intros insQ yoQ fldQ yQ HwQ; rewrite Hrr in HwQ; discriminate HwQ |].
       intros rQ spQ _ _. destruct Hnow as (fQ & vQ & toQ & HtoQ & HcQ). exists fQ, vQ, toQ.
       split; [lia | exact HcQ]. }

@@ -7,7 +7,8 @@ From Stdlib Require Export String List ZArith Lia ClassicalDescription.
 Require Export FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
 Require Export FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Table FrFlow.Scala.Value FrFlow.Scala.Meaning.
 Require Export FrFlow.Scala.Library.
-Require Export FrFlow.Code.Conforms FrFlow.Code.Reading FrFlow.Code.Computes.
+Require Export FrFlow.Code.Conforms FrFlow.Code.Reading FrFlow.Code.ReadingFacts FrFlow.Code.ReadingEnums.
+Require Export FrFlow.Code.ReadingTactics FrFlow.Code.Computes.
 Require FrFlow.Code.Anf FrFlow.Code.Prims.
 Require Export FrFlow.Rules.Walk FrFlow.Rules.Total FrFlow.Rules.Alone FrFlow.Rules.Functions.
 Require Export FrFlow.Rules.Collections.

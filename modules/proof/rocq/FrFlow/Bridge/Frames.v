@@ -41,10 +41,9 @@ Section Frames.
   Variable known : classes.
 
   (** What the library runs for a call named by its label. *)
-  Variable named : string -> list val -> option Conforms.program.
+  Variable named : string -> list val -> option (program res).
 
-  Local Abbreviation program := Conforms.program.
-  Local Abbreviation res := Conforms.res.
+  (** What a call runs: the program the code has for it (`Conforms.run`). *)
   Local Abbreviation run := (Conforms.run known).
 
   (** ** Threads *)
@@ -68,6 +67,7 @@ Section Frames.
     | Root | Func => fun _ => True
     end.
 
+  (** The same as a check: whether the call's result is of the type its label says. *)
   Definition typed_ok (c : call) (x : res) : bool :=
     match kind_ c with
     | Outer m => returns_b known m x
@@ -78,36 +78,37 @@ Section Frames.
   (** A thread: the call it is in, what is left of that call's program, and the calls that wait under it, each
       with what it does once answered; or ended, with what it gave. *)
   Inductive thread :=
-    | Active (t : tid) (top : call) (left : program) (under : list (call * (res -> program)))
-    | Done (t : tid) (gave : res).
+    | Active (t : tid) (top : call) (left : program res) (under : list (call * (res -> program res)))
+    | Returned (t : tid) (gave : res).
 
   (** What a thread started runs first: the function it was made for, called by nothing of the execution. *)
   Definition root (t : tid) (c : code) : thread :=
     Active t (CallOf (-1) Root)
       (match c with
-       | Bound s on => Call (Method s) (VList [on]) (fun r => Ret r)
-       | _ => Call c (VList []) (fun r => Ret r)
+       | Bound s on => Call (Method s) (VList [on]) (fun r => Done r)
+       | _ => Call c (VList []) (fun r => Done r)
        end) [].
 
   (** ** What makes no event *)
 
-  Fixpoint settle (fuel : nat) (p : program) : program :=
+  Fixpoint settle (fuel : nat) (p : program res) : program res :=
     match fuel with
     | O => p
     | S fuel' =>
         match p with
-        | Iter body s k => settle fuel' (unfold_iter body s k)
-        | Call (Init cls) arg k => settle fuel' (pbind (run (Init cls) arg) k)
-        | Call (Thunk b sc) (VList []) k => settle fuel' (pbind (run (Thunk b sc) (VList [])) k)
+        | Loop body s k => settle fuel' (unfold_loop body s k)
+        | Call (Init cls) arg k => settle fuel' (and_then (run (Init cls) arg) k)
+        | Call (Thunk b sc) (VList []) k => settle fuel' (and_then (run (Thunk b sc) (VList [])) k)
         | _ => p
         end
     end.
 
-  Lemma settle_settles (fuel : nat) (p : program) : settles known p (settle fuel p).
+  (** What `settle` gives is what the program does next, past what makes no event (`Conforms.settles`). *)
+  Lemma settle_settles (fuel : nat) (p : program res) : settles known p (settle fuel p).
   Proof.
     revert p. induction fuel as [| fuel IH]; intros p; cbn; [apply settled |].
     destruct p as [x | X o k | S B body s k | c arg k]; try apply settled.
-    - apply settles_iter. apply IH.
+    - apply settles_loop. apply IH.
     - destruct c; try apply settled.
       + destruct arg as [| | | | | | vs]; try apply settled. destruct vs; [| apply settled].
         apply settles_forced. apply IH.
@@ -119,12 +120,14 @@ Section Frames.
   Definition class_in (σ : state) (r : nat) : string :=
     match s_obj σ r with Some (cls, _) => cls | None => "" end.
 
-  Definition mentioned (x : res) : list val := match x with inr v => [v] | inl e => [thrown e] end.
+  (** The value the event of a response names: what was returned, or the exception thrown. *)
+  Definition mentioned (x : res) : list val := match x with inr v => [v] | inl e => [exception_value e] end.
 
+  (** The response an event has for a result, written with the references known: returned, or threw. *)
   Definition response (refs : list (Z * val)) (x : res) : Response :=
     match x with
     | inr v => Response_Returned (name_of refs v)
-    | inl e => Response_Threw (name_of refs (thrown e))
+    | inl e => Response_Threw (name_of refs (exception_value e))
     end.
 
   (** The operations that are events of an execution: those on the objects of the code. *)
@@ -173,8 +176,9 @@ Section Frames.
     end.
 
   (** A call named by its label alone, with what follows it. *)
-  Definition labelled_call {X : Type} (o : op X) : (X -> program) -> option (string * list val * (res -> program)) :=
-    match o in Machine.op _ _ X return (X -> program) -> option (string * list val * (res -> program)) with
+  Definition labelled_call {X : Type} (o : op X)
+      : (X -> program res) -> option (string * list val * (res -> program res)) :=
+    match o in Machine.op _ _ X return (X -> program res) -> option (string * list val * (res -> program res)) with
     | ExtCall 0%nat label args => fun k => Some (label, args, k)
     | _ => fun _ => None
     end.
@@ -223,7 +227,7 @@ Section Frames.
     end.
 
   (** A call that responds gives what its label says, where a call of the code waits for it. *)
-  Definition answer_ok (top : call) (under : list (call * (res -> program))) (x : res) : bool :=
+  Definition answer_ok (top : call) (under : list (call * (res -> program res))) (x : res) : bool :=
     match under with
     | (c, _) :: _ => outside_ c || typed_ok top x
     | [] => true
@@ -236,14 +240,16 @@ Section Frames.
     | Idle
     | Stuck (why : string).
 
+  (** The step, where the check passed; else no step, saying why. *)
   Definition guard (ok : bool) (why : string) (s : stepped) : stepped := if ok then s else Stuck why.
 
+  (** Why a step is refused that names an object the heap has not, or has of another class. *)
   Definition unplaced : string := "a reference to no object of its class".
 
   (** A call made at `w` by the thread `t` (named `a`) in the call `top`: it runs `lp`, on top; the event shows
       the values `shown`. *)
   Definition push (w : Z) (σ : state) (refs : list (Z * val)) (t : tid) (a : Value) (top : call)
-      (under : list (call * (res -> program))) (c : kind) (lp : program) (k : res -> program) (m : string)
+      (under : list (call * (res -> program res))) (c : kind) (lp : program res) (k : res -> program res) (m : string)
       (shown : list val) : stepped :=
     let refs1 := extend refs shown in
     guard (placed_in σ shown) unplaced
@@ -262,22 +268,22 @@ Section Frames.
       become; or it waits; or why it has no step. `next` is a number no thread and no object has. *)
   Definition step_thread (w : Z) (next : nat) (σ : state) (refs0 : list (Z * val)) (th : thread) : stepped :=
     match th with
-    | Done _ _ => Idle
+    | Returned _ _ => Idle
     | Active t top p under =>
         let refs := extend refs0 [VTid t] in
         let a := name_of refs (VTid t) in
         let i := made top in
         match settle 1000 p with
-        | Ret x =>
+        | Done x =>
             let refs1 := extend refs (mentioned x) in
             let e := Event_Respond a i (response refs1 x) [] in
             guard (answer_ok top under x) "a result that is not of the type its call gives"
               (guard (placed_in σ (mentioned x)) unplaced
                  (match under with
-                  | [] => Stepped (Done t x) (terminate σ t) refs1 [] e
+                  | [] => Stepped (Returned t x) (terminate σ t) refs1 [] e
                   | (c, k) :: rest => Stepped (Active t c (k x) rest) σ refs1 [] e
                   end))
-        | Vis o k =>
+        | Perform o k =>
             match labelled_call o k with
             | Some (label, args, k') =>
                 match named label args with
@@ -317,7 +323,7 @@ Section Frames.
                   (push w σ refs t a top under Func (does known act) k m (VCode c :: arguments arg))
             | _, _ => Stuck "a call of what is no method and no function"
             end
-        | Iter _ _ _ => Stuck "a loop that makes no event"
+        | Loop _ _ _ => Stuck "a loop that makes no event"
         end
     end.
 
@@ -327,13 +333,14 @@ Section Frames.
     match ths with
     | [] => []
     | Active t _ _ _ :: rest => (i, t) :: alive_at rest (S i)
-    | Done _ _ :: rest => alive_at rest (S i)
+    | Returned _ _ :: rest => alive_at rest (S i)
     end.
 
+  (** What each thread that has ended gave. *)
   Fixpoint gave_of (ths : list thread) : list (tid * res) :=
     match ths with
     | [] => []
-    | Done t r :: rest => (t, r) :: gave_of rest
+    | Returned t r :: rest => (t, r) :: gave_of rest
     | Active _ _ _ _ :: rest => gave_of rest
     end.
 
@@ -379,12 +386,12 @@ Section Start.
 
   Variable T : table.
   Variable known : classes.
-  Variable named : string -> list val -> option Conforms.program.
+  Variable named : string -> list val -> option (program res).
 
-  (** The first thread: what `Run.program` does (the object `main` is of, then `main` on it), called by nothing
+  (** The first thread: what `Run.first_thread` does (the object `main` is of, then `main` on it), called by nothing
       of the execution. *)
   Definition first_thread (main : sym) : thread :=
-    Active first (CallOf (-1) Root) (Run.program T main) [].
+    Active first (CallOf (-1) Root) (Run.first_thread T main) [].
 
   (** The program run from `main`, for at most `fuel` steps, the threads taking turns as `order` says. *)
   Definition execute_frames (order : nat -> nat) (fuel : nat) (main : sym)

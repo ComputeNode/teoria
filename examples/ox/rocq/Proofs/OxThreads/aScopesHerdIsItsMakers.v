@@ -35,7 +35,7 @@ Proof.
     (* the supervisor and the error mode may be Scala objects: what is kept of each is that a name holds it *)
     lazy beta iota zeta delta -[identity receiver held names Jdk.as_exn] in Htsupervisor, Hterrormode.
     destruct Htsupervisor as [Htsupervisor _]. destruct Hterrormode as [Hterrormode _]. typed Htlocals.
-    assert (held vparent = oret vparent) as Hheldparent.
+    assert (held vparent = ok vparent) as Hheldparent.
     { lazy beta iota zeta delta -[identity receiver held names Jdk.as_exn] in Htparent.
       destruct Htparent as [-> | [(x & -> & _) | ->]]; reflexivity. }
     clear Htparent.
@@ -68,7 +68,7 @@ Proof.
     apply args_one in Hyes as (yf & -> & _). split; [miss |].
     intros wmkd rmk spmk xmk Hwmkd Hrespmk Hgivesmk.
     meets_head.
-    all: apply meets_ret; intros rr Hk _ Hrr Hgives sp' Hresp; rewrite Hrr in Hresp; injection Hresp as -> _.
+    all: apply meets_done; intros rr Hk _ Hrr Hgives sp' Hresp; rewrite Hrr in Hresp; injection Hresp as -> _.
     all: try (destruct Hgives; fail).
     destruct rmk as [ymk | ymk]; [| contradiction]. pose proof (one_name N _ _ _ Hgivesmk Hgives) as ->.
     rewrite (Hscopeholds yherd yb yc yd ye yf s wmk (Response_Returned s) (wmkd + 1)); [exact (Howner tt) | | reflexivity].

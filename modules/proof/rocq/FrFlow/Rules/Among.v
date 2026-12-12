@@ -23,14 +23,17 @@ Import ListNotations.
 
 Section Among.
 
-  Variable interp : code -> val -> Machine.P code obj (Machine.res code obj).
+  Variable program_of : code -> val -> Machine.program code obj (Machine.res code obj).
   Variable t : tid.
 
   (** The calls that are steps. *)
   Variable is_step : code -> bool.
 
+  (** The machine's states, with Scala's code and values. *)
   Abbreviation state := (Machine.state code obj).
-  Abbreviation P := (Machine.P code obj).
+  (** The machine's programs, with Scala's code and values. *)
+  Abbreviation program := (Machine.program code obj).
+  (** Results: what a call or a thread gives, an exception or a value. *)
   Abbreviation res := (Machine.res code obj).
 
   (** A step of a run: the state the program had come to, the state the others left, and the state the step
@@ -38,30 +41,34 @@ Section Among.
   Inductive event : Type := Step (before moved after : state).
 
   (** Whether the program is at a step. *)
-  Definition at_step (p : P res) : bool := match p with Call c _ _ => is_step c | _ => false end.
+  Definition at_step (p : program res) : bool := match p with Call c _ _ => is_step c | _ => false end.
 
-  Inductive among : P res -> state -> res -> state -> list event -> Prop :=
-    | among_end r σ : among (Ret r) σ r σ []
+  (** A run of a program among others, from a state: what it gives, the state it leaves, and its steps in
+      order. *)
+  Inductive among : program res -> state -> res -> state -> list event -> Prop :=
+    | among_end r σ : among (Done r) σ r σ []
     | among_move p σ p' σ' r σ'' es :
-        at_step p = false -> moves interp unnamed ([Running t p], σ) ([Running t p'], σ') ->
+        at_step p = false -> moves program_of unnamed ([Running t p], σ) ([Running t p'], σ') ->
         among p' σ' r σ'' es -> among p σ r σ'' es
     | among_step c arg k σ σ1 v σ2 r σ'' es :
-        is_step c = true -> returns interp t c arg σ1 v σ2 -> among (k v) σ2 r σ'' es ->
+        is_step c = true -> returns program_of t c arg σ1 v σ2 -> among (k v) σ2 r σ'' es ->
         among (Call c arg k) σ r σ'' (Step σ σ1 σ2 :: es).
 
+  (** A run among others, by what the program is: a result ends it; at a step the call returns apart and the
+      run goes on from there; otherwise the thread moves on the machine and the run goes on. *)
   Lemma among_inv p σ r σ'' es :
     among p σ r σ'' es ->
     match p with
-    | Ret a => a = r /\ σ'' = σ /\ es = []
+    | Done a => a = r /\ σ'' = σ /\ es = []
     | _ =>
         if at_step p
         then match p with
              | Call c arg k =>
-                 exists σ1 v σ2 es', returns interp t c arg σ1 v σ2 /\ among (k v) σ2 r σ'' es' /\
+                 exists σ1 v σ2 es', returns program_of t c arg σ1 v σ2 /\ among (k v) σ2 r σ'' es' /\
                    es = Step σ σ1 σ2 :: es'
              | _ => False
              end
-        else exists p' σ', moves interp unnamed ([Running t p], σ) ([Running t p'], σ') /\ among p' σ' r σ'' es
+        else exists p' σ', moves program_of unnamed ([Running t p], σ) ([Running t p'], σ') /\ among p' σ' r σ'' es
     end.
   Proof.
     intros H. destruct H as [r σ | p σ p' σ' r σ'' es Hc M H | c arg k σ σ1 v σ2 r σ'' es Hs Hr H].
@@ -74,8 +81,9 @@ Section Among.
 
   (** ** With the others idle, a run of the machine *)
 
+  (** A run of the machine, then a run from where it leads, is a run. *)
   Lemma reaches_then (a b c : Machine.config code obj) :
-    reaches interp unnamed a b -> reaches interp unnamed b c -> reaches interp unnamed a c.
+    reaches program_of unnamed a b -> reaches program_of unnamed b c -> reaches program_of unnamed a c.
   Proof.
     intros Hab Hbc. induction Hbc as [c | c c1 c2 Hbc IH M]; [exact Hab |].
     eapply reaches_step; [exact (IH Hab) | exact M].
@@ -83,8 +91,8 @@ Section Among.
 
   (** A move to one thread's program is a move of one thread's program. *)
   Lemma moved_alone (c : Machine.config code obj) p' σ' :
-    moves interp unnamed c ([Running t p'], σ') ->
-    exists p σ, c = ([Running t p], σ) /\ step interp unnamed (Running t p) σ (Running t p') σ' [].
+    moves program_of unnamed c ([Running t p'], σ') ->
+    exists p σ, c = ([Running t p], σ) /\ step program_of unnamed (Running t p) σ (Running t p') σ' [].
   Proof.
     intros M. inversion M as [before e after σ e1 σ1 started Hstep Hc Hc']. subst.
     destruct before as [| b before]; [| destruct before; discriminate].
@@ -101,9 +109,9 @@ Section Among.
   Qed.
 
   (** What a program does is what it does first in a longer one. *)
-  Lemma reaches_bind (p : P res) (k : res -> P res) σ (c : Machine.config code obj) :
-    reaches interp unnamed ([Running t p], σ) c -> forall p' σ', c = ([Running t p'], σ') ->
-    reaches interp unnamed ([Running t (pbind p k)], σ) ([Running t (pbind p' k)], σ').
+  Lemma reaches_and_then (p : program res) (k : res -> program res) σ (c : Machine.config code obj) :
+    reaches program_of unnamed ([Running t p], σ) c -> forall p' σ', c = ([Running t p'], σ') ->
+    reaches program_of unnamed ([Running t (and_then p k)], σ) ([Running t (and_then p' k)], σ').
   Proof.
     intros Hr. remember ([Running t p], σ) as c0 eqn:E0.
     induction Hr as [c | c c1 c2 Hr IH M]; intros p' σ' E; subst.
@@ -113,34 +121,37 @@ Section Among.
       + destruct Hstep as (E & _). discriminate E.
       + destruct Hstep as [(x & Hop & E & Hf) | Hn]; [| destruct (not_named _ _ _ _ _ _ _ _ Hn)].
         injection E as ->.
-        apply (move interp unnamed [] (Running t (Vis o (fun y => pbind (k0 y) k))) [] σ1
-          (Running t (pbind (k0 x) k)) σ' []). cbn. left. exists x. rewrite <- Hf. auto.
+        apply (move program_of unnamed [] (Running t (Perform o (fun y => and_then (k0 y) k))) [] σ1
+          (Running t (and_then (k0 x) k)) σ' []). cbn. left. exists x. rewrite <- Hf. auto.
       + destruct Hstep as (E & -> & _). injection E as ->.
-        replace (pbind (unfold_iter body s k0) k) with (unfold_iter body s (fun b => pbind (k0 b) k)).
-        * apply (move interp unnamed [] (Running t (Iter body s (fun b => pbind (k0 b) k))) [] σ1 _ σ1 []).
+        replace (and_then (unfold_loop body s k0) k) with (unfold_loop body s (fun b => and_then (k0 b) k)).
+        * apply (move program_of unnamed [] (Running t (Loop body s (fun b => and_then (k0 b) k))) [] σ1 _ σ1 []).
           cbn. auto.
-        * unfold unfold_iter. rewrite pbind_then. f_equal. extensionality x. destruct x; reflexivity.
-      + destruct Hstep as (E & -> & _). injection E as ->. rewrite pbind_then.
-        apply (move interp unnamed [] (Running t (Call c arg (fun r => pbind (k0 r) k))) [] σ1 _ σ1 []).
+        * unfold unfold_loop. rewrite and_then_assoc. f_equal. extensionality x. destruct x; reflexivity.
+      + destruct Hstep as (E & -> & _). injection E as ->. rewrite and_then_assoc.
+        apply (move program_of unnamed [] (Running t (Call c arg (fun r => and_then (k0 r) k))) [] σ1 _ σ1 []).
         cbn. auto.
   Qed.
 
   (** A call that returns, in the program that makes it. *)
-  Lemma returns_call c arg (k : res -> P res) σ v σ' :
-    returns interp t c arg σ v σ' ->
-    reaches interp unnamed ([Running t (Call c arg k)], σ) ([Running t (k v)], σ').
+  Lemma returns_call c arg (k : res -> program res) σ v σ' :
+    returns program_of t c arg σ v σ' ->
+    reaches program_of unnamed ([Running t (Call c arg k)], σ) ([Running t (k v)], σ').
   Proof.
-    intros Hr. eapply reaches_first; [| exact (reaches_bind _ k _ _ Hr _ _ eq_refl)].
-    apply (move interp unnamed [] (Running t (Call c arg k)) [] σ (Running t (pbind (interp c arg) k)) σ []).
+    intros Hr. eapply reaches_first; [| exact (reaches_and_then _ k _ _ Hr _ _ eq_refl)].
+    apply (move program_of unnamed [] (Running t (Call c arg k)) [] σ
+             (Running t (and_then (program_of c arg) k)) σ []).
     cbn. auto.
   Qed.
 
   (** The others leave the state as it is. *)
   Definition idle (e : event) : Prop := match e with Step σ σ1 _ => σ1 = σ end.
 
+  (** A run among others in which the others are idle before each step is a run of the machine to the
+      program's result. *)
   Theorem among_alone p σ r σ' es :
     among p σ r σ' es -> Forall idle es ->
-    reaches interp unnamed ([Running t p], σ) ([Running t (Ret r)], σ').
+    reaches program_of unnamed ([Running t p], σ) ([Running t (Done r)], σ').
   Proof.
     intros H. induction H as [r σ | p σ p' σ' r σ'' es Hc M H IH
       | c arg k σ σ1 v σ2 r σ'' es Hs Hr H IH]; intros Hi.
@@ -155,14 +166,18 @@ Section Among.
   Variable R : state -> state -> Prop.
   Variable G : state -> state -> state -> Prop.
 
+  (** Before the step the others moved the state as relied on. *)
   Definition relied (e : event) : Prop := match e with Step σ σ1 _ => R σ σ1 end.
+  (** The step did what is guaranteed. *)
   Definition guaranteed (e : event) : Prop := match e with Step σ σ1 σ2 => G σ σ1 σ2 end.
 
   (** Before each step the others move as relied on, and the step is as guaranteed. *)
   Definition stepping : interference := {| steps := is_step; rely := R; guarantee := G |}.
 
-  Theorem ends_among (p : P res) σ (Q : res -> state -> Prop) :
-    ends interp t (others := stepping) p σ Q ->
+  (** Of a program that ends by the rules, every run among others in which each move of the others is relied
+      on: each step is guaranteed, and the end meets `Q`. *)
+  Theorem ends_among (p : program res) σ (Q : res -> state -> Prop) :
+    ends program_of t (others := stepping) p σ Q ->
     forall r σ' es, among p σ r σ' es -> Forall relied es -> Forall guaranteed es /\ Q r σ'.
   Proof.
     intros H. induction H as [a σ Q HQ | X o k σ Q Hsome Hf Hall IH | S B body s k σ Q H IH

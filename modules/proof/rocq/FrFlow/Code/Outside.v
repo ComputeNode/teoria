@@ -14,6 +14,7 @@ Open Scope string_scope.
 (** A definition as an execution names it: its owner, its name and its signature. *)
 Definition label (owner name signature : string) : string := owner ++ " " ++ name ++ " " ++ signature.
 
+(** The label of a definition that is a member of a class or an object; of any other, the empty text. *)
 Definition label_of (s : sym) : string :=
   match s with Member owner name signature => label owner name signature | _ => "" end.
 
@@ -24,11 +25,13 @@ Definition receiver (v : val) : list val :=
 
 (** A call of a definition from outside: one operation, of its label, on its receiver and its arguments. *)
 Definition called (owner name signature : string) : primitive :=
-  Prim [] (fun _ v _ args => oop (ExtCall 0 (label owner name signature) (receiver v ++ args))).
+  Prim [] (fun _ v _ args => perform (ExtCall 0 (label owner name signature) (receiver v ++ args))).
 
 (** What is only named and never called: an object, a package. *)
 Definition named_only (signature : string) : bool := String.eqb signature "" || String.eqb signature "package".
 
+(** What a definition from outside does: what the library computes for it (`Library.pure`), or else a call,
+    one operation; nothing, where it is only named. *)
 Definition outside (owner name signature : string) : option primitive :=
   match pure owner name with
   | Some p => Some p
@@ -46,6 +49,7 @@ Fixpoint splits (s : string) : list (string * string) :=
        map (fun ab => (String c (fst ab), snd ab)) (splits rest))%list
   end.
 
+(** `a`, a space and `b`, cut at that space, is one way to cut the text. *)
 Lemma splits_in (a b : string) : In (a, b) (splits (a ++ " " ++ b)).
 Proof.
   induction a as [| c a IH]; cbn.
@@ -53,6 +57,7 @@ Proof.
   - apply in_or_app. right. apply in_map_iff. exists (a, b). split; [reflexivity | exact IH].
 Qed.
 
+(** The two parts of a cut, with a space between them, are the text cut. *)
 Lemma splits_back (s a b : string) : In (a, b) (splits s) -> s = a ++ " " ++ b.
 Proof.
   revert a b. induction s as [| c s IH]; intros a b H; [destruct H |].
@@ -66,12 +71,14 @@ Qed.
 Definition parses (m : string) : list (string * string * string) :=
   flat_map (fun ab => map (fun ng => (fst ab, fst ng, snd ng)) (splits (snd ab))) (splits m).
 
+(** A definition is one of those its label can be of. *)
 Lemma parses_in (o n g : string) : In (o, n, g) (parses (label o n g)).
 Proof.
   unfold parses, label. apply in_flat_map. exists (o, n ++ " " ++ g). split; [apply splits_in |].
   cbn [fst snd]. apply in_map_iff. exists (n, g). split; [reflexivity | apply splits_in].
 Qed.
 
+(** A text is the label of each definition it can be of. *)
 Lemma parses_back (m o n g : string) : In (o, n, g) (parses m) -> m = label o n g.
 Proof.
   unfold parses, label. intros H. apply in_flat_map in H as ([a b] & Hab & H). cbn [fst snd] in H.
@@ -79,6 +86,7 @@ Proof.
   rewrite (splits_back _ _ _ Hab), (splits_back _ _ _ Hng). reflexivity.
 Qed.
 
+(** A definition whose label is a text that is not empty is a member, one of those the text can be of. *)
 Lemma label_parses (s : sym) (m : string) :
   label_of s = m -> m <> "" -> exists o n g, s = Member o n g /\ In (o, n, g) (parses m).
 Proof.

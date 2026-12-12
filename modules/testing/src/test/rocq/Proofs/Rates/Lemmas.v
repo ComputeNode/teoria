@@ -163,39 +163,39 @@ Proof.
   replace (module_at Code_table "frflow.eval.prices.Rates$.Delivery$") with (Some 1%nat)
     by (vm_compute; reflexivity).
   replace (needs_init Code_table "frflow.eval.prices.Rates$.Delivery$") with true by (vm_compute; reflexivity).
-  unfold Meaning.module_init, obind, oop. cbn [pbind].
+  unfold Meaning.module_init, and_then_value, perform. cbn [and_then].
   (* The thread holds the initialisation, and runs the initialiser. *)
-  eapply alone_entering; [exact Hm | reflexivity | reflexivity |]. cbn [pbind].
+  eapply alone_entering; [exact Hm | reflexivity | reflexivity |]. cbn [and_then].
   pose proof (set_obj_same before 1 ("frflow.eval.prices.Rates$.Delivery$",
     with_field [("Collected", VObj Null)] (entered init_field) (VTid thread))) as Hm1.
-  apply alone_call, total_bind.
+  apply alone_call, total_then.
   eapply (alone_init Code_table Code_classes thread Code_functions eq_refl); [reflexivity | reflexivity |].
   alone_run.
   (* The initialiser names the module it initialises: to the thread it is as good as initialised. *)
-  eapply alone_reentered; [exact Hm1 | reflexivity | reflexivity |]. cbn [pbind]. alone_run.
+  eapply alone_reentered; [exact Hm1 | reflexivity | reflexivity |]. cbn [and_then]. alone_run.
   (* `$new` makes the case's object, of a class written in it; its initialisers run. *)
   alone_into. alone_run.
-  alone_op. apply alone_fresh. intros r state2 Hnone Hput. pose proof (proj1 Hput) as Hr. cbn [pbind].
+  alone_op. apply alone_fresh. intros r state2 Hnone Hput. pose proof (proj1 Hput) as Hr. cbn [and_then].
   assert (r <> 1%nat) as Hne by (intros ->; rewrite set_obj_same in Hnone; discriminate Hnone).
   pose proof (eq_trans (proj2 Hput 1%nat ltac:(congruence)) Hm1) as Hm2.
-  apply alone_call, total_bind.
+  apply alone_call, total_then.
   eapply (alone_init_among Code_table Code_classes thread Code_functions eq_refl);
     [reflexivity | reflexivity | exact Hr | reflexivity |].
-  alone_run. apply alone_call, total_bind.
+  alone_run. apply alone_call, total_then.
   eapply (alone_init_among Code_table Code_classes thread Code_functions eq_refl);
     [reflexivity | reflexivity | exact Hr | reflexivity |].
   alone_run. alone_made. alone_run. alone_made. alone_run.
-  apply total_ret. cbn [pbind]. alone_run.
+  apply total_done. cbn [and_then]. alone_run.
   (* The module's field is assigned the object, and the module is initialised. *)
   unfold Prims.set_field, Meaning.set_field.
   replace (Meaning.volatile Code_table "frflow.eval.prices.Rates$.Delivery$" "Collected") with false
     by (vm_compute; reflexivity).
-  unfold obind, oop. cbn [pbind].
-  eapply alone_mark; [exact Hm2 | reflexivity |]. cbn [pbind].
-  eapply alone_set; [apply set_obj_same | left; reflexivity |]. cbn [pbind].
-  alone_run. apply total_ret. cbn [pbind].
-  eapply alone_set; [apply set_obj_same | right; reflexivity |]. cbn [pbind].
-  apply total_ret. split; [reflexivity |].
+  unfold and_then_value, perform. cbn [and_then].
+  eapply alone_mark; [exact Hm2 | reflexivity |]. cbn [and_then].
+  eapply alone_set; [apply set_obj_same | left; reflexivity |]. cbn [and_then].
+  alone_run. apply total_done. cbn [and_then].
+  eapply alone_set; [apply set_obj_same | right; reflexivity |]. cbn [and_then].
+  apply total_done. split; [reflexivity |].
   eexists. split; [apply set_obj_same |]. split; [reflexivity |]. split.
   - intros n [<- | []]. exists r. eexists. split; [reflexivity |].
     rewrite !set_obj_other by exact Hne. exact Hr.

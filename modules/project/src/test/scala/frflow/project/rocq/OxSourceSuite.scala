@@ -45,8 +45,9 @@ class OxSourceSuite extends munit.FunSuite:
   private val kept = List("Kernel.v", "Assumed.v", "Memory.v")
 
   /** The library the files are over: the trees, and what is computed from them. */
-  private val library = List("Jvm/Prog", "Jvm/Machine", "Scala/Tree", "Scala/Program", "Scala/Table",
-    "Scala/Equal", "Scala/Value", "Scala/Meaning", "Scala/Jdk", "Scala/Library")
+  private val library = List("Jvm/Prog", "Jvm/Machine", "Scala/Tree", "Scala/Program", "Scala/Table", "Scala/Equal",
+    "Scala/Value", "Scala/Meaning", "Scala/Jdk", "Scala/LibraryData", "Scala/LibraryCollections", "Scala/LibraryJdk",
+    "Scala/LibraryValues", "Scala/Library")
 
   test(("Rocq reads every file, and checks that Ox's trees are closed, what they take from outside, the kernel, " +
       "what it assumes of the JDK, and its variables").tag(Rocq)) {

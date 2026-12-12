@@ -27,7 +27,7 @@ Proof.
     (* its fields are given what the call was given *)
     repeat pass.
     (* and it is what the call returns *)
-    meets_head. apply meets_ret. intros rr Hk _ Hrr Hgives sp' Hresp.
+    meets_head. apply meets_done. intros rr Hk _ Hrr Hgives sp' Hresp.
     rewrite Hrr in Hresp. injection Hresp as -> _.
     match goal with Emade : history wmade = Event_Make _ _ ?y _ ?hs, Hy : names N ?y _ |- _ =>
       rewrite (one_name N _ _ _ Hy Hgives) in Emade; exists wmade, c, (Some from), hs; split; [lia | exact Emade] end. }

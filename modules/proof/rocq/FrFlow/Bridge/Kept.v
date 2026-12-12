@@ -30,12 +30,14 @@ Proof.
   destruct H as [-> | H]; [left; reflexivity | right; eauto].
 Qed.
 
+(** What is in a list past its first `n` is in the list. *)
 Lemma in_skipn {A : Type} (n : nat) (xs : list A) (x : A) : In x (skipn n xs) -> In x xs.
 Proof.
   revert n. induction xs as [| y ys IH]; intros [| n] H; cbn in *; try contradiction; auto.
   right. eauto.
 Qed.
 
+(** A list is what is before a place, what is at it, and what is after. *)
 Lemma split_nth {A : Type} (xs : list A) (n : nat) (x : A) :
   nth_error xs n = Some x -> xs = firstn n xs ++ x :: skipn (S n) xs.
 Proof.
@@ -54,6 +56,7 @@ Proof.
   - apply in_app_or in H as [H | H]; [right; left; exact (in_skipn _ _ _ H) | right; right; exact H].
 Qed.
 
+(** The place replaced holds the new one. *)
 Lemma nth_replaced {A : Type} (xs new : list A) (n : nat) (old y : A) :
   nth_error xs n = Some old -> nth_error (firstn n xs ++ y :: skipn (S n) xs ++ new) n = Some y.
 Proof.
@@ -62,6 +65,7 @@ Proof.
   rewrite nth_error_app2 by lia. rewrite L, Nat.sub_diag. reflexivity.
 Qed.
 
+(** Every other place holds what it held. *)
 Lemma nth_kept {A : Type} (xs new : list A) (n m : nat) (y x : A) :
   m <> n -> nth_error xs m = Some x -> nth_error (firstn n xs ++ y :: skipn (S n) xs ++ new) m = Some x.
 Proof.
@@ -73,17 +77,21 @@ Qed.
 
 (** ** What the operations leave *)
 
-Definition tid_of (th : thread) : tid := match th with Active t _ _ _ | Done t _ => t end.
+Definition tid_of (th : thread) : tid := match th with Active t _ _ _ | Returned t _ => t end.
 
+(** Takes the hypothesis `H` apart by each `match` in it, drops the cases that cannot be, and makes what `H`
+    then says equal the same in the goal. *)
 Ltac crack H :=
   repeat match type of H with
   | context [match ?x with _ => _ end] => destruct x eqn:?; try discriminate H
   end;
   try (injection H as <- <-).
 
+(** The state has the thread, and not as one made and not started. *)
 Definition was_started (σ : state) (u : tid) : Prop :=
   exists thr, s_th σ u = Some thr /\ t_status thr <> TNew.
 
+(** A thread that was started is so still once a thread's interrupt status is cleared. *)
 Lemma started_clear (σ : state) (t u : tid) : was_started σ u -> was_started (clear_intr σ t) u.
 Proof.
   intros (thr & H & Hs). unfold clear_intr. destruct (s_th σ t) as [th |] eqn:E; [| exists thr; auto].
@@ -91,6 +99,7 @@ Proof.
   rewrite E in H. injection H as <-. eexists. split; [reflexivity | exact Hs].
 Qed.
 
+(** A thread that was started is so still once a thread ends. *)
 Lemma started_terminate (σ : state) (t u : tid) : was_started σ u -> was_started (terminate σ t) u.
 Proof.
   intros (thr & H & Hs). unfold terminate. destruct (s_th σ t) as [th |] eqn:E; [| exists thr; auto].
@@ -149,7 +158,7 @@ Section Kept.
 
   Variable T : table.
   Variable known : classes.
-  Variable named : string -> list val -> option program.
+  Variable named : string -> list val -> option (program res).
 
   (** ** Configurations *)
 
@@ -175,18 +184,22 @@ Section Kept.
   (** ** What is kept *)
 
   (** The calls under one made at `above`: each made before the one over it. *)
-  Fixpoint descending (above : Z) (under : list (call * (res -> program))) : Prop :=
+  Fixpoint descending (above : Z) (under : list (call * (res -> program res))) : Prop :=
     match under with
     | [] => True
     | (c, _) :: rest => made c < above /\ descending (made c) rest
     end.
 
+  (** A thread's calls are in order: its top call was made before `w`, and each call under it before the one
+      over it. *)
   Definition stacked (w : Z) (th : thread) : Prop :=
     match th with
     | Active _ top _ under => made top < w /\ descending (made top) under
-    | Done _ _ => True
+    | Returned _ _ => True
     end.
 
+  (** Invariant: what holds of a configuration at the moment `w`. Each thread's calls are in order; no two threads
+      are the same, and each was started; the references are a table a run builds, each object named in the heap. *)
   Record inv (w : Z) (c : cfg) : Prop := Inv {
     inv_now : 0 <= w;
     inv_stacks : forall th, In th (ths c) -> stacked w th;
@@ -195,6 +208,7 @@ Section Kept.
     inv_good : good (refs c);
     inv_placed : forall k cls r, In (k, vref cls r) (refs c) -> exists fs, s_obj (heap c) r = Some (cls, fs) }.
 
+  (** Calls in order at a moment are in order at any later one. *)
   Lemma stacked_later (w w' : Z) (th : thread) : w <= w' -> stacked w th -> stacked w' th.
   Proof. destruct th; cbn; [| auto]. intros Hw [H1 H2]. split; [lia | exact H2]. Qed.
 
@@ -203,7 +217,8 @@ Section Kept.
     shape T known named w nxt σ t top p under act th' σ' new -> stacked w (Active t top p under) ->
     tid_of th' = t /\ stacked (w + 1) th' /\ actor act = t /\ within act = made top.
   Proof.
-    intros H [Htop Hunder]. destruct H as [x Hs Hans | kd m shown act' lp k Hc Hag | X o k x σ1 Hs Hsaid Hop Hok Hinside].
+    intros H [Htop Hunder].
+    destruct H as [x Hs Hans | kd m shown act' lp k Hc Hag | X o k x σ1 Hs Hsaid Hop Hok Hinside].
     - destruct under as [| [c k] rest]; cbn; [auto |]. destruct Hunder as [Hc Hrest].
       repeat split; try reflexivity; [lia | exact Hrest].
     - cbn. repeat split; try reflexivity; try lia; assumption.
@@ -228,6 +243,7 @@ Section Kept.
       + intros th. exact (started_fresh _ _ _ _ _ _ _ th Hop).
   Qed.
 
+  (** A reference of a table extended was in the table, or is of one of the values it was extended with. *)
   Lemma in_extended (rs : list (Z * val)) (vs : list val) (k : Z) (v : val) :
     In (k, v) (extend rs vs) -> In (k, v) rs \/ In v vs.
   Proof.
@@ -237,6 +253,7 @@ Section Kept.
     apply in_app_or in Hin as [Hin | [E | []]]; [left; exact Hin | right; left; congruence].
   Qed.
 
+  (** An object among values that are each one of the heap is in the heap, of the class it is named with. *)
   Lemma placed_object (σ : state) (vs : list val) (cls : string) (r : nat) :
     placed_in σ vs = true -> In (vref cls r) vs -> exists fs, s_obj σ r = Some (cls, fs).
   Proof.
@@ -244,6 +261,8 @@ Section Kept.
     destruct (s_obj σ r) as [[c fs] |]; [| discriminate]. apply String.eqb_eq in H. subst c. eauto.
   Qed.
 
+  (** The threads of a list with one place replaced by the same thread, and some added: those there were, then
+      those added. *)
   Lemma map_replaced (xs new : list thread) (n : nat) (old y : thread) :
     nth_error xs n = Some old -> tid_of y = tid_of old ->
     map tid_of (firstn n xs ++ y :: skipn (S n) xs ++ new) = map tid_of xs ++ map tid_of new.
@@ -252,6 +271,7 @@ Section Kept.
     rewrite !map_app. cbn [map]. rewrite !map_app, Hy, <- app_assoc. reflexivity.
   Qed.
 
+  (** Invariant, move: what holds of a configuration holds, at the next moment, of the one a step leaves. *)
   Lemma inv_move (w : Z) (n : nat) (c c' : cfg) (act : action) : inv w c -> move w n c act c' -> inv (w + 1) c'.
   Proof.
     intros [Hw Hst Htids Hstarted Hgood Hplaced] [t top p under th' new Hn Hshape Hrefs Hp Hths Hnext].

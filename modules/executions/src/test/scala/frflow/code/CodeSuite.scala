@@ -72,6 +72,6 @@ class CodeSuite extends munit.FunSuite:
   }
 
   test("the code's own applications of a function are named as the library names them") {
-    val conforms = java.nio.file.Files.readString(Ported.library.resolve("FrFlow/Code/Conforms.v"))
-    assert(conforms.contains(s"""Definition function_apply : string := "$Applied"."""), Applied)
+    val naming = java.nio.file.Files.readString(Ported.library.resolve("FrFlow/Code/Naming.v"))
+    assert(naming.contains(s"""Definition function_apply : string := "$Applied"."""), Applied)
   }

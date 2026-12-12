@@ -55,10 +55,10 @@ Proof.
     (* whatever it does next, it ends after that *)
     meets_head.
     all: repeat (lazymatch goal with
-      | |- meets _ _ _ _ _ _ _ _ _ (Running (Ret _)) _ => fail
+      | |- meets _ _ _ _ _ _ _ _ _ (Running (Done _)) _ => fail
       | |- _ => idtac
       end; step_rule; intros; (split; [miss |]); intros; meets_head).
-    all: apply meets_ret; intros rr Hle _ Hrr Hgives re sp1 Hre.
+    all: apply meets_done; intros rr Hle _ Hrr Hgives re sp1 Hre.
     all: exists ifrom, value, ito; (split; [lia | exists who; exact Hint]). }
   intros wu1 rt1 xt1 Hwu1 _ _ _. meets_head; [pass |].
   (* the second *)
@@ -98,10 +98,10 @@ Proof.
       | destruct xj as [e | u']; [| contradiction]; apply threw_interruption in Hgivesj as -> ];
       meets_head).
     all: repeat (lazymatch goal with
-      | |- meets _ _ _ _ _ _ _ _ _ (Running (Ret _)) _ => fail
+      | |- meets _ _ _ _ _ _ _ _ _ (Running (Done _)) _ => fail
       | |- _ => idtac
       end; step_rule; intros; (split; [miss |]); intros; meets_head).
-    all: apply meets_ret; intros rr Hle _ Hrr Hgives re sp1 Hre.
+    all: apply meets_done; intros rr Hle _ Hrr Hgives re sp1 Hre.
     all: exists ifrom, value, ito; (split; [lia | exists who; exact Hint]). }
   intros wu2 rt2 xt2 Hwu2 _ _ _. meets_head; [pass |].
   (* then the next turn *)

@@ -6,18 +6,21 @@ Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
 Require Import FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Table FrFlow.Scala.Value FrFlow.Scala.Meaning.
 Import ListNotations.
 
+(** Each class of a table with what it inherits from in the program. *)
 Fixpoint lines_of (T : table) : list (string * list string) :=
   match T with
   | Table _ _ lines _ => lines
   | Extend T' more => lines_of T' ++ lines_of more
   end.
 
+(** A key a list has a value under is one of the list's keys. *)
 Lemma assoc_in {A : Type} (xs : list (string * A)) (k : string) (a : A) : assoc xs k = Some a -> In k (map fst xs).
 Proof.
   induction xs as [| [k' a'] rest IH]; cbn; [discriminate |].
   destruct (String.eqb_spec k' k) as [-> | _]; [left; reflexivity | right; auto].
 Qed.
 
+(** A class the table has is one of the classes it lists. *)
 Lemma class_in_known (T : table) (cls : string) (c : tree) : class_in T cls = Some c -> In cls (map fst (classes_of T)).
 Proof.
   induction T as [classes members lines modules | T' IH1 more IH2]; cbn.
@@ -25,6 +28,7 @@ Proof.
   - rewrite map_app, in_app_iff. destruct (class_in T' cls) eqn:E; [left; eauto | right; auto].
 Qed.
 
+(** A class of which the table says what it inherits from is one of the classes `lines_of` lists. *)
 Lemma line_in_known (T : table) (cls : string) (l : list string) :
   line_in T cls = Some l -> In cls (map fst (lines_of T)).
 Proof.
@@ -38,6 +42,7 @@ Definition unimplemented (T : table) (s : sym) : bool :=
   forallb (fun k => match impl T k s with None => true | Some _ => false end)
     (map fst (lines_of T) ++ map fst (classes_of T)).
 
+(** Where `s` is unimplemented, a call of `s` on an object of any class runs no method of the code. *)
 Lemma impl_none (T : table) (s : sym) (cls : string) : unimplemented T s = true -> impl T cls s = None.
 Proof.
   intros H. unfold unimplemented in H. rewrite forallb_forall in H.

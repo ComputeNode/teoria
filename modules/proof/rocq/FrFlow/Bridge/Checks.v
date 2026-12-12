@@ -33,7 +33,8 @@ Definition held_plain (v : val) : bool :=
   | _ => true
   end.
 
-Lemma held_plain_sound (v : val) : held_plain v = true -> held v = oret v.
+(** A value that passes is what a name that holds it gives (`Meaning.held`). *)
+Lemma held_plain_sound (v : val) : held_plain v = true -> held v = ok v.
 Proof.
   destruct v as [| | | | o | c |]; try reflexivity.
   - destruct o; try reflexivity. cbn.
@@ -42,6 +43,8 @@ Proof.
     destruct d; try reflexivity. destruct paramss; [discriminate | reflexivity].
 Qed.
 
+(** Identity, as a check: whether a value is known by which one it is: a thread, an object from outside, no
+    object, or an object of the code that is no place of a variable and of no lazy value. *)
 Definition identity_b (v : val) : bool :=
   match v with
   | VTid _ | VObj (Ext _ _) | VObj Null => true
@@ -49,6 +52,7 @@ Definition identity_b (v : val) : bool :=
   | _ => false
   end.
 
+(** A value that passes the check is known by its identity (`Naming.identity`). *)
 Lemma identity_b_sound (v : val) : identity_b v = true -> identity v.
 Proof.
   destruct v as [| | | | o | |]; try discriminate; try (intros _; exact I).
@@ -57,6 +61,7 @@ Proof.
   split; [exact H1 | apply String.eqb_neq; exact H2].
 Qed.
 
+(** All of two lists: whether they are of one length and `f` holds of each pair at the same place. *)
 Fixpoint all2 {A B : Type} (f : A -> B -> bool) (xs : list A) (ys : list B) : bool :=
   match xs, ys with
   | [], [] => true
@@ -64,6 +69,7 @@ Fixpoint all2 {A B : Type} (f : A -> B -> bool) (xs : list A) (ys : list B) : bo
   | _, _ => false
   end.
 
+(** Where `f` holding of a pair gives `P` of it, two lists that pass `all2 f` are related by `P` place by place. *)
 Lemma all2_Forall2 {A B : Type} (f : A -> B -> bool) (P : A -> B -> Prop) :
   (forall x y, f x y = true -> P x y) -> forall xs ys, all2 f xs ys = true -> Forall2 P xs ys.
 Proof.
@@ -77,13 +83,16 @@ Section Checks.
   Variable T : table.
   Variable known : classes.
 
+  (** Whether the class is one of those named. *)
   Definition among (cls : string) (names : list string) : bool := existsb (String.eqb cls) names.
 
+  (** A class that passes is in the list. *)
   Lemma among_in (cls : string) (names : list string) : among cls names = true -> In cls names.
   Proof.
     intros H. apply existsb_exists in H as (x & Hx & E). apply String.eqb_eq in E. subst x. exact Hx.
   Qed.
 
+  (** Of class, as a check: whether a value is of the class, by what `Naming.of_class` says of each kind of class. *)
   Definition of_class_b (cls : string) (v : val) : bool :=
     if String.eqb cls "scala.Unit" then match v with VUnit => true | _ => false end
     else if String.eqb cls "scala.Boolean" then match v with VBool _ => true | _ => false end
@@ -111,6 +120,7 @@ Section Checks.
     else if among cls (objects known) then held_plain v && match v with VUnit => false | _ => true end
     else held_plain v && match v with VUnit | VObj (Module _) => false | _ => true end.
 
+  (** A value that passes the check is of the class. *)
   Lemma of_class_b_sound (cls : string) (v : val) : of_class_b cls v = true -> of_class known cls v.
   Proof.
     unfold of_class_b, of_class.
@@ -158,8 +168,10 @@ Section Checks.
       | _ => true
       end.
 
+  (** Passed, as a check: whether the arguments are the method's, each its parameter's. *)
   Definition passed_b (d : tree) (args : list val) : bool := all2 param_ok (params d) args.
 
+  (** Arguments that pass the check are the method's (`Conforms.passed`). *)
   Lemma passed_b_sound (d : tree) (args : list val) : passed_b d args = true -> passed known d args.
   Proof.
     apply all2_Forall2. intros p v. unfold param_ok. destruct (by_name p).
@@ -167,12 +179,16 @@ Section Checks.
     - destruct p; try (intros _; exact I). destruct (ty_class _); [apply of_class_b_sound | intros _; exact I].
   Qed.
 
+  (** Given, as a check: whether what a function is given is its parameters'; anything passes for other code. *)
   Definition given_b (c : code) (args : list val) : bool :=
     match c with Fn d _ _ => passed_b d args | _ => true end.
 
+  (** Arguments that pass the check are what the function is given (`Conforms.given`). *)
   Lemma given_b_sound (c : code) (args : list val) : given_b c args = true -> given known c args.
   Proof. destruct c; try (intros _; exact I). apply passed_b_sound. Qed.
 
+  (** Returns, as a check: whether a result is what the label's signature says a call gives: a value of its
+      class, or an object thrown that is known by its identity; any other exception passes. *)
   Definition returns_b (m : string) (x : res) : bool :=
     match x with
     | inr v => match after_last m with Some cls => of_class_b cls v | None => true end
@@ -180,6 +196,7 @@ Section Checks.
     | inl _ => true
     end.
 
+  (** A result that passes the check is what the label says a call gives (`Naming.returns`). *)
   Lemma returns_b_sound (m : string) (x : res) : returns_b m x = true -> returns known m x.
   Proof.
     destruct x as [e | v]; cbn.
@@ -187,9 +204,12 @@ Section Checks.
     - destruct (after_last m); [apply of_class_b_sound | intros _; exact I].
   Qed.
 
+  (** Field typed, as a check: whether a value is of the class the code gives the field; any value passes where
+      it gives none. *)
   Definition field_typed_b (cls name : string) (v : val) : bool :=
     match field_class T cls name with Some c => of_class_b c v | None => true end.
 
+  (** A value that passes the check is of the field's class (`Conforms.field_typed`). *)
   Lemma field_typed_b_sound (cls name : string) (v : val) :
     field_typed_b cls name v = true -> field_typed T known cls name v.
   Proof.
@@ -203,12 +223,16 @@ Section Checks.
     | AsMethod (s : sym) (on : val) (args : list val)
     | AsFunction (c : code) (args : list val).
 
-  Definition does (x : intent) : program :=
+  (** The program it is: what the code has for the method on the object with the arguments, or for the function
+      on its arguments. *)
+  Definition does (x : intent) : program res :=
     match x with
     | AsMethod s on args => run known (Method s) (VList (on :: args))
     | AsFunction c args => run known c (VList args)
     end.
 
+  (** Intent, equality as a check: whether two are the same, in the method and object or the function, and in
+      the arguments. *)
   Definition intent_eqb (x y : intent) : bool :=
     match x, y with
     | AsMethod s on args, AsMethod s' on' args' =>
@@ -217,6 +241,7 @@ Section Checks.
     | _, _ => false
     end.
 
+  (** Two that pass the check are equal. *)
   Lemma intent_eqb_eq (x y : intent) : intent_eqb x y = true -> x = y.
   Proof.
     destruct x as [s on args | c args], y as [s' on' args' | c' args']; cbn; try discriminate.
@@ -274,6 +299,7 @@ Section Checks.
     | _ => false
     end.
 
+  (** A closure that passes the check is one the code wrote (`Conforms.written`). *)
   Lemma written_b_sound (c : code) : written_b c = true -> written known c.
   Proof. unfold written_b, written. destruct c; try discriminate; destruct (bodies known _); discriminate. Qed.
 
@@ -369,11 +395,14 @@ Section Checks.
           end
       end.
 
+  (** Why a call is not agreed (`agreed`), whichever part of it fails, for the run to say. *)
   Definition disagreement (m : string) (vs : list val) (act : option intent) : string :=
     if negb (agreed_calls m vs act) then disagreed_calls m vs act
     else if coded m vs act then cat "a call of a value of a class of the code that runs something else: " m
     else cat "a call run as the code's that no law of calls speaks of: " m.
 
+  (** A call agreed has a label, is of no constructor of a class of the code, and runs what each law of a method
+      and of a function says of it, with arguments of the parameters' types. *)
   Lemma agreed_parts (m : string) (vs : list val) (act : option intent) :
     agreed m vs act = true ->
     m <> "" /\ meant_made m = false /\

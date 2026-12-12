@@ -64,7 +64,7 @@ Proof.
   all: try (step_rule; intros wdc ysdc Hwdc _ Hysdc Hmkdc; (split; [miss |]);
     intros wdd rd xd Hwdd Hdisc Hgivesd Htyd).
   all: meets_head.
-  all: apply meets_ret; intros rr0 Hk0 _ Hrr0 Hgives0 ended sp Hresp.
+  all: apply meets_done; intros rr0 Hk0 _ Hrr0 Hgives0 ended sp Hresp.
   all: exists wc, wd; (split; [exact (done_completed Hcur) |]); exists wm, rrm, wmd.
   all: split; [split; lia | exact (done_completed Hrem)].
 Qed.

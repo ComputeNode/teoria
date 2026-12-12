@@ -35,7 +35,7 @@ Proof.
     pose proof (one_name N _ _ _ Hyno Hs) as ->. split; [miss |].
     intros wnod rno spno xno Hwnod Hrespno Hgivesno.
     destruct xno as [e | vother].
-    { meets_head. apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp fork' ->. rewrite Hrr in Hresp.
+    { meets_head. apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp fork' ->. rewrite Hrr in Hresp.
       injection Hresp as -> _. destruct Hgives. }
     destruct rno as [yother | yother]; [| contradiction].
     destruct (Hasno s wno yother (wnod + 1)) as [Hothermade Hsameherd].
@@ -47,7 +47,7 @@ Proof.
     pose proof (one_name N _ _ _ Hyo Hgivesno) as ->. split; [miss |].
     intros wfed rfe spfe xfe Hwfed Hrespfe Hgivesfe.
     meets_head.
-    all: apply meets_ret; intros rr Hk _ Hrr Hgives ended' sp' Hresp fork' ->; rewrite Hrr in Hresp;
+    all: apply meets_done; intros rr Hk _ Hrr Hgives ended' sp' Hresp fork' ->; rewrite Hrr in Hresp;
       injection Hresp as -> _.
     all: try (destruct Hgives; fail).
     destruct rfe as [yfork | yfork]; [| contradiction].

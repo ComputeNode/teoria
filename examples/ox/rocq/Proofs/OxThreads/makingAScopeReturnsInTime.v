@@ -36,15 +36,15 @@ Proof.
   (* the supervisor and the error mode may be Scala objects: what is kept of each is that a name holds it *)
   lazy beta iota zeta delta -[identity receiver held names Jdk.as_exn] in Htsupervisor, Hterrormode.
   destruct Htsupervisor as [Htsupervisor _]. destruct Hterrormode as [Hterrormode _]. typed Htlocals.
-  assert (held vparent = oret vparent) as Hheldparent.
+  assert (held vparent = ok vparent) as Hheldparent.
   { lazy beta iota zeta delta -[identity receiver held names Jdk.as_exn] in Htparent.
     destruct Htparent as [-> | [(x & -> & _) | ->]]; reflexivity. }
   clear Htparent.
   (* the scope's herd is made in place, up to where it asks for the current thread *)
   repeat (leads_head; lazymatch goal with
-    | |- leads _ _ _ _ _ _ _ _ (Running (Vis (ExtCall 0 _ _) _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Perform (ExtCall 0 _ _) _)) => fail
     | |- leads _ _ _ _ _ _ _ _ (Running (Call _ _ _)) => fail
-    | |- leads _ _ _ _ _ _ _ _ (Running (Ret _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Done _)) => fail
     | |- _ => lstep_rule; intros
     end).
   lstep. intros wcur yscur Hwcur Hqcur Hyscur Hmkcur. apply args_none in Hyscur as ->.
@@ -56,9 +56,9 @@ Proof.
   destruct xcur as [e | vcur]; [contradiction |].
   (* the thread is written as the herd's owner; a flag is made *)
   repeat (leads_head; lazymatch goal with
-    | |- leads _ _ _ _ _ _ _ _ (Running (Vis (ExtCall 0 _ _) _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Perform (ExtCall 0 _ _) _)) => fail
     | |- leads _ _ _ _ _ _ _ _ (Running (Call _ _ _)) => fail
-    | |- leads _ _ _ _ _ _ _ _ (Running (Ret _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Done _)) => fail
     | |- _ => lstep_rule; intros
     end).
   lstep. intros wfl ysfl Hwfl Hqfl Hysfl Hmkfl. cbn in Hysfl. apply args_one in Hysfl as (yfl & -> & Hyfl).
@@ -71,9 +71,9 @@ Proof.
   destruct xfl as [e | vflag]; [contradiction |].
   (* it is written; a set is made *)
   repeat (leads_head; lazymatch goal with
-    | |- leads _ _ _ _ _ _ _ _ (Running (Vis (ExtCall 0 _ _) _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Perform (ExtCall 0 _ _) _)) => fail
     | |- leads _ _ _ _ _ _ _ _ (Running (Call _ _ _)) => fail
-    | |- leads _ _ _ _ _ _ _ _ (Running (Ret _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Done _)) => fail
     | |- _ => lstep_rule; intros
     end).
   lstep. intros wse ysse Hwse Hqse Hysse Hmkse. apply args_none in Hysse as ->.
@@ -85,9 +85,9 @@ Proof.
   destruct xse as [e | vset]; [contradiction |].
   (* it is written; what keeps the scope's finalizers is made *)
   repeat (leads_head; lazymatch goal with
-    | |- leads _ _ _ _ _ _ _ _ (Running (Vis (ExtCall 0 _ _) _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Perform (ExtCall 0 _ _) _)) => fail
     | |- leads _ _ _ _ _ _ _ _ (Running (Call _ _ _)) => fail
-    | |- leads _ _ _ _ _ _ _ _ (Running (Ret _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Done _)) => fail
     | |- _ => lstep_rule; intros
     end).
   lstep. intros wre ysre Hwre Hqre Hysre Hmkre. cbn in Hysre. apply args_one in Hysre as (yre & -> & Hyre).
@@ -99,9 +99,9 @@ Proof.
   destruct xre as [e | vref0]; [contradiction |].
   (* the scope is made of them, by the `apply` the compiler wrote: that returns, in time *)
   repeat (leads_head; lazymatch goal with
-    | |- leads _ _ _ _ _ _ _ _ (Running (Vis (ExtCall 0 _ _) _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Perform (ExtCall 0 _ _) _)) => fail
     | |- leads _ _ _ _ _ _ _ _ (Running (Call _ _ _)) => fail
-    | |- leads _ _ _ _ _ _ _ _ (Running (Ret _)) => fail
+    | |- leads _ _ _ _ _ _ _ _ (Running (Done _)) => fail
     | |- _ => lstep_rule; intros
     end).
   lstep. intros wmk ysmk Hwmk Hqmk Hysmk Hinvmk. cbn in Hysmk.
@@ -118,7 +118,7 @@ Proof.
     replace (wmkd + 1 - 1) with wmkd by lia. exact Hrespmk. }
   destruct xmk as [e | vmade]; [contradiction |].
   (* and what it returned is what the call returns *)
-  leads_head. apply leads_ret. intros wr rr Hwr Hqr Hrr Hgives.
+  leads_head. apply leads_done. intros wr rr Hwr Hqr Hrr Hgives.
   destruct rr as [yr | yr]; [| contradiction].
   exists yr, (wr + 1). right. split; [exists inside; exact Hcall |]. exists [].
   replace (wr + 1 - 1) with wr by lia. exact Hrr.

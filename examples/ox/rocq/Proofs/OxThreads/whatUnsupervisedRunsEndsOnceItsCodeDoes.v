@@ -40,11 +40,11 @@ Proof.
     step. intros wget ysget Hwget _ Hysget Hmkget. split; [miss |].
     intros wgetd rget xget Hwgetd Hdoneget Hgivesget Hretget.
     meets_head.
-    { apply meets_ret. intros rr Hk Hpast Hrr Hgives s0 g0 E. rewrite Hrr in E. discriminate E. }
+    { apply meets_done. intros rr Hk Hpast Hrr Hgives s0 g0 E. rewrite Hrr in E. discriminate E. }
     step_rule. intros wapp ysapp Hwapp _ Hysapp Hinvapp. split; [miss |].
     intros wappd rapp spapp xapp Hwappd Hrespapp Hgivesapp.
     meets_head.
-    all: try (apply meets_ret; intros rr Hk Hpast Hrr Hgives s0 g0 E; rewrite Hrr in E; discriminate E).
+    all: try (apply meets_done; intros rr Hk Hpast Hrr Hgives s0 g0 E; rewrite Hrr in E; discriminate E).
     (* running a function in the scope is called: the function is the one written here *)
     step_rule. intros wsc yssc Hwsc _ Hyssc Hinvsc. cbn in Hyssc.
     apply args_two in Hyssc as (ysc & yg & -> & Hysc & Hyg).
@@ -69,9 +69,9 @@ Proof.
         exact (over_responded _ _ m0 _ _ Hover). }
       intros wcoded rcode spcode xcode Hwcoded Hqcoded Hrespcode Hgivescode.
       leads_head.
-      all: apply leads_ret; intros wr rr Hwr Hqr Hrr Hgives; exists (wr + 1), wr, rr, []; (split; [lia | exact Hrr]). }
+      all: apply leads_done; intros wr rr Hwr Hqr Hrr Hgives; exists (wr + 1), wr, rr, []; (split; [lia | exact Hrr]). }
     intros wscd rsc spsc xsc Hwscd Hrespsc Hgivessc.
     meets_head.
-    all: apply meets_ret; intros rr Hk Hpast Hrr Hgives s0 g0 E; rewrite Hrr in E; discriminate E. }
+    all: apply meets_done; intros rr Hk Hpast Hrr Hgives s0 g0 E; rewrite Hrr in E; discriminate E. }
   exact (Hall k ltac:(rewrite Hinvk; cbn; auto) s g Hinvk m Hfm Happ Hmoves Hcode).
 Qed.

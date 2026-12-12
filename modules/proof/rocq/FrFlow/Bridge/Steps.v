@@ -29,9 +29,11 @@ Inductive action :=
   | Does (t : tid) (i : Z) (X : Type) (o : op X) (x : X) (σ : state).
 Arguments Does t i {X} o x σ.
 
+(** The thread that did it. *)
 Definition actor (act : action) : tid :=
   match act with Responds t _ _ | Calls t _ _ _ | Does t _ _ _ _ => t end.
 
+(** The moment at which the call it was done in was made. *)
 Definition within (act : action) : Z :=
   match act with Responds _ i _ | Calls _ i _ _ | Does _ i _ _ _ => i end.
 
@@ -47,7 +49,7 @@ Section Steps.
 
   Variable T : table.
   Variable known : classes.
-  Variable named : string -> list val -> option program.
+  Variable named : string -> list val -> option (program res).
 
   (** The event, written with the references `R`. *)
   Definition render (R : list (Z * val)) (act : action) : Event :=
@@ -90,9 +92,10 @@ Section Steps.
   (** A call made where the program `p` stands: of what is outside the code, by its label, running what the
       library says; of a method; of a function applied. With how the call is kept (`kind`), its label, the
       values it shows, what the laws are asked of it (`act`), the program it runs, and what follows it. *)
-  Inductive calls (p : program) : kind -> string -> list val -> option intent -> program -> (res -> program) -> Prop :=
+  Inductive calls (p : program res)
+      : kind -> string -> list val -> option intent -> program res -> (res -> program res) -> Prop :=
     | calls_outside m args k lp :
-        settles known p (Vis (ExtCall 0 m args) k) -> named m args = Some lp ->
+        settles known p (Perform (ExtCall 0 m args) k) -> named m args = Some lp ->
         calls p (Outer m) m args None lp k
     | calls_method s on args k :
         settles known p (Call (Method s) (VList (on :: args)) k) ->
@@ -105,26 +108,28 @@ Section Steps.
 
   (** One step of the thread `t`, in its call `top` with `p` left of it and the calls `under` waiting, at the
       moment `w`: what it did, what the thread becomes, the state, and the threads started. *)
-  Inductive shape (w : Z) (nxt : nat) (σ : state) (t : tid) (top : call) (p : program)
-      (under : list (call * (res -> program))) : action -> thread -> state -> list thread -> Prop :=
+  Inductive shape (w : Z) (nxt : nat) (σ : state) (t : tid) (top : call) (p : program res)
+      (under : list (call * (res -> program res))) : action -> thread -> state -> list thread -> Prop :=
     | shape_respond x :
-        settles known p (Ret x) -> answer_ok known top under x = true ->
+        settles known p (Done x) -> answer_ok known top under x = true ->
         shape w nxt σ t top p under (Responds t (made top) x)
-          (match under with [] => Done t x | (c, k) :: rest => Active t c (k x) rest end)
+          (match under with [] => Returned t x | (c, k) :: rest => Active t c (k x) rest end)
           (match under with [] => terminate σ t | _ :: _ => σ end) []
     | shape_call kd m shown act lp k :
         calls p kd m shown act lp k -> agreed T known m shown act = true ->
         shape w nxt σ t top p under (Calls t (made top) m shown)
           (Active t (CallOf w kd) lp ((top, k) :: under)) σ []
     | shape_op X (o : op X) k x σ' :
-        settles known p (Vis o k) -> (outside_ top || is_said o) = true ->
+        settles known p (Perform o k) -> (outside_ top || is_said o) = true ->
         oprun t nxt o σ = Did x σ' -> op_ok T known top σ o x = true -> op_inside T top σ' o = true ->
         shape w nxt σ t top p under (Does t (made top) o x σ') (Active t top (k x) under) σ' (started σ o).
 
+  (** A guarded step that was taken passed its check, and is the step guarded. *)
   Lemma guard_stepped (ok : bool) (why : string) (s : stepped) th σ refs new e :
     guard ok why s = Stepped th σ refs new e -> ok = true /\ s = Stepped th σ refs new e.
   Proof. destruct ok; cbn; [auto | discriminate]. Qed.
 
+  (** The thread that steps, once named, is written the same when the values of its event are named too. *)
   Lemma own_named (refs : list (Z * val)) (t : tid) (vs : list val) :
     name_of (extend (extend refs [VTid t]) vs) (VTid t) = name_of (extend refs [VTid t]) (VTid t).
   Proof.
@@ -136,6 +141,7 @@ Section Steps.
   Lemma objects_terminate (σ : state) (t : tid) : s_obj (terminate σ t) = s_obj σ.
   Proof. unfold terminate. destruct (s_th σ t); reflexivity. Qed.
 
+  (** The objects named are objects of the heap after a thread ends as they were before. *)
   Lemma placed_terminate (σ : state) (t : tid) (vs : list val) : placed_in (terminate σ t) vs = placed_in σ vs.
   Proof. unfold placed_in. rewrite objects_terminate. reflexivity. Qed.
 
@@ -143,6 +149,8 @@ Section Steps.
   Ltac built Hp :=
     split; [reflexivity | split; [exact Hp | cbn [render mentions]; rewrite own_named; reflexivity]].
 
+  (** A call made that was a step: the thread has it on top, the state is as it was, no thread is started, the
+      references grow by the values the event names, each an object of the heap, and the event is the call written. *)
   Lemma push_stepped w σ refs0 t top under kd lp k m shown th' σ' refs' new e :
     push w σ (extend refs0 [VTid t]) t (name_of (extend refs0 [VTid t]) (VTid t)) top under kd lp k m shown
       = Stepped th' σ' refs' new e ->
@@ -206,11 +214,11 @@ Section Steps.
   Qed.
 
   (** A call the laws are asked of runs what they are asked: not the library's program. *)
-  Lemma calls_does (p : program) kd m shown x lp k : calls p kd m shown (Some x) lp k -> lp = does known x.
+  Lemma calls_does (p : program res) kd m shown x lp k : calls p kd m shown (Some x) lp k -> lp = does known x.
   Proof. intros H. inversion H; subst; reflexivity. Qed.
 
   (** Such a call is kept as one of the code: its steps are events. *)
-  Lemma calls_inside (p : program) kd m shown x lp k w :
+  Lemma calls_inside (p : program res) kd m shown x lp k w :
     calls p kd m shown (Some x) lp k -> outside_ (CallOf w kd) = false.
   Proof. intros H. inversion H; subst; reflexivity. Qed.
 

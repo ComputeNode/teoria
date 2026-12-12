@@ -94,7 +94,7 @@ Proof.
   intros Ha Hb. read_open Ha. read_open Hb. apply read_Z_inv in Hv as ->. apply read_Z_inv in Hv0 as ->.
   destruct (Nat.eqb r r0) eqn:Esame.
   - apply Nat.eqb_eq in Esame. subst r0. unfold equal, same_place. rewrite Nat.eqb_refl. cbn.
-    apply yields_ret. split; [| reflexivity]. split; [| reflexivity]. intros _.
+    apply yields_done. split; [| reflexivity]. split; [| reflexivity]. intros _.
     rewrite Hr in Hr0. injection Hr0 as <-. rewrite Hp in Hp0. injection Hp0 as E. congruence.
   - eapply (alone_equals Code_table Code_classes thread); [exact Esame | vm_compute; reflexivity |].
     cbn [def_sym]. alone_enter.
@@ -110,7 +110,7 @@ Proof.
   intros Ha Hb. read_open Ha. read_open Hb. apply read_string_inv in Hv as ->. apply read_string_inv in Hv0 as ->.
   destruct (Nat.eqb r r0) eqn:Esame.
   - apply Nat.eqb_eq in Esame. subst r0. unfold equal, same_place. rewrite Nat.eqb_refl. cbn.
-    apply yields_ret. split; [| reflexivity]. split; [| reflexivity]. intros _.
+    apply yields_done. split; [| reflexivity]. split; [| reflexivity]. intros _.
     rewrite Hr in Hr0. injection Hr0 as <-. rewrite Hp in Hp0. injection Hp0 as E. congruence.
   - eapply (alone_equals Code_table Code_classes thread); [exact Esame | vm_compute; reflexivity |].
     cbn [def_sym]. alone_enter.

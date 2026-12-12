@@ -33,7 +33,7 @@ object ReadingsModule:
 
   /** The library's modules of readings and of what a method computes, named by their names. */
   private val library: List[ModuleName] =
-    Layout.ofCode.filter(m => m.dotted.endsWith(".Reading") || m.dotted.endsWith(".Computes"))
+    Layout.ofCode.filter(m => m.dotted.contains(".Reading") || m.dotted.endsWith(".Computes"))
 
   /** The name of the description of a member's method, as a statement names it (`LowerComputes`). */
   private def described(c: Computes): String =

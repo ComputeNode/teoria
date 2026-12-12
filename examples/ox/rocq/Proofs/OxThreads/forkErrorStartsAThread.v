@@ -34,7 +34,7 @@ Proof.
     step. intros wnew ysnew Hwnew _ Hysnew Hmknew. split; [miss |].
     intros wnewd rnew xnew Hwnewd Hdonenew Hgivesnew Hretnew.
     meets_head.
-    { apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp fork' ->. rewrite Hrr in Hresp.
+    { apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp fork' ->. rewrite Hrr in Hresp.
       injection Hresp as -> _. destruct Hgives. }
     (* the scope's herd is read: the herd it holds *)
     step_rule. intros wherd vherd yherd Hwherd _ Hyherd Htyherd Hreadherd. split; [miss |].
@@ -47,7 +47,7 @@ Proof.
     pose proof (one_name N _ _ _ Hyh Hyherd) as ->. split; [miss |].
     intros wstd rst spst xst Hwstd Hrespst Hgivesst Hretst.
     destruct xst as [e | vst].
-    { meets_head. apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp fork' ->. rewrite Hrr in Hresp.
+    { meets_head. apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp fork' ->. rewrite Hrr in Hresp.
       injection Hresp as -> _. destruct Hgives. }
     typed Hretst. pose proof (returned_unit N rst Hgivesst) as ->.
     apply meets_from. intros k0 Hk0 ended0 sp0 Hr0 fork0 _. exists yrun, wst, (wstd + 1).

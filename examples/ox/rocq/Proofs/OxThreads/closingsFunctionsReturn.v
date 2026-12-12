@@ -54,7 +54,7 @@ Proof.
         replace (wappd + 1 - 1) with wappd by lia. exact Hrespapp. }
     destruct xapp as [e | u]; [contradiction |].
     pose proof (names_one N Value_Unit_ u VUnit Hgivesapp (of_unit N)) as ->.
-    meets_head. apply meets_ret. intros rr _ _ Hrr Hgives re sp1 Hre. rewrite Hrr in Hre. injection Hre as <- _.
+    meets_head. apply meets_done. intros rr _ _ Hrr Hgives re sp1 Hre. rewrite Hrr in Hre. injection Hre as <- _.
     exact (returned_unit N _ Hgives). }
   intros wu1 rt1 xt1 Hwu1 _ _ _. meets_head; [pass |].
   (* the second: its function applies it, then joins the thread *)
@@ -91,7 +91,7 @@ Proof.
     destruct (Hjoin _ _ _ _ (done_by_someone Hdonej)) as [-> | ->].
     { destruct xj as [e | u']; [contradiction |].
       pose proof (names_one N Value_Unit_ u' VUnit Hgivesj (of_unit N)) as ->. meets_head.
-      apply meets_ret. intros rr _ _ Hrr Hgives re sp1 Hre. rewrite Hrr in Hre. injection Hre as <- _.
+      apply meets_done. intros rr _ _ Hrr Hgives re sp1 Hre. rewrite Hrr in Hre. injection Hre as <- _.
       exact (returned_unit N _ Hgives). }
     destruct xj as [e | u']; [| contradiction]. apply threw_interruption in Hgivesj as ->.
     (* the variable is read: by closing's caller, who alone touches it *)
@@ -102,7 +102,7 @@ Proof.
       unfold touches. eauto 7. }
     meets_head.
     (* it holds none: it is written, and the function returns *)
-    1, 2: pass; pass; meets_head; apply meets_ret; intros rr _ _ Hrr Hgives re sp1 Hre; rewrite Hrr in Hre;
+    1, 2: pass; pass; meets_head; apply meets_done; intros rr _ _ Hrr Hgives re sp1 Hre; rewrite Hrr in Hre;
       injection Hre as <- _; exact (returned_unit N _ Hgives).
     (* it holds an exception: it is read again, and the second read finds what the first did *)
     step. intros wread2 held2 yheld2 Hwread2 Hpast2 Hyheld2 Htyheld2 Hread2. split; [miss |].
@@ -149,7 +149,7 @@ Proof.
     rewrite (Hsuppressed yheld1 Hheld _ _ _ (done_by_someone Hdonesup)) in Hgivessup.
     destruct xsup as [e' | u'']; [contradiction |].
     pose proof (names_one N Value_Unit_ u'' VUnit Hgivessup (of_unit N)) as ->.
-    meets_head. apply meets_ret. intros rr _ _ Hrr Hgives re sp1 Hre. rewrite Hrr in Hre. injection Hre as <- _.
+    meets_head. apply meets_done. intros rr _ _ Hrr Hgives re sp1 Hre. rewrite Hrr in Hre. injection Hre as <- _.
     exact (returned_unit N _ Hgives). }
   intros wu2 rt2 xt2 Hwu2 _ _ _. meets_head; [pass |].
   (* then the next turn *)

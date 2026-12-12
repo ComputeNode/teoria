@@ -21,14 +21,23 @@ Local Open Scope list_scope.
 Lemma append_length (a b : string) : String.length (a ++ b) = (String.length a + String.length b)%nat.
 Proof. induction a as [| c a IH]; cbn; [reflexivity | rewrite IH; reflexivity]. Qed.
 
+(** The mark that a field is being written is not the field of a variable. *)
 Lemma writing_other (name : string) : writing name <> var_field.
-Proof. intros E. apply (f_equal String.length) in E. unfold writing in E. rewrite append_length in E. cbn in E. lia. Qed.
+Proof.
+  intros E. apply (f_equal String.length) in E. unfold writing in E. rewrite append_length in E. cbn in E. lia.
+Qed.
 
+(** Where an object keeps which thread has entered a name is not the field of a variable. *)
 Lemma entered_other (name : string) : entered name <> var_field.
-Proof. intros E. apply (f_equal String.length) in E. unfold entered in E. rewrite append_length in E. cbn in E. lia. Qed.
+Proof.
+  intros E. apply (f_equal String.length) in E. unfold entered in E. rewrite append_length in E. cbn in E. lia.
+Qed.
 
+(** The mark that a field is being written is not the field itself. *)
 Lemma writing_itself (name : string) : writing name <> name.
-Proof. intros E. apply (f_equal String.length) in E. unfold writing in E. rewrite append_length in E. cbn in E. lia. Qed.
+Proof.
+  intros E. apply (f_equal String.length) in E. unfold writing in E. rewrite append_length in E. cbn in E. lia.
+Qed.
 
 (** A field written holds what was written. *)
 Lemma field_written (fields : list (string * val)) (name : string) (v : val) :
@@ -45,6 +54,7 @@ Inductive effect :=
   | Wrote (r : nat) (f : string) (v : val)
   | Touched (r : nat).
 
+(** Operation effect: what an operation that gave `x` did to the objects. *)
 Definition op_effect {X : Type} (o : op X) : X -> effect :=
   match o in Machine.op _ _ X return X -> effect with
   | ObjNew cls fields => fun x => match x with inr r => Made cls fields r | inl _ => Nothing end
@@ -58,13 +68,17 @@ Definition op_effect {X : Type} (o : op X) : X -> effect :=
 Definition changed (σ σ' : state) (r : nat) (o : Machine.object code obj) : Prop :=
   forall r', s_obj σ' r' = if Nat.eq_dec r' r then Some o else s_obj σ r'.
 
+(** A state with an object set at `r` has the objects it had, but for that one at `r`. *)
 Lemma changed_set (σ : state) (r : nat) (o : Machine.object code obj) : changed σ (set_obj σ r o) r o.
 Proof. intros r'. reflexivity. Qed.
 
+(** A state with the same objects has the objects it had, but for the one at `r`, which is as it was. *)
 Lemma changed_same (σ σ' : state) (r : nat) (o : Machine.object code obj) :
   s_obj σ r = Some o -> (forall r', s_obj σ' r' = s_obj σ r') -> changed σ σ' r o.
 Proof. intros H Hs r'. rewrite Hs. destruct (Nat.eq_dec r' r) as [-> |]; [exact H | reflexivity]. Qed.
 
+(** Operation run, effect: an operation the machine ran left the objects as its effect says: as they were; one made
+    at a free place; one field written; or one object's marks changed, the field of a variable kept. *)
 Lemma oprun_effect (t : tid) (nxt : nat) (X : Type) (o : op X) (σ σ' : state) (x : X) :
   oprun t nxt o σ = Did x σ' ->
   match op_effect o x with
@@ -137,6 +151,7 @@ Section Heap.
     intros fv Hfv. right. apply in_map. exact Hfv.
   Qed.
 
+  (** An operation that wrote a field has the object and the value written among the values its event names. *)
   Lemma wrote_named (σ : state) (X : Type) (o : op X) (x : X) r f v :
     op_effect o x = Wrote r f v -> In (vref (class_in σ r) r) (op_vals σ o x) /\ In v (op_vals σ o x).
   Proof.
@@ -155,6 +170,7 @@ Section Heap.
     apply String.eqb_eq in Hok. subst f. eauto.
   Qed.
 
+  (** What the machine checked of a write to a variable: the field written is the variable's one field. *)
   Lemma ok_wrote (top : call) (σ : state) (X : Type) (o : op X) (x : X) r f v :
     op_ok T known top σ o x = true -> op_effect o x = Wrote r f v -> is_var (class_in σ r) = true ->
     f = var_field.

@@ -28,6 +28,7 @@ Import ListNotations.
 Set Implicit Arguments.
 Set Warnings "-register-all".
 
+(** Thread identifier: the number a thread is known by. *)
 Definition tid := nat.
 
 (** What can be thrown: an exception of the JDK by its class, or an object of a class of the program. *)
@@ -50,6 +51,8 @@ Section Machine.
   (** What is the program's: the closures it makes (`code`), and its data (`obj`). *)
   Variables code obj : Type.
 
+  (** A value: unit, a truth value, a thread, an exception, one of the program's data, a closure, or a list of
+      values. *)
   Inductive val :=
     | VUnit
     | VBool (b : bool)
@@ -61,6 +64,7 @@ Section Machine.
 
   (** ** Threads *)
 
+  (** Thread status: where a thread is in its life: made, started, ended. *)
   Inductive tstatus := TNew | TStarted | TTerminated.
 
   (** What a thread runs, where it is in its life, its interrupt status. *)
@@ -95,33 +99,43 @@ Section Machine.
 
   (** ** The state *)
 
+  (** An object of the program: its class, and its fields, each a name and a value. *)
   Definition object : Type := string * list (string * val).
 
+  (** The machine's state: the threads (`s_th`), the program's objects (`s_obj`) and the objects from outside
+      (`s_ext`), each by its number, and why the state has gone wrong, if it has (`s_wrong`). *)
   Record state := State {
     s_th : tid -> option thread;
     s_obj : nat -> option object;
     s_ext : nat -> option held;
     s_wrong : option string }.
 
+  (** Update: the function `f`, but with `v` at `k`. *)
   Definition upd {B : Type} (f : nat -> B) (k : nat) (v : B) : nat -> B :=
     fun x => if Nat.eq_dec x k then v else f x.
 
+  (** Set thread: the state with `th` as the thread `u`. *)
   Definition set_th σ u th := State (upd (s_th σ) u (Some th)) (s_obj σ) (s_ext σ) (s_wrong σ).
+  (** Set object: the state with `o` as the program's object at the place `r`. *)
   Definition set_obj σ r o := State (s_th σ) (upd (s_obj σ) r (Some o)) (s_ext σ) (s_wrong σ).
+  (** Set external: the state with `h` as the object from outside at the place `r`. *)
   Definition set_ext σ r h := State (s_th σ) (s_obj σ) (upd (s_ext σ) r (Some h)) (s_wrong σ).
 
+  (** The value of the field `name`, if the fields have one so named. *)
   Fixpoint field (fields : list (string * val)) (name : string) : option val :=
     match fields with
     | [] => None
     | (n, v) :: rest => if String.eqb n name then Some v else field rest name
     end.
 
+  (** The fields with `v` as the value of `name`: in the field's place if there is one, else added at the end. *)
   Fixpoint with_field (fields : list (string * val)) (name : string) (v : val) : list (string * val) :=
     match fields with
     | [] => [(name, v)]
     | (n, v0) :: rest => if String.eqb n name then (n, v) :: rest else (n, v0) :: with_field rest name v
     end.
 
+  (** The fields without any named `name`. *)
   Fixpoint without_field (fields : list (string * val)) (name : string) : list (string * val) :=
     match fields with
     | [] => []
@@ -139,7 +153,9 @@ Section Machine.
 
       A volatile field, a class's being initialised and a lazy value (`Enter`) are written in one step: the
       JVM orders those. *)
+  (** Where an object keeps which thread is writing `name`. *)
   Definition writing (name : string) : string := (name ++ "<writing>")%string.
+  (** The thread that is writing `name`, if one has marked the field. *)
   Definition writer (fields : list (string * val)) (name : string) : option tid :=
     match field fields (writing name) with Some (VTid u) => Some u | _ => None end.
   (** The fields once `name` is written: its value, and no mark. *)
@@ -154,6 +170,7 @@ Section Machine.
     destruct (String.eqb n name) eqn:E; cbn; rewrite E; [reflexivity | exact IH].
   Qed.
 
+  (** A write of the field `n` leaves a field of another name `m` as it was. *)
   Lemma field_with_other (fields : list (string * val)) (n m : string) (v : val) :
     n <> m -> field (with_field fields n v) m = field fields m.
   Proof.
@@ -164,6 +181,7 @@ Section Machine.
       + destruct (String.eqb k m); [reflexivity | exact IH].
   Qed.
 
+  (** The fields without `n` have a field of another name `m` as it was. *)
   Lemma field_without_other (fields : list (string * val)) (n m : string) :
     n <> m -> field (without_field fields n) m = field fields m.
   Proof.
@@ -175,9 +193,11 @@ Section Machine.
 
   (** Where an object keeps which thread has entered `name`. *)
   Definition entered (name : string) : string := (name ++ "<entered>")%string.
+  (** The thread that has entered `name`, if one has. *)
   Definition holder (fields : list (string * val)) (name : string) : option tid :=
     match field fields (entered name) with Some (VTid u) => Some u | _ => None end.
 
+  (** The interrupt status of the thread `t`; not set, of a thread there is not. *)
   Definition interrupted σ (t : tid) : bool :=
     match s_th σ t with Some th => t_intr th | None => false end.
 
@@ -185,13 +205,16 @@ Section Machine.
   Definition clear_intr σ (t : tid) : state :=
     match s_th σ t with Some th => set_th σ t (Thread (t_code th) (t_status th) false) | None => σ end.
 
+  (** The state with the thread `t` ended; as it was, if there is no such thread. *)
   Definition terminate σ (t : tid) : state :=
     match s_th σ t with Some th => set_th σ t (Thread (t_code th) TTerminated (t_intr th)) | None => σ end.
 
+  (** The state is marked as gone wrong. *)
   Definition went_wrong (σ : state) : Prop := s_wrong σ <> None.
 
   (** ** The operations *)
 
+  (** An operation, typed by what a call of it gives: an exception or a result. `Chaos` gives anything. *)
   Inductive op : Type -> Type :=
     (* threads *)
     | CurrentThread : op (exn + tid)                         (* Thread.currentThread() *)
@@ -353,15 +376,17 @@ Section Machine.
 
   (** ** Threads' steps *)
 
+  (** Result: what a call of a closure or a thread gives: an exception or a value. *)
   Definition res : Type := (exn + val)%type.
-  Definition P (A : Type) : Type := prog op code val res A.
+  (** A program of the machine: over its operations, with closures called with a value and giving a result. *)
+  Definition program (A : Type) : Type := prog op code val res A.
 
   (** What each closure runs. *)
-  Variable interp : code -> val -> P res.
+  Variable program_of : code -> val -> program res.
 
   (** A thread: running what is left of its program, or ended with what it gave. *)
   Inductive running :=
-    | Running (t : tid) (p : P res)
+    | Running (t : tid) (p : program res)
     | Ended (t : tid) (r : res).
 
   (** The thread an operation starts. *)
@@ -369,7 +394,7 @@ Section Machine.
     match o with
     | ThreadStart u =>
         match s_th σ u with
-        | Some (Thread c TNew _) => [Running u (interp c VUnit)]
+        | Some (Thread c TNew _) => [Running u (program_of c VUnit)]
         | _ => []
         end
     | _ => []
@@ -378,13 +403,15 @@ Section Machine.
   (** What a call named by its label alone runs (`ExtCall 0 label args`): a program, where one is known for the
       label. So a program can leave what a definition from outside does unsaid, as one operation, and the
       machine be told what it is. *)
-  Variable named : string -> list val -> option (P res).
+  Variable named : string -> list val -> option (program res).
 
+  (** A call named by its label alone, begun by thread `t`: the thread goes on with the program known for the
+      label and then with what follows the call; the state is as it was, and no thread is started. *)
   Definition runs_named {X : Type} (t : tid) (o : op X)
-      : (X -> P res) -> running -> state -> state -> list running -> Prop :=
-    match o in op X return (X -> P res) -> running -> state -> state -> list running -> Prop with
+      : (X -> program res) -> running -> state -> state -> list running -> Prop :=
+    match o in op X return (X -> program res) -> running -> state -> state -> list running -> Prop with
     | ExtCall 0 label args => fun k e' σ σ' started =>
-        exists p, named label args = Some p /\ e' = Running t (pbind p k) /\ σ' = σ /\ started = []
+        exists p, named label args = Some p /\ e' = Running t (and_then p k) /\ σ' = σ /\ started = []
     | _ => fun _ _ _ _ _ => False
     end.
 
@@ -395,23 +422,25 @@ Section Machine.
     | Ended _ _ => False
     | Running t p =>
         match p with
-        | Ret r => e' = Ended t r /\ σ' = terminate σ t /\ started = []
-        | Vis o k =>
+        | Done r => e' = Ended t r /\ σ' = terminate σ t /\ started = []
+        | Perform o k =>
             (exists x, opstep t o σ x σ' /\ e' = Running t (k x) /\ started = forked σ o) \/
             runs_named t o k e' σ σ' started
-        | Iter body s k => e' = Running t (unfold_iter body s k) /\ σ' = σ /\ started = []
-        | Call c arg k => e' = Running t (pbind (interp c arg) k) /\ σ' = σ /\ started = []
+        | Loop body s k => e' = Running t (unfold_loop body s k) /\ σ' = σ /\ started = []
+        | Call c arg k => e' = Running t (and_then (program_of c arg) k) /\ σ' = σ /\ started = []
         end
     end.
 
   (** The threads there are, and the state. Any thread that can step may; no order is assumed. *)
   Definition config : Type := list running * state.
 
+  (** One step of the machine: one of the threads steps, and the threads it starts come after the others. *)
   Inductive moves : config -> config -> Prop :=
     | move before e after σ e' σ' started :
         step e σ e' σ' started ->
         moves (before ++ e :: after, σ) (before ++ e' :: after ++ started, σ').
 
+  (** What the machine comes to from a configuration, in any number of steps. *)
   Inductive reaches : config -> config -> Prop :=
     | reaches_refl c : reaches c c
     | reaches_step c c' c'' : reaches c c' -> moves c' c'' -> reaches c c''.
@@ -422,6 +451,7 @@ Section Machine.
       thread has marked (`writing`): that thread's write overlaps this one's read or write. The threads race
       then, and the next step of this thread goes wrong. So a program of which no run goes wrong has no run
       with a race (`no_race`). *)
+  (** The operation `o` of thread `t` reads or writes a field that another thread has marked as being written. *)
   Definition at_written {X : Type} (t : tid) (o : op X) (σ : state) : Prop :=
     match o with
     | ObjGet r name | ObjMark r name | ObjSet r name _ =>
@@ -429,9 +459,11 @@ Section Machine.
     | _ => False
     end.
 
+  (** Some thread of the configuration is next to do an operation at a field another thread is writing. *)
   Definition races (c : config) : Prop :=
-    exists t X (o : op X) (k : X -> P res), In (Running t (Vis o k)) (fst c) /\ at_written t o (snd c).
+    exists t X (o : op X) (k : X -> program res), In (Running t (Perform o k)) (fst c) /\ at_written t o (snd c).
 
+  (** A configuration with a race has a step to a state gone wrong. *)
   Lemma race_goes_wrong (c : config) : races c -> exists c', moves c c' /\ s_wrong (snd c') <> None.
   Proof.
     destruct c as [pool σ]. intros (t & X & o & k & Hin & Hat). cbn in Hin, Hat.
@@ -448,6 +480,7 @@ Section Machine.
     apply move. cbn. left. exists x. auto.
   Qed.
 
+  (** Where no state reached from a configuration has gone wrong, no configuration reached from it has a race. *)
   Lemma no_race (c0 : config) :
     (forall c, reaches c0 c -> s_wrong (snd c) = None) -> forall c, reaches c0 c -> ~ races c.
   Proof.

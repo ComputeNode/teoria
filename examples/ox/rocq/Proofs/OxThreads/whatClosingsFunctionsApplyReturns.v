@@ -54,7 +54,7 @@ Proof.
     typed Hthreadg.
     (* the threads interrupted so far are read: the thread is among them, and the function returns *)
     pass. meets_head.
-    { apply meets_ret. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
+    { apply meets_done. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
       exact (returned_unit N _ Hgives). }
     (* or it is not: it is interrupted, which returns *)
     step_rule. intros wint ysint Hwint _ Hysint Hmkint. apply args_one in Hysint as (ytint & -> & _).
@@ -63,7 +63,7 @@ Proof.
     destruct xint as [e | u]; [contradiction |].
     (* the threads interrupted are read again, and written with the thread among them; it returns *)
     pass. pass. pass. meets_head.
-    apply meets_ret. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
+    apply meets_done. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
     exact (returned_unit N _ Hgives). }
   intros wu1 rt1 xt1 Hwu1 _ _ _. meets_head; [pass |].
   (* the second: its function applies it, then joins the thread *)
@@ -102,7 +102,7 @@ Proof.
     typed Hthreadg.
     (* the threads interrupted so far are read: the thread is among them, and the function returns *)
     pass. meets_head.
-    { apply meets_ret. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
+    { apply meets_done. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
       exact (returned_unit N _ Hgives). }
     (* or it is not: it is interrupted, which returns *)
     step_rule. intros wint ysint Hwint _ Hysint Hmkint. apply args_one in Hysint as (ytint & -> & _).
@@ -111,7 +111,7 @@ Proof.
     destruct xint as [e | u]; [contradiction |].
     (* the threads interrupted are read again, and written with the thread among them; it returns *)
     pass. pass. pass. meets_head.
-    apply meets_ret. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
+    apply meets_done. intros rr _ _ Hrr Hgives rg spg Hrg. rewrite Hrr in Hrg. injection Hrg as <- _.
     exact (returned_unit N _ Hgives). }
   intros wu2 rt2 xt2 Hwu2 _ _ _. meets_head; [pass |].
   (* then the next turn *)

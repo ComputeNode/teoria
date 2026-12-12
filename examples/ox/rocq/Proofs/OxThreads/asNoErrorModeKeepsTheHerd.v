@@ -7,7 +7,7 @@ Require Import FrFlow.Code.Outside FrFlow.Code.Conforms FrFlow.Rules.Walk FrFlow
 
 (** Whether a value is a Scala object the code names is decided: the comparison gives a truth value. *)
 Lemma compared_with_an_object (a : val) (m : string) :
-  equal Code_table a (VObj (Module m)) = oret true \/ equal Code_table a (VObj (Module m)) = oret false.
+  equal Code_table a (VObj (Module m)) = ok true \/ equal Code_table a (VObj (Module m)) = ok false.
 Proof.
   destruct a; try (right; reflexivity).
   match goal with o : obj |- _ => destruct o end; try (right; reflexivity).
@@ -40,7 +40,7 @@ Proof.
       | match goal with |- context [if ?b then _ else _] => destruct b end ].
     all: meets_head.
     (* the same: the scope itself is returned *)
-    1, 3: apply meets_ret; intros rr Hk _ Hrr Hgives sp' Hresp; rewrite Hrr in Hresp; injection Hresp as -> _;
+    1, 3: apply meets_done; intros rr Hk _ Hrr Hgives sp' Hresp; rewrite Hrr in Hresp; injection Hresp as -> _;
       pose proof (one_name N _ _ _ Hgives Hs) as ->;
       (split; [exists wm, m0, b0, ins0, hs0; split; [exact Hm0 | exact Hmk] | reflexivity]).
     (* not the same: the scope's herd is read, the herd it holds; then its other vals *)
@@ -55,7 +55,7 @@ Proof.
       apply args_one in Hyes as (yf & -> & _); (split; [miss |]);
       intros wmkd rmk spmk xmk Hwmkd Hrespmk Hgivesmk.
     all: meets_head.
-    all: apply meets_ret; intros rr Hk _ Hrr Hgives sp' Hresp; rewrite Hrr in Hresp; injection Hresp as -> _.
+    all: apply meets_done; intros rr Hk _ Hrr Hgives sp' Hresp; rewrite Hrr in Hresp; injection Hresp as -> _.
     all: try (destruct Hgives; fail).
     all: destruct rmk as [ymk | ymk]; [| contradiction]; pose proof (one_name N _ _ _ Hgivesmk Hgives) as ->.
     all: assert (exists who, completedBy history (Invocation_mk

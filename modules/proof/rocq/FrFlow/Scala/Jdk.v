@@ -22,7 +22,9 @@ Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine FrFlow.Scala.Tree FrFlow.Scala
 Import ListNotations.
 Open Scope string_scope.
 
+(** A protocol over Scala's values. *)
 Definition protocol : Type := Machine.protocol code obj.
+(** What a call of a method does, over Scala's values, to an object whose state is an `S`. *)
 Definition answer (S : Type) : Type := reply code obj S.
 
 (** A value thrown: an exception of the JDK, or an object of a class of the program. *)
@@ -33,10 +35,15 @@ Definition as_exn (v : val) : option exn :=
   | _ => None
   end.
 
+(** Whether the method called is the one named `name`. *)
 Definition named (method name : string) : bool := String.eqb method name.
+(** The call returns unit and leaves its object as `s`. *)
 Definition unit_ {S : Type} (s : S) : answer S := Gives (inr VUnit) s.
+(** The call returns the truth value `b` and leaves its object as `s`. *)
 Definition truth_ {S : Type} (b : bool) (s : S) : answer S := Gives (inr (VBool b)) s.
+(** Whether `x` is one of `xs`. *)
 Definition holds (xs : list val) (x : val) : bool := existsb (val_eqb x) xs.
+(** `xs` without `x`, wherever it occurs. *)
 Definition without (xs : list val) (x : val) : list val := filter (fun y => negb (val_eqb x y)) xs.
 
 (** ** java.util.concurrent.atomic.AtomicBoolean: its value *)
@@ -90,7 +97,7 @@ Definition atomic_integer : protocol := {|
 (** ** java.util.concurrent.atomic.AtomicReference: what it refers to
 
     `updateAndGet` is not here: it calls a function of the program, and is the loop the class documents (read,
-    apply, `compareAndSet`, again if that failed), in `Library.v`. *)
+    apply, `compareAndSet`, again if that failed), in `LibraryJdk.v`. *)
 
 Definition atomic_reference : protocol := {|
   p_class := "java.util.concurrent.atomic.AtomicReference";
@@ -155,12 +162,14 @@ Definition completable_future : protocol := {|
 
 (** ** java.lang.ThreadLocal: what each thread set; a thread reads what it set, or no object *)
 
+(** What the thread `t` set last, or no object where it set nothing. *)
 Fixpoint of_thread (held : list (tid * val)) (t : tid) : val :=
   match held with
   | [] => vnull
   | (u, v) :: rest => if Nat.eqb u t then v else of_thread rest t
   end.
 
+(** The protocol of `ThreadLocal`: `get` gives what the caller set last, `set` and `remove` change that alone. *)
 Definition thread_local : protocol := {|
   p_class := "java.lang.ThreadLocal";
   p_methods := ["get"; "set"; "remove"];
@@ -276,6 +285,7 @@ Definition class_with (owner method : string) : option protocol :=
   | None => None
   end.
 
+(** The protocol of the class named `owner`, if it is one of `classes`. *)
 Definition class_named (owner : string) : option protocol :=
   match find (fun entry => String.eqb (p_class (fst entry)) owner) classes with
   | Some entry => Some (fst entry)

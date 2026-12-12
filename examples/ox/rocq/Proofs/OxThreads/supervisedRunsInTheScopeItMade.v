@@ -53,7 +53,7 @@ Proof.
     { intros ->. destruct Hmakes as [E | (? & ? & E)]; destruct Hmksup as [E' | (? & ? & E')]; rewrite E in E';
         discriminate E'. }
     meets_head.
-    { apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
+    { apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
       pose proof (Hamong _ _ _ Hrr Hpast) as Hin. cbn [In] in Hin. destruct Hin as [<- | []].
       exact (Hnotsup eq_refl). }
     (* the thread's scope is read *)
@@ -63,7 +63,7 @@ Proof.
     { intros ->. destruct Hmakes as [E | (? & ? & E)]; destruct Hmkget as [E' | (? & ? & E')]; rewrite E in E';
         discriminate E'. }
     meets_head.
-    { apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
+    { apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
       pose proof (Hamong _ _ _ Hrr Hpast) as Hin. cbn [In] in Hin.
       destruct Hin as [<- | [<- | []]]; [exact (Hnotget eq_refl) | exact (Hnotsup eq_refl)]. }
     (* a scope is made *)
@@ -71,7 +71,7 @@ Proof.
     intros wappd rapp spapp xapp Hwappd Hrespapp Hgivesapp Hretapp.
     destruct xapp as [e | vs].
     { (* making the scope threw: so does this call, and no scope was made *)
-      meets_head. apply meets_ret. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
+      meets_head. apply meets_done. intros rr Hk Hpast Hrr Hgives ended' sp' Hresp. exfalso.
       pose proof (Hamong _ _ _ Hrr Hpast) as Hin. cbn [In] in Hin.
       destruct Hin as [<- | [<- | [<- | []]]]; [| exact (Hnotget eq_refl) | exact (Hnotsup eq_refl)].
       destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |].
@@ -92,7 +92,7 @@ Proof.
       all: assert (a <> wadd1) as Hnotwadd1 by (intros ->; destruct Hmakes as [E | (? & ? & E)];
         destruct Hmkadd1 as [E' | (? & ? & E')]; rewrite E in E'; discriminate E').
       all: meets_head.
-      all: try (apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+      all: try (apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
         pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
         repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
         destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -106,7 +106,7 @@ Proof.
       all: assert (a <> wdis1) as Hnotwdis1 by (intros ->; destruct Hmakes as [E | (? & ? & E)];
         destruct Hmkdis1 as [E' | (? & ? & E')]; rewrite E in E'; discriminate E').
       all: meets_head.
-      all: apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+      all: apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
         pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
         repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
         destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -128,7 +128,7 @@ Proof.
         all: assert (a <> wadd2) as Hnotwadd2 by (intros ->; destruct Hmakes as [E | (? & ? & E)];
           destruct Hmkadd2 as [E' | (? & ? & E')]; rewrite E in E'; discriminate E').
         all: meets_head.
-        all: try (apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+        all: try (apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
           pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
           repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
           destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -142,7 +142,7 @@ Proof.
         all: assert (a <> wdis2) as Hnotwdis2 by (intros ->; destruct Hmakes as [E | (? & ? & E)];
           destruct Hmkdis2 as [E' | (? & ? & E')]; rewrite E in E'; discriminate E').
         all: meets_head.
-        all: apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+        all: apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
           pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
           repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
           destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -164,7 +164,7 @@ Proof.
             all: assert (a <> wadd3) as Hnotwadd3 by (intros ->; destruct Hmakes as [E | (? & ? & E)];
               destruct Hmkadd3 as [E' | (? & ? & E')]; rewrite E in E'; discriminate E').
             all: meets_head.
-            all: try (apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+            all: try (apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
               pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
               repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
               destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -178,7 +178,7 @@ Proof.
             all: assert (a <> wdis3) as Hnotwdis3 by (intros ->; destruct Hmakes as [E | (? & ? & E)];
               destruct Hmkdis3 as [E' | (? & ? & E')]; rewrite E in E'; discriminate E').
             all: meets_head.
-            all: apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+            all: apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
               pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
               repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
               destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -188,7 +188,7 @@ Proof.
                 [exists (Some from); exact Hinvsc | exists spsc; replace (wscd + 1 - 1) with wscd by lia;
                   exact Hrespsc]] | lia]).
           }
-          meets_head. apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+          meets_head. apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
             pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
             repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
             destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];
@@ -197,7 +197,7 @@ Proof.
             exists yg, wsc, rsc, (wscd + 1); (split; [split; [left; exact Hinvsc | right; split;
               [exists (Some from); exact Hinvsc | exists spsc; replace (wscd + 1 - 1) with wscd by lia;
                 exact Hrespsc]] | lia]).
-        * apply meets_ret; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
+        * apply meets_done; intros rr Hk Hpast Hrr Hgives ended' sp' Hresp;
             pose proof (Hamong _ _ _ Hrr Hpast) as Hin; cbn [In] in Hin;
             repeat destruct Hin as [Hin | Hin]; try contradiction; try (exfalso; congruence); subst a;
             destruct Hmade as [[(? & ? & Hatm) _] | [_ [spm Hrespm]]]; [rewrite Hinvapp in Hatm; discriminate Hatm |];

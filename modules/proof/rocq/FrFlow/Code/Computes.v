@@ -17,11 +17,12 @@ From Stdlib Require Import String List Lia FunctionalExtensionality.
 Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
 Require Import FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Value.
 Require Import FrFlow.Scala.Table.
-Require Import FrFlow.Code.Reading FrFlow.Rules.Total FrFlow.Rules.Among.
+Require Import FrFlow.Code.Reading FrFlow.Code.ReadingFacts FrFlow.Code.ReadingEnums FrFlow.Code.ReadingTactics.
+Require Import FrFlow.Rules.Total FrFlow.Rules.Among.
 Import ListNotations.
 
+(** A state of the machine that runs the code. *)
 Definition state : Type := Machine.state code obj.
-Definition program : Type := Machine.P code obj (Machine.res code obj).
 
 (** ** The arguments of a call, read *)
 
@@ -30,6 +31,8 @@ Inductive params : Type -> Type :=
   | p_nil : params unit
   | p_cons {A B : Type} (r : reading A) (rest : params B) : params (A * B).
 
+(** What the arguments are read as: as many values as there are parameters, each read by its parameter's
+    reading. *)
 Fixpoint read_params {X : Type} (ps : params X) (h : heap) (vs : list val) : option X :=
   match ps in params X return option X with
   | p_nil => match vs with [] => Some tt | _ => None end
@@ -41,12 +44,15 @@ Fixpoint read_params {X : Type} (ps : params X) (h : heap) (vs : list val) : opt
       end
   end.
 
+(** The classes the readings of the parameters look at. *)
 Fixpoint param_touches {X : Type} (ps : params X) : list string :=
   match ps with p_nil => [] | p_cons r rest => touches r ++ param_touches rest end.
 
+(** The enums whose cases the readings of the parameters read. *)
 Fixpoint param_enums {X : Type} (ps : params X) : list enum :=
   match ps with p_nil => [] | p_cons r rest => enums r ++ param_enums rest end.
 
+(** Arguments are read the same while the objects their readings look at are as they were. *)
 Lemma params_kept {X} (ps : params X) h h' vs x :
   read_params ps h vs = Some x -> agree (param_touches ps) h h' -> read_params ps h' vs = Some x.
 Proof.
@@ -57,6 +63,7 @@ Proof.
   rewrite (kept r E Ha), (IH b more Er Hb). exact H.
 Qed.
 
+(** Every tuple is read of some arguments, in a heap that has what a given heap with room has. *)
 Lemma params_made {X} (ps : params X) x h :
   room h -> cased (param_enums ps) h -> exists h' vs, extends h h' /\ room h' /\ read_params ps h' vs = Some x.
 Proof.
@@ -69,6 +76,8 @@ Proof.
     rewrite Hv, (params_kept rest _ _ _ _ Hvs (extends_agree _ _ _ He2)). reflexivity.
 Qed.
 
+(** Read parameter, inverted: where arguments are read as `(a, b)`, the first is a value read as `a`, and the
+    rest are read as `b`. *)
 Lemma read_param_inv {A B} (r : reading A) (rest : params B) h vs a b :
   read_params (p_cons r rest) h vs = Some (a, b) ->
   exists v more, vs = v :: more /\ read r h v = Some a /\ read_params rest h more = Some b.
@@ -79,6 +88,7 @@ Proof.
   injection H as -> ->. exists v, more. auto.
 Qed.
 
+(** Arguments read where there is no parameter are no arguments. *)
 Lemma read_params_nil h vs x : read_params p_nil h vs = Some x -> vs = [].
 Proof. cbn. destruct vs; [reflexivity | discriminate]. Qed.
 
@@ -88,7 +98,7 @@ Proof. cbn. destruct vs; [reflexivity | discriminate]. Qed.
     is called on, its arguments and its result are read as typed values. A model's generated files define one
     for each member of a structure that a method of the code computes. *)
 Record method (S A R : Type) := Method_of {
-  method_runs : code -> val -> program;
+  method_runs : code -> val -> program res;
   method_object : reading S;
   method_arguments : params A;
   method_result : reading R;
@@ -114,6 +124,7 @@ Ltac method_part part given :=
       let whole := constr:(part S A R (@Method_of S A R i h g r s)) in
       let it := given i h g r s in change whole with it in H
   end.
+(** Every method a generated file describes, unfolded, and each of its parts written as what it is. *)
 Ltac method_unfold :=
   autounfold with frflow_methods in *;
   method_part (@method_runs) ltac:(fun i h g r s => i);
@@ -121,6 +132,7 @@ Ltac method_unfold :=
   method_part (@method_arguments) ltac:(fun i h g r s => g);
   method_part (@method_result) ltac:(fun i h g r s => r);
   method_part (@method_symbol) ltac:(fun i h g r s => s).
+(** What the tactics on readings do first (`ReadingFacts.read_described`): `method_unfold`. *)
 Ltac read_described ::= method_unfold.
 
 (** The arguments read, taken apart: each with what it is read as. The method is first read as what its
@@ -139,15 +151,15 @@ Ltac read_args H :=
 Section Runs.
 
   (** What each call runs: the machine's. *)
-  Variable interp : code -> val -> program.
+  Variable program_of : code -> val -> program res.
 
   (** A method called on an object. *)
-  Definition call (s : sym) (on : val) (args : list val) : program :=
-    Call (Method s) (VList (on :: args)) (fun r => Ret r).
+  Definition call (s : sym) (on : val) (args : list val) : program res :=
+    Call (Method s) (VList (on :: args)) (fun r => Done r).
 
   (** A call by one thread, alone, that returned: from a state, what it gave and the state it left. *)
   Definition returned (t : tid) (s : sym) (on : val) (args : list val) (σ : state) (v : val) (σ' : state) : Prop :=
-    Machine.reaches interp unnamed ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
+    Machine.reaches program_of unnamed ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
 
   (** A state a thread can call from: it holds finitely many threads and objects, nothing has gone wrong in it,
       and the caller is a thread that has been started. *)
@@ -161,10 +173,15 @@ Section Computes.
   Context {S A R : Type}.
   Variable this_method : method S A R.
 
-  Local Abbreviation interp := (method_runs this_method).
+  (** What runs each call of the code. *)
+  Local Abbreviation program_of := (method_runs this_method).
+  (** The reading of the object the method is called on. *)
   Local Abbreviation holds := (method_object this_method).     (* the object, read *)
+  (** The readings of the method's parameters. *)
   Local Abbreviation given := (method_arguments this_method).  (* the arguments, read *)
+  (** The reading of the method's result. *)
   Local Abbreviation gives := (method_result this_method).     (* the result, read *)
+  (** The method's symbol: the definition a call of it names. *)
   Local Abbreviation s := (method_symbol this_method).
 
   (** The enums whose cases the object, the arguments and the result are read of. *)
@@ -182,9 +199,14 @@ Section Computes.
   Definition gave (σ' : state) (on v : val) (r : R) (st' : S) : Prop :=
     read gives (s_obj σ') v = Some r /\ read holds (s_obj σ') on = Some st'.
 
+  (** Some call of the method, by a thread alone, on an object and arguments read as `st` and `a`, returned a
+      result read as `r` and left the object read as `st'`. *)
   Definition calls (st : S) (a : A) (r : R) (st' : S) : Prop :=
-    exists t σ on args v σ', called t σ on args st a /\ returned interp t s on args σ v σ' /\ gave σ' on v r st'.
+    exists t σ on args v σ',
+      called t σ on args st a /\ returned program_of t s on args σ v σ' /\ gave σ' on v r st'.
 
+  (** The method computes `m`: of every object and arguments some call is of, what `m` gives is what one of
+      those calls gave and left. *)
   Definition computed (m : S -> A -> R * S) : Prop :=
     forall st a r st', calls st a r st' -> calls st a (fst (m st a)) (snd (m st a)).
 
@@ -197,20 +219,23 @@ Section Computes.
   (** Every call of the method from a readable state ends, with what `model` gives. *)
   Definition models (model : S -> A -> R * S) : Prop :=
     forall t σ on args st a, called t σ on args st a ->
-      total interp t (interp (Method s) (VList (on :: args))) σ
+      total program_of t (program_of (Method s) (VList (on :: args))) σ
         (fun r σ' => exists v, r = inr v /\ gave σ' on v (fst (model st a)) (snd (model st a))).
 
+  (** A thread ended leaves the objects as they are. *)
   Lemma terminate_objects (σ : state) t : s_obj (terminate σ t) = s_obj σ.
   Proof. unfold terminate. destruct (s_th σ t); reflexivity. Qed.
 
+  (** Where `models model` holds, a call of the method from a readable state ends (`Total.ends`), with what
+      `model` gives. *)
   Lemma models_ends model t σ on args st a :
     models model -> called t σ on args st a ->
-    ends interp t (call s on args) σ
+    ends program_of t (call s on args) σ
       (fun r σ' => exists v, r = inr v /\ gave σ' on v (fst (model st a)) (snd (model st a))).
   Proof.
-    intros Hm Hc. apply ends_call; [reflexivity |]. apply ends_bind.
+    intros Hm Hc. apply ends_call; [reflexivity |]. apply ends_then.
     eapply ends_wand; [exact (Hm _ _ _ _ _ _ Hc (proj1 (proj1 (proj1 Hc)))) |].
-    intros r σ' [_ H]. apply ends_ret. exact H.
+    intros r σ' [_ H]. apply ends_done. exact H.
   Qed.
 
   (** Every typed object and arguments are those of some state a thread can call from, where the enums read
@@ -265,7 +290,7 @@ Section Computes.
       after it that meet `ensures`. *)
   Definition meets (requires : S -> A -> Prop) (ensures : S -> A -> R -> S -> Prop) : Prop :=
     forall t σ on args st a, called t σ on args st a -> requires st a ->
-      total interp t (interp (Method s) (VList (on :: args))) σ
+      total program_of t (program_of (Method s) (VList (on :: args))) σ
         (fun r σ' => exists v x st', r = inr v /\ gave σ' on v x st' /\ ensures st a x st').
 
   (** What a function the method computes gives meets the contract the method's calls meet. *)
@@ -274,11 +299,11 @@ Section Computes.
     forall st a, requires st a -> ensures st a (fst (m st a)) (snd (m st a)).
   Proof.
     intros Hm Hc Hok st a Hpre. destruct (some_called st a Hok) as (t & σ & on & args & Hcalled).
-    assert (forall t σ on args, called t σ on args st a -> ends interp t (call s on args) σ
+    assert (forall t σ on args, called t σ on args st a -> ends program_of t (call s on args) σ
       (fun r σ' => exists v x st', r = inr v /\ gave σ' on v x st' /\ ensures st a x st')) as Hends.
-    { intros t1 σ1 on1 args1 Hc1. apply ends_call; [reflexivity |]. apply ends_bind.
+    { intros t1 σ1 on1 args1 Hc1. apply ends_call; [reflexivity |]. apply ends_then.
       eapply ends_wand; [exact (Hm _ _ _ _ _ _ Hc1 Hpre (proj1 (proj1 (proj1 Hc1)))) |].
-      intros r σ' [_ H]. apply ends_ret. exact H. }
+      intros r σ' [_ H]. apply ends_done. exact H. }
     destruct (ends_some _ _ _ _ _ (Hends _ _ _ _ Hcalled)) as (r & σq & (v & x & st' & -> & [Hr Hs] & _) & Hrun).
     assert (calls st a x st') as Hone.
     { exists t, σ, on, args, v, (terminate σq t). unfold gave. rewrite terminate_objects. auto. }
@@ -320,6 +345,8 @@ Section Computes.
       it was taken on to the object it left; the others' moves, each from the object the call had come to. *)
   Definition among_run : Type := ((R * S) * (list (S * S) * list (S * S)))%type.
 
+  (** The steps of a run, read on the object: `ss` has each step, from the object as the others left it to the
+      object as the step left it; `os` has each of the others' moves, from the object as the call had it. *)
   Inductive seen (on : val) : list event -> list (S * S) -> list (S * S) -> Prop :=
     | seen_none : seen on [] [] []
     | seen_step σ σ1 σ2 st st1 st2 es ss os :
@@ -340,10 +367,11 @@ Section Computes.
       is read, and what it is read as meets `B`. *)
   Definition among_all (st : S) (a : A) (B : among_run -> Prop) : Prop :=
     forall t σ on args r σ' es, called t σ on args st a ->
-      among interp t is_step (call s on args) σ r σ' es ->
+      among program_of t is_step (call s on args) σ r σ' es ->
       Forall (left_by t on args a) es ->
       exists v res st' ss os, r = inr v /\ gave σ' on v res st' /\ seen on es ss os /\ B ((res, st'), (ss, os)).
 
+  (** Where every run among others meets `B`, and what meets `B` meets `B'`, every run meets `B'`. *)
   Lemma among_all_wand (st : S) (a : A) (B B' : among_run -> Prop) :
     among_all st a B -> (forall x, B x -> B' x) -> among_all st a B'.
   Proof.
@@ -376,23 +404,30 @@ Section Computes.
 
       What is relied on of the others and guaranteed of each step, over typed values. *)
 
+  (** What is relied on of a move of the others, from `σ` to `σ1`: what the others leave (`left_by`), and the
+      object, read, goes as `Rt` says. *)
   Definition relies (t : tid) (on : val) (args : list val) (a : A) (Rt : S -> S -> Prop) : state -> state -> Prop :=
     fun σ σ1 =>
       ready t σ1 /\ persists (s_obj σ) (s_obj σ1) /\ read_params given (s_obj σ1) args = Some a /\
       exists st1, read holds (s_obj σ1) on = Some st1 /\
         forall st, read holds (s_obj σ) on = Some st -> Rt st st1.
 
+  (** What is guaranteed of a step: the object is read as the call had it, as the others left it and as the step
+      left it, and the step takes it as `Gt` says. *)
   Definition guarantees (on : val) (Gt : S -> S -> Prop) : state -> state -> state -> Prop :=
     fun σ σ1 σ2 =>
       exists st st1 st2, read holds (s_obj σ) on = Some st /\ read holds (s_obj σ1) on = Some st1 /\
         read holds (s_obj σ2) on = Some st2 /\ Gt st1 st2.
 
+  (** What the others leave at each step is what is relied on of them, where nothing is asked of how the object
+      goes. *)
   Lemma left_relied t on args a es :
     Forall (left_by t on args a) es -> Forall (relied (relies t on args a (fun _ _ => True))) es.
   Proof.
     apply Forall_impl. intros [σ σ1 σ2] (Hc & Hk & Hp & st1 & Hst1). cbn. unfold relies. eauto 8.
   Qed.
 
+  (** Steps each guaranteed, where nothing is asked of how the object goes, are read on the object. *)
   Lemma seen_some on es :
     Forall (guaranteed (guarantees on (fun _ _ => True))) es -> exists ss os, seen on es ss os.
   Proof.
@@ -401,6 +436,7 @@ Section Computes.
     - exists ((st1, st2) :: ss), ((st, st1) :: os). constructor; assumption.
   Qed.
 
+  (** Where each of the others' moves, as read, goes as `Rt` says, each is one relied on with `Rt`. *)
   Lemma seen_relied t on args a (Rt : S -> S -> Prop) es ss os :
     seen on es ss os -> Forall (left_by t on args a) es -> (forall m, In m os -> Rt (fst m) (snd m)) ->
     Forall (relied (relies t on args a Rt)) es.
@@ -412,6 +448,7 @@ Section Computes.
     - apply IH; [exact Hl' |]. intros m Hm. apply HR. right. exact Hm.
   Qed.
 
+  (** Where each step is one guaranteed with `Gt`, each step, as read, goes as `Gt` says. *)
   Lemma seen_guaranteed on (Gt : S -> S -> Prop) es ss os :
     seen on es ss os -> Forall (guaranteed (guarantees on Gt)) es -> forall m, In m ss -> Gt (fst m) (snd m).
   Proof.
@@ -421,13 +458,16 @@ Section Computes.
     rewrite H1 in E1. rewrite H2 in E2. injection E1 as <-. injection E2 as <-. exact HG.
   Qed.
 
+  (** Of a method that is not itself a step, among others that move as relied on: where what the method runs
+      ends from a state with room, with what meets `Q`, a call of it ends so, in a state with room. *)
   Lemma among_ends RR G t σ on args (Q : Machine.res code obj -> state -> Prop) :
     is_step (Method s) = false ->
-    total interp t (others := stepping is_step RR G) (interp (Method s) (VList (on :: args))) σ Q -> finite σ ->
-    ends interp t (others := stepping is_step RR G) (call s on args) σ (fun r σ' => finite σ' /\ Q r σ').
+    total program_of t (others := stepping is_step RR G) (program_of (Method s) (VList (on :: args))) σ Q ->
+    finite σ ->
+    ends program_of t (others := stepping is_step RR G) (call s on args) σ (fun r σ' => finite σ' /\ Q r σ').
   Proof.
-    intros Hn H F. apply ends_call; [exact Hn |]. apply ends_bind. eapply ends_wand; [exact (H F) |].
-    intros r σ' HQ. apply ends_ret. exact HQ.
+    intros Hn H F. apply ends_call; [exact Hn |]. apply ends_then. eapply ends_wand; [exact (H F) |].
+    intros r σ' HQ. apply ends_done. exact HQ.
   Qed.
 
   (** Of a method that is not itself a step. Where each step is guaranteed whenever the others' moves are
@@ -437,13 +477,13 @@ Section Computes.
   Theorem among_rg (st : S) (a : A) (Rt Gt : S -> S -> Prop) :
     is_step (Method s) = false ->
     (forall t σ on args, called t σ on args st a ->
-       total interp t
+       total program_of t
          (others := stepping is_step (relies t on args a (fun _ _ => True)) (guarantees on (fun _ _ => True)))
-         (interp (Method s) (VList (on :: args))) σ
+         (program_of (Method s) (VList (on :: args))) σ
          (fun r σ' => exists v res st', r = inr v /\ gave σ' on v res st')) ->
     (forall t σ on args, called t σ on args st a ->
-       total interp t (others := stepping is_step (relies t on args a Rt) (guarantees on Gt))
-         (interp (Method s) (VList (on :: args))) σ (fun _ _ => True)) ->
+       total program_of t (others := stepping is_step (relies t on args a Rt) (guarantees on Gt))
+         (program_of (Method s) (VList (on :: args))) σ (fun _ _ => True)) ->
     among_all st a (fun x =>
       (forall m, In m (snd (snd x)) -> Rt (fst m) (snd m)) -> forall m, In m (fst (snd x)) -> Gt (fst m) (snd m)).
   Proof.

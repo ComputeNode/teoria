@@ -3,10 +3,13 @@
     The machine of `Frames` runs the code's statements, one thread's step after another, and writes
     each step as an event. `Conforms` says what it is for the events at each moment to be an execution of the
     code: the laws the model's statements are proven from. Here the two are joined: the events of a run of the
-    machine, from any configuration it keeps well (`Kept.inv`), meet the laws that speak of calls, objects made
-    and responses (`calls_conform`), under the naming the run's references give.
-
-    The law of what a variable holds (`variables_hold`) is proven of the machine's heap in `Held`.
+    machine (`history`), from any configuration it keeps well (`Kept.inv`), meet each law of `Conforms.conforms`
+    under the naming the run's references give: the laws of calls (`run_method_calls`, `run_module_calls`,
+    `run_function_calls`, `run_never_atomic`, `run_constructor_calls`, `run_value_calls`), of objects made and of
+    responses (`run_made_once`, `run_answered_once`), of what a variable holds (`run_variables_hold`, of a run
+    that begins with no variable in the heap, by what each operation leaves of the objects, `Heap`), and of what
+    only the code touches (`run_fields_private`, of a run that begins with no thread in a call of the code).
+    `Executed` puts them together for a program run from its start.
 
     What is proven is of the machine. That the machine does what the JVM does is not proven: it is compared with
     the JVM on programs (`OxRunSuite`). *)
@@ -39,7 +42,8 @@ Proof.
     + rewrite length_map. apply nth_error_Some. rewrite Hn. discriminate.
 Qed.
 
-Lemma descending_below (b : Z) (under : list (call * (res -> program))) (c : call) :
+(** A call among those in order under one made at `b` was made before `b`. *)
+Lemma descending_below (b : Z) (under : list (call * (res -> program res))) (c : call) :
   descending b under -> In c (map fst under) -> made c < b.
 Proof.
   revert b. induction under as [| [c0 k] rest IH]; intros b H Hin; [destruct Hin |].
@@ -50,7 +54,7 @@ Section Bridge.
 
   Variable T : table.
   Variable known : classes.
-  Variable named : string -> list val -> option program.
+  Variable named : string -> list val -> option (program res).
 
   (** ** The events, read back *)
 
@@ -58,6 +62,7 @@ Section Bridge.
 
     Variable R : list (Z * val).
 
+    (** An event that says a call is made is the event of a call made by that label, showing the values named. *)
     Lemma render_invoke (act : action) a inside m ys :
       render T R act = Event_Invoke a inside (Invocation_mk m ys) ->
       exists t i shown, act = Calls t i m shown /\ a = name_of R (VTid t) /\ ys = map (name_of R) shown.
@@ -68,6 +73,7 @@ Section Bridge.
       - destruct o; cbn; try discriminate; destruct x; discriminate.
     Qed.
 
+    (** An event that says a call responded is the event of that call responding, by the thread named. *)
     Lemma render_respond (act : action) a i r sp :
       render T R act = Event_Respond a i r sp ->
       exists t x, act = Responds t i x /\ a = name_of R (VTid t).
@@ -78,6 +84,7 @@ Section Bridge.
       - destruct o; cbn; try discriminate; destruct x; discriminate.
     Qed.
 
+    (** An event that says an object is made is the event of the operation that made it, of that class. *)
     Lemma render_make (act : action) b inside y cls hs :
       render T R act = Event_Make b inside y cls hs ->
       exists t i fields r σ, act = Does t i (ObjNew cls fields) (inr r) σ /\ y = name_of R (vref cls r).
@@ -87,6 +94,7 @@ Section Bridge.
       intros E. injection E as _ _ <- <- _. exists t, j, fields, r0, σ. auto.
     Qed.
 
+    (** No step's event is a call made and responded to at once. *)
     Lemma render_not_atomic (act : action) a inside inv resp sp :
       render T R act <> Event_Atomic a inside inv resp sp.
     Proof.
@@ -101,6 +109,7 @@ Section Bridge.
   Lemma trace_first w c log cs d : trace T known named w c log cs -> nth 0 cs d = c.
   Proof. destruct 1; reflexivity. Qed.
 
+  (** Each step of the steps is a move, at its moment, from the configuration at its place to the next. *)
   Lemma trace_move w c log cs d dl :
     trace T known named w c log cs -> forall j, (j < List.length log)%nat ->
     move T known named (w + Z.of_nat j) (fst (nth j log dl)) (nth j cs d) (snd (nth j log dl)) (nth (S j) cs d).
@@ -129,6 +138,7 @@ Section Bridge.
     | _ => True
     end.
 
+  (** The operation a step did is one the state allowed. *)
   Lemma shape_allowed w nxt σ t top p under act th' σ' new :
     shape T known named w nxt σ t top p under act th' σ' new -> allowed nxt σ act.
   Proof. intros H. destruct H; cbn; auto. Qed.
@@ -140,6 +150,7 @@ Section Bridge.
     | _ => True
     end.
 
+  (** The operation a step did passed the machine's check. *)
   Lemma shape_checked w nxt σ t top p under act th' σ' new :
     shape T known named w nxt σ t top p under act th' σ' new -> checked top σ act.
   Proof. intros H. destruct H; cbn; auto. Qed.
@@ -152,6 +163,8 @@ Section Bridge.
   Definition left_by (act : action) (σ' : state) : Prop :=
     match act with Does _ _ _ _ σ1 => σ1 = σ' | _ => True end.
 
+  (** A step leaves the state its operation left, with the objects as its effect says: as they were, one made at
+      a free place, one field written, or one object's marks changed with the field of a variable kept. *)
   Lemma shape_effect w nxt σ t top p under act th' σ' new :
     shape T known named w nxt σ t top p under act th' σ' new ->
     left_by act σ' /\
@@ -177,22 +190,28 @@ Section Bridge.
   Hypothesis run : trace T known named 0 c0 log cs.
   Hypothesis inv0 : inv 0 c0.
 
+  (** Length: how many steps the run has. *)
   Local Abbreviation len := (List.length log).
 
+  (** What is read as the step at a moment the run has none at: by the place 0, a response of no call. *)
   Definition idle : nat * action := (0%nat, Responds 0%nat 0 (inr VUnit)).
 
   (** The configuration before the moment `j`, the last one from the end of the run on; which thread stepped
       at `j`, and what it did. *)
   Definition conf (j : nat) : cfg := nth (Nat.min j len) cs c0.
+  (** The place of the thread that stepped at `j`. *)
   Definition who (j : nat) : nat := fst (nth j log idle).
+  (** What the step at `j` did. *)
   Definition did (j : nat) : action := snd (nth j log idle).
 
+  (** Configuration, move: the step at `j` is a move from the configuration before `j` to the one after. *)
   Lemma conf_move (j : nat) :
     (j < len)%nat -> move T known named (Z.of_nat j) (who j) (conf j) (did j) (conf (S j)).
   Proof.
     intros Hj. unfold conf. rewrite !Nat.min_l by lia. exact (trace_move 0 c0 log cs c0 idle run j Hj).
   Qed.
 
+  (** Configuration, invariant: what every step keeps (`Kept.inv`) holds of the configuration before each moment. *)
   Lemma conf_inv (j : nat) : (j <= len)%nat -> inv (Z.of_nat j) (conf j).
   Proof.
     induction j as [| j IH]; intros Hj.
@@ -201,15 +220,18 @@ Section Bridge.
       eapply inv_move; [apply IH; lia | apply conf_move; lia].
   Qed.
 
+  (** Configuration, last: from the end of the run on, the configuration is the last one. *)
   Lemma conf_last (j : nat) : (len <= j)%nat -> conf j = conf len.
   Proof. intros H. unfold conf. rewrite Nat.min_r by lia. rewrite Nat.min_id. reflexivity. Qed.
 
   (** The references of the whole run. *)
   Definition R : list (Z * val) := refs (conf len).
 
+  (** References, step: those after the step at `j` are those before it, extended with the values its event names. *)
   Lemma refs_step (j : nat) : (j < len)%nat -> refs (conf (S j)) = extend (refs (conf j)) (mentions (did j)).
   Proof. intros Hj. destruct (conf_move j Hj). assumption. Qed.
 
+  (** References, growing: those of the whole run are those before any moment of it, and more. *)
   Lemma refs_grow (j : nat) : (j <= len)%nat -> exists more, R = refs (conf j) ++ more.
   Proof.
     intros Hj. remember (len - j)%nat as d eqn:Ed. revert j Hj Ed. induction d as [| d IH]; intros j Hj Ed.
@@ -229,6 +251,7 @@ Section Bridge.
   (** The execution: at each moment of the run, what was done then, written with the run's references. *)
   Definition history : Z -> Event := history_of (map (fun na => render T R (snd na)) log).
 
+  (** At a moment of the run, the event is what was done then, written with the run's references. *)
   Lemma history_at (j : nat) : (j < len)%nat -> history (Z.of_nat j) = render T R (did j).
   Proof.
     intros Hj. unfold history, history_of. destruct (Z.ltb_spec (Z.of_nat j) 0); [lia |]. rewrite Nat2Z.id.
@@ -236,12 +259,14 @@ Section Bridge.
     rewrite (map_nth (fun na => render T R (snd na)) log idle j). reflexivity.
   Qed.
 
+  (** Before the run and from its end on, nothing happens. *)
   Lemma history_rest (w : Z) : w < 0 \/ Z.of_nat len <= w -> history w = Event_Stutter.
   Proof.
     intros H. unfold history, history_of. destruct (Z.ltb_spec w 0); [reflexivity |].
     apply nth_overflow. rewrite length_map. lia.
   Qed.
 
+  (** A moment at which something happens is a moment of the run. *)
   Lemma happened (w : Z) : history w <> Event_Stutter -> exists j, w = Z.of_nat j /\ (j < len)%nat.
   Proof.
     intros H. destruct (Z_lt_dec w 0); [destruct H; apply history_rest; lia |].
@@ -277,7 +302,8 @@ Section Bridge.
     exists th', nth_error (ths (conf (S j))) n = Some th' /\ tid_of th' = tid_of th /\
       forall c, In c (frames th') -> In c (frames th) \/ made c = Z.of_nat j.
   Proof.
-    intros Hj Hn. destruct (acted j Hj) as (top & p & under & th' & new & Hwho & _ & _ & _ & Hshape & Hafter & Htid & Hrest).
+    intros Hj Hn.
+    destruct (acted j Hj) as (top & p & under & th' & new & Hwho & _ & _ & _ & Hshape & Hafter & Htid & Hrest).
     destruct (Nat.eq_dec n (who j)) as [-> | Hne].
     - rewrite Hwho in Hn. injection Hn as <-. exists th'. split; [exact Hafter | split; [exact Htid |]].
       exact (shape_frames _ _ _ _ _ _ _ _ _ _ _ Hshape).
@@ -307,6 +333,7 @@ Section Bridge.
   Variable N : naming.
   Hypothesis named_all : forall v, has_name R v -> names N (name_of R v) v.
 
+  (** Two threads that have names and are written the same are one thread. *)
   Lemma one_thread (t t' : tid) :
     has_name R (VTid t) -> has_name R (VTid t') -> name_of R (VTid t) = name_of R (VTid t') -> t = t'.
   Proof.
@@ -314,6 +341,7 @@ Section Bridge.
     pose proof (names_one N _ _ _ A B) as X. injection X as X. exact X.
   Qed.
 
+  (** The thread that steps at a moment of the run has a name. *)
   Lemma actor_named (j : nat) : (j < len)%nat -> has_name R (VTid (actor (did j))).
   Proof. intros Hj. apply (did_named j Hj). apply actor_mentioned. Qed.
 
@@ -345,7 +373,8 @@ Section Bridge.
     assert (actor (did jk) = t) as Eactor by (rewrite Edid; reflexivity).
     pose proof (actor_named jk Hjk) as Ht. rewrite Eactor in Ht.
     destruct (direct_at t i w Ht Hd) as (jw & -> & Hjw & Ewactor & Ewithin).
-    destruct (acted jk Hjk) as (top & p & under & th' & new & Hwho & Hmade & Hbefore & Hdesc & Hshape & Hafter & Htid & _).
+    destruct (acted jk Hjk)
+      as (top & p & under & th' & new & Hwho & Hmade & Hbefore & Hdesc & Hshape & Hafter & Htid & _).
     rewrite Edid in Hshape, Hmade. cbn in Hmade.
     (* after the response the thread has no call made at `i` *)
     assert (forall c, In c (frames th') -> made c <> i) as Hgone.
@@ -368,8 +397,8 @@ Section Bridge.
 
   (** The thread at the place `n`, the thread `t`, made a call at `j` that the laws are asked of: it runs
       `does known x`, and from then on it is where the machine has it. *)
-  Lemma called_follows (j n : nat) (t : tid) (top : call) (lp : program) (k : res -> program)
-      (under : list (call * (res -> program))) (kd : kind) :
+  Lemma called_follows (j n : nat) (t : tid) (top : call) (lp : program res) (k : res -> program res)
+      (under : list (call * (res -> program res))) (kd : kind) :
     (j < len)%nat -> has_name R (VTid t) -> outside_ (CallOf (Z.of_nat j) kd) = false ->
     nth_error (ths (conf (S j))) n = Some (Active t (CallOf (Z.of_nat j) kd) lp ((top, k) :: under)) ->
     follows T known N history (name_of R (VTid t)) (Z.of_nat j) lp.
@@ -473,6 +502,7 @@ Section Bridge.
     rewrite (history_at j Hj) in He. exact (render_not_atomic R _ _ _ _ _ _ He).
   Qed.
 
+  (** No call of the code is an event made and responded to at once. *)
   Lemma run_never_atomic : never_atomic T known N history.
   Proof. intros w a inside m ys resp sp He. destruct (run_no_atomic _ _ _ _ _ _ He). Qed.
 
@@ -515,6 +545,7 @@ Section Bridge.
     apply named_all, Hnames. right. left. reflexivity.
   Qed.
 
+  (** Each object the run says is made is an object of the code, made once. *)
   Lemma run_made_once : made_once N history.
   Proof.
     split.
@@ -525,6 +556,7 @@ Section Bridge.
       pose proof (names_one N _ _ _ Hy Hy') as E. injection E as _ E. lia.
   Qed.
 
+  (** Each call is responded to at most once, after it is made. *)
   Lemma run_answered_once : answered_once history.
   Proof.
     split.
@@ -551,6 +583,7 @@ Section Bridge.
     ((forall k b ins y', k < w -> history k <> Event_Write b ins yo f y') /\
      exists k b ins cls', history k = Event_Make b ins yo cls' [Held_mk f y]).
 
+  (** What a field holds before a moment it holds before the next, where the event at the moment does not write it. *)
   Lemma last_later (w : Z) (yo : Value) (f : string) (y : Value) :
     last_written w yo f y -> (forall b ins y', history w <> Event_Write b ins yo f y') ->
     last_written (w + 1) yo f y.
@@ -562,6 +595,7 @@ Section Bridge.
       destruct (Z.eq_dec k w) as [-> |]; [apply Hnot | apply Hno; lia].
   Qed.
 
+  (** Variable label: how an event names the one field of a variable of the class. *)
   Definition var_label (cls : string) : string := field_label T cls var_field.
 
   (** Each variable of the heap holds what was last written to it. *)
@@ -576,6 +610,7 @@ Section Bridge.
     forall k b ins yo f y, k < Z.of_nat j -> history k = Event_Write b ins yo f y ->
       exists cls r fs, names N yo (vref cls r) /\ s_obj (heap (conf j)) r = Some (cls, fs).
 
+  (** Two objects that have names and are written the same are one object, of one class. *)
   Lemma one_object (cls cls' : string) (r r' : nat) :
     has_name R (vref cls r) -> has_name R (vref cls' r') ->
     name_of R (vref cls r) = name_of R (vref cls' r') -> cls = cls' /\ r = r'.
@@ -584,13 +619,18 @@ Section Bridge.
     pose proof (names_one N _ _ _ A B) as X. injection X as -> ->. auto.
   Qed.
 
-  Lemma changed_at (σ σ' : state) (r : nat) (o : Machine.object code obj) : changed σ σ' r o -> s_obj σ' r = Some o.
+  (** Where the objects are as they were but for the one at `r`, that one is at `r`. *)
+  Lemma changed_at (σ σ' : state) (r : nat) (o : Machine.object code obj) :
+    changed σ σ' r o -> s_obj σ' r = Some o.
   Proof. intros H. rewrite (H r). destruct (Nat.eq_dec r r); [reflexivity | congruence]. Qed.
 
+  (** And every other place has what it had. *)
   Lemma changed_other (σ σ' : state) (r r' : nat) (o : Machine.object code obj) :
     changed σ σ' r o -> r' <> r -> s_obj σ' r' = s_obj σ r'.
   Proof. intros H Hne. rewrite (H r'). destruct (Nat.eq_dec r' r); [contradiction | reflexivity]. Qed.
 
+  (** A step keeps both: each variable holds what was last written to it, and each field written is of an object
+      of the heap. *)
   Lemma heap_step (j : nat) :
     (j < len)%nat -> variables_at j /\ writes_at j -> variables_at (S j) /\ writes_at (S j).
   Proof.
@@ -607,7 +647,8 @@ Section Bridge.
         f = field_label T (class_in σ' r) f0 /\ y = name_of R v /\
         has_name R (vref (class_in σ' r) r) /\ has_name R v) as Hwrite.
     { intros b ins yo f y Hev. rewrite He in Hev.
-      destruct (write_effect T R _ _ _ _ _ _ Hev) as (t & i & X & o & x & σ1 & r & f0 & v & Edid & Eeff & -> & -> & ->).
+      destruct (write_effect T R _ _ _ _ _ _ Hev)
+        as (t & i & X & o & x & σ1 & r & f0 & v & Edid & Eeff & -> & -> & ->).
       rewrite Edid in Hleft, Hnames |- *. cbn in Hleft. subst σ1. cbn [act_effect].
       destruct (wrote_named σ' X o x r f0 v Eeff) as [H1 H2].
       exists r, f0, v. repeat split; try assumption; apply Hnames; right; assumption. }
@@ -644,7 +685,8 @@ Section Bridge.
         assert (has_name R v) as Hvn by (apply Hnames; right; exact (Hfields (var_field, v) (or_introl eq_refl))).
         split; [exact Hnamed |]. exists v. split; [reflexivity | split; [exact Hvn |]].
         right. split.
-        * intros k b ins y' Hk Hw. destruct (Z.eq_dec k (Z.of_nat j)) as [-> | Hnk]; [rewrite He in Hw; discriminate Hw |].
+        * intros k b ins y' Hk Hw.
+          destruct (Z.eq_dec k (Z.of_nat j)) as [-> | Hnk]; [rewrite He in Hw; discriminate Hw |].
           destruct (HW k b ins _ _ _ ltac:(lia) Hw) as (cls1 & r1 & fs1 & Hyo & Hobj1).
           pose proof (names_one N _ _ _ (named_all _ Hnamed) Hyo) as E. injection E as _ <-.
           pose proof (eq_trans (eq_sym Hobj1) Hfree) as Hboth. discriminate Hboth.
@@ -659,7 +701,8 @@ Section Bridge.
         assert (class_in σ r0 = cls0) as Ec by (unfold class_in; rewrite Hobj0; reflexivity).
         assert (class_in σ' r0 = cls0) as Ec'.
         { unfold class_in. rewrite (changed_at _ _ _ _ Hch). reflexivity. }
-        assert (f0 = var_field) as -> by (apply (ok_wrote T known top σ X o x r0 f0 v0 Hok Eeff); rewrite Ec; exact Hvar).
+        assert (f0 = var_field) as ->
+          by (apply (ok_wrote T known top σ X o x r0 f0 v0 Hok Eeff); rewrite Ec; exact Hvar).
         pose proof (wrote_event T R (name_of R (VTid t)) i σ' X o x r0 var_field v0 Eeff) as Hev.
         destruct (wrote_named σ' X o x r0 var_field v0 Eeff) as [_ Hv0].
         cbn [render] in He. rewrite Hev, Ec' in He.
@@ -669,7 +712,8 @@ Section Bridge.
         split; [lia | split; [exact He |]]. intros k' b' ins' y' H1 H2. lia.
       + apply (Hsame fs'); [rewrite <- (changed_other _ _ _ _ _ Hch Hne); exact Hr | reflexivity |].
         intros b ins y' Hev. destruct (Hwrite _ _ _ _ _ Hev) as (r1 & f1 & v1 & E & Eyo & _ & _ & Hr1 & _).
-        injection E as <- _ _. destruct (HV r cls fs' (eq_trans (eq_sym (changed_other _ _ _ _ _ Hch Hne)) Hr) Hvar) as (Hnamed & _).
+        injection E as <- _ _.
+        destruct (HV r cls fs' (eq_trans (eq_sym (changed_other _ _ _ _ _ Hch Hne)) Hr) Hvar) as (Hnamed & _).
         destruct (one_object _ _ _ _ Hnamed Hr1 Eyo) as [_ E]. exact (Hne E).
     - destruct Heff as (cls0 & fs0 & fs1 & Hobj0 & Hfield & Hch). destruct (Nat.eq_dec r r0) as [-> | Hne].
       + rewrite (changed_at _ _ _ _ Hch) in Hr. injection Hr as <- <-.
@@ -679,6 +723,7 @@ Section Bridge.
         intros b ins y' Hev. destruct (Hwrite _ _ _ _ _ Hev) as (? & ? & ? & E & _). discriminate E.
   Qed.
 
+  (** Both hold before each moment of the run. *)
   Lemma heap_kept (j : nat) : (j <= len)%nat -> variables_at j /\ writes_at j.
   Proof.
     induction j as [| j IH]; intros Hj.
@@ -742,6 +787,8 @@ Section Bridge.
       made c = Z.of_nat j /\ (j < len)%nat /\ did j = Calls t i m shown /\
       calls known named p (kind_ c) m shown act lp k /\ agreed T known m shown act = true.
 
+  (** Each call of the code that a thread of the run is in was made at a moment of the run, by a step the laws
+      were asked of (`pushed`). *)
   Lemma frames_pushed (j : nat) :
     (j <= len)%nat -> forall th, In th (ths (conf j)) -> forall c, In c (frames th) -> outside_ c = false ->
     pushed c.

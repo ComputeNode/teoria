@@ -33,8 +33,8 @@ object EnumReadings:
       Alt(ReadingsModule.obj(l, cls, c.fields), cls, other => s"(Reading.objects_disjoint " +
         s"${RocqAnf.text(cls)}%string _ _ ${RocqAnf.text(other)}%string _ _ eq_refl)")
     }
-    val cases = Option.when(bare.nonEmpty)(Alt(s"(Reading.r_cases ${enumName(s)} eq_refl)", "", other =>
-      s"(Reading.cases_object_disjoint ${enumName(s)} eq_refl ${RocqAnf.text(other)}%string _ _ eq_refl)"))
+    val cases = Option.when(bare.nonEmpty)(Alt(s"(ReadingEnums.r_cases ${enumName(s)} eq_refl)", "", other =>
+      s"(ReadingEnums.cases_object_disjoint ${enumName(s)} eq_refl ${RocqAnf.text(other)}%string _ _ eq_refl)"))
     val told = ReadAs.bare(l.resolved.theory.code, s).filter(_ => bare.nonEmpty).map(enumOf(s, _, bare))
     val count = objects.size + cases.size
     val none = Option.when(bare.nonEmpty)(nth(0, count == 1, nth(bare.size, true, "e")) + " => match e with end")

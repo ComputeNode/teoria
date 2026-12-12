@@ -165,7 +165,7 @@ Scala compilation in it:
 
 1. The Scala compiler writes, beside each class file, a `.tasty` file: the class as it was typed, bodies included.
 2. FrFlow reads that file, and those of the classes its code names, and puts each method into A-normal form:
-   data the prover is given, with a step function that runs it ([docs/CODE.md](docs/CODE.md)). It also reads the
+   data the prover is given, with the program each statement is ([docs/CODE.md](docs/CODE.md)). It also reads the
    class's shape: its state (a record of its constructor's fields) and each member's method. A type it has no
    reading of is refused, with the file and line.
 3. A claim that names a member is asked, in the prover, of every function the member's method computes: a
@@ -350,6 +350,9 @@ FrFlow's own suites test them whole (`sbt rocqTest`).
 - [docs/ROCQ.md](docs/ROCQ.md) describes the prover: how a model reads in Rocq, how a check runs it, what is
   proven of the examples, and what is left.
 - [docs/CODE.md](docs/CODE.md) specifies the form Scala read from TASTy has in the prover, for a class given
-  as code and for a model about an execution of code: one statement per unit of code, as data, and the step function that runs it; the machine,
+  as code and for a model about an execution of code: one statement per unit of code, as data, and the program a statement is; the machine,
   the tests against the JVM, and the limits.
+- [docs/SEMANTICS.md](docs/SEMANTICS.md) explains the meaning code has in the prover from the start: the machine,
+  the program a statement is, triples and their rules, and two proofs line by line.
+- [docs/ONE-MACHINE.md](docs/ONE-MACHINE.md) is a proposal, not implemented: one machine that records what it does.
 - [docs/DECISIONS.md](docs/DECISIONS.md) holds the owner's decisions the sources cite ("owner §n").

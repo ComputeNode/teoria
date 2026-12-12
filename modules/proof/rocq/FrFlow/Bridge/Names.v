@@ -46,6 +46,7 @@ Definition keyed_from (k : Z) (refs : list (Z * val)) : Prop :=
 Definition good (refs : list (Z * val)) : Prop :=
   keyed_from 0 refs /\ NoDup (map snd refs) /\ Forall (fun kv => referred (snd kv) = true) refs.
 
+(** A table keyed from `k`: its first reference is `k`, and the rest is keyed from `k + 1`. *)
 Lemma keyed_tail (k : Z) (kv : Z * val) (rest : list (Z * val)) :
   keyed_from k (kv :: rest) -> fst kv = k /\ keyed_from (k + 1) rest.
 Proof.
@@ -53,9 +54,12 @@ Proof.
   intros i kv' Hi. rewrite (H (S i) kv' Hi). lia.
 Qed.
 
+(** Each reference of a table keyed from `k` is `k` or more. *)
 Lemma keyed_above (k : Z) (refs : list (Z * val)) (kv : Z * val) : keyed_from k refs -> In kv refs -> k <= fst kv.
 Proof. intros H Hin. apply In_nth_error in Hin as [i Hi]. rewrite (H i kv Hi). lia. Qed.
 
+(** A table keyed from some place, with no value twice and only values a reference can be, names each value
+    once (`well_named`). *)
 Lemma good_from_named (k : Z) (refs : list (Z * val)) :
   keyed_from k refs -> NoDup (map snd refs) -> Forall (fun kv => referred (snd kv) = true) refs ->
   well_named refs = true.
@@ -71,9 +75,11 @@ Proof.
   apply val_eqb_eq in E. subst u. exfalso. apply Hnot. apply in_map_iff. exists (m, v). auto.
 Qed.
 
+(** A table as a run builds it names each value once. *)
 Lemma good_named (refs : list (Z * val)) : good refs -> well_named refs = true.
 Proof. intros (Hk & Hd & Hr). exact (good_from_named 0 refs Hk Hd Hr). Qed.
 
+(** The empty table is one a run builds. *)
 Lemma good_nil : good [].
 Proof.
   split; [intros i kv H; destruct i; discriminate H | split; [constructor | constructor]].
@@ -90,6 +96,7 @@ Proof.
   - apply IH.
 Qed.
 
+(** A table a run builds is one still with a value it has not, that a reference can be, at the next reference. *)
 Lemma good_one (refs : list (Z * val)) (v : val) :
   good refs -> referred v = true -> ~ In v (map snd refs) ->
   good (refs ++ [(Z.of_nat (List.length refs), v)])%list.
@@ -105,6 +112,7 @@ Proof.
   - apply Forall_app. split; [exact Hr | repeat constructor; exact Hv].
 Qed.
 
+(** A table a run builds is one still once it is extended. *)
 Lemma good_extend (refs : list (Z * val)) (vs : list val) : good refs -> good (extend refs vs).
 Proof.
   revert refs. induction vs as [| v rest IH]; intros refs Hg; cbn; [exact Hg |].
@@ -120,9 +128,11 @@ Qed.
 (** Each value given has a name in the table extended: itself, or a reference. *)
 Definition has_name (refs : list (Z * val)) (v : val) : Prop := referred v = false \/ In v (map snd refs).
 
+(** A value that has a name has one in the table grown. *)
 Lemma has_name_more (refs more : list (Z * val)) (v : val) : has_name refs v -> has_name (refs ++ more) v.
 Proof. intros [H | H]; [left; exact H | right; rewrite map_app; apply in_or_app; left; exact H]. Qed.
 
+(** Each value a table is extended with has a name in it. *)
 Lemma extend_names (refs : list (Z * val)) (vs : list val) (v : val) : In v vs -> has_name (extend refs vs) v.
 Proof.
   revert refs. induction vs as [| u rest IH]; intros refs Hin; [destruct Hin |]. cbn.
@@ -144,6 +154,7 @@ Proof.
   induction xs as [| y rest IH]; cbn; [discriminate |]. destruct (f y); [auto | exact IH].
 Qed.
 
+(** How an event writes a value that has a name is the same in the table grown. *)
 Lemma name_of_more (refs more : list (Z * val)) (v : val) :
   has_name refs v -> name_of (refs ++ more) v = name_of refs v.
 Proof.
@@ -170,6 +181,7 @@ Proof.
     rewrite Z.eqb_sym, X. exact (IH Hrest Hin).
 Qed.
 
+(** Under the naming a table gives, how an event writes a value that has a name names that value. *)
 Lemma name_of_names (refs : list (Z * val)) (places : nat -> string)
     (Hw : well_named refs = true) (Hp : placed places refs = true) (v : val) :
   has_name refs v -> names (naming_of refs places Hw Hp) (name_of refs v) v.

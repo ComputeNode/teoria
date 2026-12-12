@@ -5,7 +5,7 @@ a fork (`fork`, `forkUser`, `forkUnsupervised`, `forkCancellable`), and of the c
 in, `ox.internal.ThreadHerd`. The code is read from Ox's jar as it is compiled (its TASTy), unchanged. The
 statements are Scala (`src/main/scala/ox/scopes`, `src/main/scala/ox/threads`, `src/main/scala/ox/live`); each
 step is proven in Rocq (`rocq/Proofs/OxThreads`), the claims at the bottom against the code read: against the
-statement each method's tree is translated into when the model is built, run by a step function
+statement each method's tree is translated into when the model is built, with the program that statement is
 (`docs/CODE.md`), which is what "proven of a tree" means below.
 
 ## What is stated
@@ -440,7 +440,7 @@ from TASTy, a call: the model has it as a call of a method outside the code, whe
 in place.
 
 Beside the nodes, four things are taken of Scala and the JVM: what an execution of the code is (the reading of
-its trees into statements, written in Scala, and the step function that runs a statement, written in Rocq; tested
+its trees into statements, written in Scala, and the program a statement is, written in Rocq; tested
 against the JVM and not proven, `docs/EXECUTIONS.md`, `docs/CODE.md`); that the events of
 threads come one after another; that what a thread reads of a variable is what was last written there, where
 that thread alone made the variable and writes it (the order of one thread's own actions, JLS 17.4.5; nothing
@@ -511,7 +511,7 @@ is an object like any other. A handler for every `Throwable` takes whatever is t
   the rest of Ox outside them. What the model assumes of the JDK is not derived from the library the machine
   runs for it; it rests on the JDK's documentation.
 - That a value of a class of the JDK, or of a class of Ox that no object the code names is of, is no Scala
-  `object`: assumed of what calls the code (`Conforms.of_class`). The classes that have an object among their
+  `object`: assumed of what calls the code (`Naming.of_class`). The classes that have an object among their
   values (`ox.ErrorMode`, `ox.Supervisor` among them) are read from the code.
 - What is built on scopes (`par`, `race`, `timeout`, cancellation, error modes, `ForkLocal`), channels, `Flow`,
   retries and scheduling, actors.

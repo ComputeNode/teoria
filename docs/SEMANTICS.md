@@ -1,0 +1,1152 @@
+# The meaning FrFlow gives to code
+
+This document says how FrFlow gives Scala code a meaning in Rocq, and how a statement about that code is
+proven. It follows the Rocq library in `modules/proof/rocq/FrFlow`, from the bottom up. Every definition that
+appears in a code block is explained before or directly after the block. The Rocq code blocks are the
+library's own text; a `...` marks lines left out.
+
+Three words are used in one sense only:
+
+| word | meaning | Rocq type |
+|---|---|---|
+| **code** | what the developer wrote in Scala, read from its TASTy | none: it is the input |
+| **statement** | a piece of that code in A-normal form (section 3) | `Anf.stmt` |
+| **program** | a tree of the machine's operations: what is still to run (section 1) | `program A` |
+
+The path from one to the next:
+
+```
+Scala code
+  --(the compiler, in Scala: modules/proof)-->  functions of statements       Anf.func, Anf.stmt
+  --(Anf.run, in Rocq)----------------------->  a program                     program (outcome val)
+  --(Machine.step, in Rocq)------------------>  runs of the machine           states, threads
+```
+
+`Anf.run` is the meaning of the code: it is one recursive function, with one equation for each form of
+statement. Everything that is proven of code is proven of the program `Anf.run` gives.
+
+Rocq's own notation, as the code blocks use it:
+
+| notation | meaning |
+|---|---|
+| `Definition name (x : A) : B := e` | `name` is the function that takes an `x` of type `A` to `e`, of type `B` |
+| `Inductive T := \| C (x : A) \| ...` | the type `T`: a value of it is made by one of the constructors listed; `x` only names what `C` is given |
+| `Record T := C { f : A; g : B }` | the type `T` of records; a value is written `C a b`, and `f v` is the field `f` of the record `v` |
+| `Lemma name : statement` | a statement proven in the library; the proof is not shown unless the section is about it |
+| `Notation "..." := (e) (at level n) : scope` | a way of writing `e`; the levels say how tightly it binds, and `scope` names the set of notations it is in |
+| `let x := e in e'` | `e'`, with `x` naming `e` |
+| `forall x, P`, `exists x, P`, `P /\ Q`, `P \/ Q`, `P -> Q` | for every, for some, and, or, implies |
+| `fun x => e` | the function that takes `x` to `e` |
+| `match v with \| C x => e \| ... end` | by cases on which constructor `v` was made with |
+| `option A`: `Some a`, `None` | a value that may be absent |
+| `list A`: `[]`, `x :: xs`, `[a; b]` | lists; `map`, `List.length` and `forallb` (true of every element) are functions on them |
+| `A + B`: `inl a`, `inr b` | one of two types |
+| `A * B`: `(a, b)` | a pair |
+| `unit`: `tt` | the type with one value |
+| `bool`, `nat`, `Z`, `string` | truth values, natural numbers, whole numbers, texts |
+| `negb`, `Nat.eqb`, `String.eqb` | "not" on `bool`; equality of two `nat`s and of two `string`s as a `bool` |
+| `(e)%Z` | the operators in `e` are those of `Z` |
+| `σ` | a state of the machine; `Q`, `P`, `R` name pre- and postconditions where they are introduced |
+
+Contents:
+
+1. [The machine and its programs](#1-the-machine-and-its-programs)
+2. [What a piece of code gives: outcomes](#2-what-a-piece-of-code-gives-outcomes)
+3. [Code as data: atoms, operations, statements](#3-code-as-data-atoms-operations-statements)
+4. [The environment](#4-the-environment)
+5. [The program a statement is](#5-the-program-a-statement-is)
+6. [Functions and calls](#6-functions-and-calls)
+7. [What is proven of a program](#7-what-is-proven-of-a-program)
+8. [Triples](#8-triples)
+9. [Two proofs with triples](#9-two-proofs-with-triples)
+10. [How a step of the code is checked](#10-how-a-step-of-the-code-is-checked)
+11. [The same rules in separation logic](#11-the-same-rules-in-separation-logic)
+12. [The files, by layer](#12-the-files-by-layer)
+13. [What the meaning does not cover](#13-what-the-meaning-does-not-cover)
+
+---
+
+## 1. The machine and its programs
+
+Files: `Jvm/Prog.v`, `Jvm/Machine.v`.
+
+### 1.1 Programs
+
+A program is a tree. It is done, or it runs one operation and goes on with what the operation gave, or it runs a
+loop, or it calls a closure:
+
+```coq
+Inductive prog (A : Type) : Type :=
+  | Done (a : A)
+  | Perform (X : Type) (o : Op X) (k : X -> prog A)
+  | Loop (S B : Type) (body : S -> prog (S + B)) (s : S) (k : B -> prog A)
+  | Call (c : code) (arg : V) (k : R -> prog A).
+```
+
+- `A` is the type of what the program ends with.
+- `Done a`: the program has ended, with `a`.
+- `Perform o k`: run the operation `o`. `Op X` is the type of operations that give an `X`; `k` is the rest of the
+  program, given what the operation gave.
+- `Loop body s k`: run `body` from the loop's state `s`. The body ends with `inl s'` (run the body again, from
+  `s'`) or with `inr b` (the loop is over; go on with `k b`). `S + B` is Rocq's sum type: `inl` holds an `S`,
+  `inr` a `B`.
+- `Call c arg k`: call the closure `c` with the argument `arg`, and go on with `k` of what the call gave. `code`
+  is the type of closures, `V` of arguments, `R` of what a call gives.
+
+`Op`, `code`, `V` and `R` are parameters of `prog`. The machine fixes them (section 1.3).
+
+Two functions on programs are used everywhere:
+
+```coq
+Fixpoint and_then {A B : Type} (p : prog A) (f : A -> prog B) : prog B :=
+  match p with
+  | Done a => f a
+  | Perform o k => Perform o (fun x => and_then (k x) f)
+  | Loop body s k => Loop body s (fun b => and_then (k b) f)
+  | Call c arg k => Call c arg (fun r => and_then (k r) f)
+  end.
+
+Definition unfold_loop {A S B : Type} (body : S -> prog (S + B)) (s : S) (k : B -> prog A) : prog A :=
+  and_then (body s) (fun r => match r with inl s' => Loop body s' k | inr b => k b end).
+```
+
+- `and_then p f` is one program after another: `p`, then the program `f` gives of what `p` ended with.
+- `unfold_loop body s k` is one turn of a loop: the body, then the loop again or what follows it.
+
+### 1.2 Values and the state
+
+```coq
+Inductive val :=
+  | VUnit
+  | VBool (b : bool)
+  | VTid (t : tid)
+  | VExn (e : exn)
+  | VObj (o : obj)
+  | VCode (c : code)
+  | VList (vs : list val).
+```
+
+A value is unit, a truth value, a thread (`tid` is a thread's number), an exception (`exn`), one of the code's
+data (`obj`), a closure, or a list of values. `code` and `obj` are parameters of the machine; for Scala they are
+fixed in `Scala/Value.v`:
+
+- `obj` is `Ref cls r` (an object of a class of the code: its class and the place `r` it is at), `Int z`,
+  `Long z`, `Str s`, `Null`, `Data constructor args` (a value of the library such as `Some(x)`), and a few
+  more.
+- `code` is `Fn` (a lambda), `Thunk` (an argument passed by name), `Method s` (a method), `Bound s on` (a method
+  of one object), `Init cls` (what making an object of the class `cls` runs).
+
+Short names for common values: `vint z` is `VObj (Int z)`; `vref cls r` is `VObj (Ref cls r)`.
+
+```coq
+Definition object : Type := string * list (string * val).
+
+Record state := State {
+  s_th : tid -> option thread;
+  s_obj : nat -> option object;
+  s_ext : nat -> option held;
+  s_wrong : option string }.
+```
+
+- An `object` is a class name and its fields, each a name and a value.
+- `s_th σ t` is the thread numbered `t` in the state `σ`, if there is one. A `thread` is what it runs, where it
+  is in its life (made, started, ended) and its interrupt status.
+- `s_obj σ r` is the object at the place `r`: the heap of the code's objects.
+- `s_ext σ r` is an object of a class from outside the code (the JDK), kept with the state its class's
+  protocol gives it (`held`).
+- `s_wrong σ` says why the state has gone wrong, if it has.
+
+`set_obj σ r o` is the state `σ` with the object `o` at the place `r`. `field fields name` is the value of the
+field `name`, if there is one.
+
+### 1.3 Operations and steps
+
+```coq
+Inductive op : Type -> Type :=
+  | CurrentThread : op (exn + tid)
+  | NewThread (c : code) : op (exn + tid)
+  | ThreadStart (u : tid) : op (exn + unit)
+  ...
+  | ObjNew (cls : string) (fields : list (string * val)) : op (exn + nat)
+  | ObjGet (r : nat) (name : string) : op (exn + val)
+  | ObjMark (r : nat) (name : string) : op (exn + unit)
+  | ObjSet (r : nat) (name : string) (v : val) : op (exn + unit)
+  ...
+  | ExtCall (r : nat) (method : string) (args : list val) : op (exn + val)
+  | Chaos (X : Type) (what : string) : op X.
+```
+
+Each operation is typed by what it gives: an exception or a result (`exn + X`).
+
+- `ObjNew cls fields` makes an object and gives its place.
+- `ObjGet r name` reads a field.
+- A write of a field is two operations: `ObjMark r name` marks the field as being written by this thread, and
+  `ObjSet r name v` stores the value and takes the mark off. A read or a write of a field another thread has
+  marked goes wrong. So a run in which nothing goes wrong has no data race on a field (JLS 17.4.5).
+- `ExtCall r method args` calls the method named `method` of the object from outside the code at the place `r`,
+  with the arguments `args`.
+- `Chaos X what` is code with no meaning: it may give anything, and it marks the state as gone wrong.
+
+What an operation does is a relation, `opstep t o σ x σ'`: the operation `o`, run by the thread `t` in the state
+`σ`, may give `x` and leave the state `σ'`.
+
+```coq
+Definition res : Type := (exn + val)%type.
+Definition program (A : Type) : Type := prog op code val res A.
+
+Inductive running :=
+  | Running (t : tid) (p : program res)
+  | Ended (t : tid) (r : res).
+```
+
+- `res` is what a call or a thread gives: an exception (`inl`) or a value (`inr`).
+- `program A` is `prog` with the machine's operations, closures called with a value and giving a `res`. From
+  here on "program" means a value of this type.
+- A thread is `Running t p` (the thread `t`, with the program `p` still to run) or `Ended t r`.
+
+One step of one thread:
+
+```coq
+Definition step (e : running) (σ : state) (e' : running) (σ' : state) (started : list running) : Prop :=
+  match e with
+  | Ended _ _ => False
+  | Running t p =>
+      match p with
+      | Done r => e' = Ended t r /\ σ' = terminate σ t /\ started = []
+      | Perform o k =>
+          (exists x, opstep t o σ x σ' /\ e' = Running t (k x) /\ started = forked σ o) \/
+          runs_named t o k e' σ σ' started
+      | Loop body s k => e' = Running t (unfold_loop body s k) /\ σ' = σ /\ started = []
+      | Call c arg k => e' = Running t (and_then (program_of c arg) k) /\ σ' = σ /\ started = []
+      end
+  end.
+```
+
+`step e σ e' σ' started` says: the thread `e` in the state `σ` can take a step that leaves it as `e'`, the state
+as `σ'`, and starts the threads `started` (none, except where the operation is `ThreadStart`).
+
+- `Done r`: the thread ends; `terminate σ t` marks it terminated.
+- `Perform o k`: the operation takes its step (`opstep`), and the thread goes on with `k x`. `forked σ o` is the
+  thread the operation starts, if it is `ThreadStart`. (`runs_named` is a second way a call from outside can be
+  run; the logic of section 11 uses it, and nothing else here does.)
+- `Loop`: one turn is unfolded.
+- `Call c arg k`: the thread goes on with the program of the closure, then `k`. `program_of : code -> val ->
+  program res` is a parameter of the machine: the program each closure runs. Section 6 says what it is for code.
+
+A run of the machine is a sequence of such steps, of any of its threads in any order.
+
+---
+
+## 2. What a piece of code gives: outcomes
+
+File: `Scala/Value.v`.
+
+A piece of Scala code gives a value, or throws, or executes a `return` that is on its way out of a method:
+
+```coq
+Inductive outcome (A : Type) : Type :=
+  | Ok (a : A)
+  | Threw (e : exn)
+  | Returning (v : val) (from : string).
+```
+
+`Returning v from` is the `return v` of the method named `from`, until it reaches the end of that method. The
+program of a piece of code has the type `program (outcome val)`.
+
+```coq
+Definition ok {A : Type} (a : A) : program (outcome A) := Done (Ok a).
+Definition throw {A : Type} (e : exn) : program (outcome A) := Done (Threw e).
+
+Definition and_then_value {A B : Type} (m : program (outcome A)) (f : A -> program (outcome B))
+    : program (outcome B) :=
+  and_then m (fun o =>
+    match o with Ok a => f a | Threw e => Done (Threw e) | Returning v from => Done (Returning v from) end).
+
+Notation "x <~ m ;; k" := (and_then_value m (fun x => k))
+  (at level 20, m at level 100, k at level 200) : meaning_scope.
+
+Definition perform {Y : Type} (o : Machine.op code obj (exn + Y)) : program (outcome Y) :=
+  Perform o (fun r => match r with inl e => Done (Threw e) | inr y => Done (Ok y) end).
+
+Definition invoke (c : code) (arg : val) : program (outcome val) :=
+  Call c arg (fun r => match r with inl e => Done (Threw e) | inr v => Done (Ok v) end).
+
+Definition stuck {A : Type} (why : string) : program (outcome A) :=
+  Perform (Chaos (outcome A) why) (fun r => Done r).
+```
+
+- `ok a` gives the value `a` and does nothing. `throw e` throws.
+- `and_then_value m f`, written `x <~ m ;; k` (a notation of the scope `meaning_scope`, which the library's
+  files open): run `m`; where it gave a value `x`, run `k`. An exception or a `return` passes `k` by and is the
+  result. This is how an exception leaves the code after the place it was thrown at without a rule for every
+  statement.
+- `perform o` is one operation of the machine as a piece of code: its exception is thrown, its result (of the
+  type `Y`) is the value.
+- `invoke c arg` is a call of a closure, in the same way.
+- `stuck why` is code this meaning does not cover: the operation `Chaos`. Nothing can be proven of a program
+  that reaches it (section 7), so no code is given a meaning it does not have.
+
+---
+
+## 3. Code as data: atoms, operations, statements
+
+File: `Code/Anf.v`. The compiler (in Scala, `modules/proof`) reads each method, each class initialiser, each
+lambda and each argument passed by name from the TASTy and writes it as a function:
+
+```coq
+Record func := Func { f_params : list string; f_body : stmt }.
+```
+
+`f_params` are the names of the parameters, `f_body` is a statement. A function is written `Func params body`.
+
+The statements are in A-normal form: the operands of an operation are already values, and the order of
+evaluation is written out as a chain of `Bind`s. Three types say this.
+
+**Atoms** name a value without doing anything:
+
+```coq
+Inductive atom :=
+  | AVar (x : string)
+  | AVal (v : val)
+  | AList (vs : list atom)
+  | AClosure (stub : tree) (captures : list (string * atom)) (more : bool)
+  | AThunk (function : sym) (captures : list (string * atom)) (more : bool)
+  | ACaptured (key : string).
+```
+
+`AVar x` is the local `x`. `AVal v` is a value written in the code (a literal). `AList` is several atoms in
+order. `AClosure stub captures more` is a lambda: `stub` is its definition as TASTy holds it (a `tree`), and
+`captures` are the variables it captures, each a name and the atom that gives its value; where `more` is `true`
+it also captures everything the function that makes it has captured. `AThunk function captures more` is an
+argument passed by name, in the same way: `function` is the name (a `sym`) of the definition that computes it.
+`ACaptured key` is a variable this function captured from the place it was made at.
+
+**Operations** act on what atoms name:
+
+```coq
+Inductive prim :=
+  | PCallExtern (s : sym) (on : atom) (targs : list ty) (args : list atom)
+  ...
+  | PGetVar (a : atom)
+  | PGetField (a : atom) (name : string)
+  | PSetField (a : atom) (name : string) (b : atom)
+  | PCallMethod (s : sym) (on : atom) (args : list atom)
+  | PModule (cls : string)
+  | PNewVar (cls : string) (a : atom)
+  | PSetVar (x a : atom)
+  | PApply (f : atom) (args : list atom)
+  | PNew (cls : string) (captures : list (string * atom)) (more : bool) (args : list atom)
+  ...
+```
+
+`PCallExtern s on targs args` calls the definition `s` from outside the code (the JDK, Scala's library) on the
+object `on`, with the type arguments `targs` (each a `ty`) and the arguments `args`.
+`PGetVar`, `PNewVar` and `PSetVar` read, make and write a `var`. `PGetField` and `PSetField` read and write a
+field. `PCallMethod` calls a method of the code. `PModule` names a Scala `object`. `PApply` calls a function
+value. `PNew cls captures more args` makes an object of the class `cls`; `captures` and `more` are the variables
+the class captures, as for `AClosure`. The full list has 20 operations; the ones left out are equality, type tests,
+casts, a call by the name of an overridden method, an initialiser, `return`, rethrow and match error.
+
+**Statements**:
+
+```coq
+Inductive stmt :=
+  | Return (a : atom)
+  | Bind (x : string) (p next : stmt)
+  | Op (p : prim)
+  | If (a : atom) (yes no : stmt)
+  | Unapply (n : nat) (a : atom) (names : list string) (found missed : stmt)
+  | Join (x : string) (shared next : stmt)
+  | Jump (x : string)
+  | Abort (why : string)
+  | Try (body : stmt) (handler : option (string * string * stmt)) (finalizer : option stmt)
+  | While (c body : stmt).
+```
+
+| form | Scala it comes from |
+|---|---|
+| `Return a` | the value `a` as the result of a block |
+| `Bind x p next` | `val x = p; next` |
+| `Op p` | one operation |
+| `If a yes no` | `if a then yes else no` |
+| `Unapply n a names found missed` | a pattern with an extractor: `found` with the parts bound, else `missed` |
+| `Join x shared next` | code that several branches of a `match` end in: `shared`, named `x` |
+| `Jump x` | a branch that goes on with the code named `x` |
+| `Abort why` | code the compiler does not read |
+| `Try body handler finalizer` | `try body catch handler finally finalizer` |
+| `While c body` | `while c do body` |
+
+An example. The Scala method
+
+```scala
+def larger(a: Int, b: Int): Int = if a > b then a else b
+```
+
+is read as
+
+```coq
+Definition m_Numbers_larger_34 : func :=
+  Func ["a_1"; "b_2"]
+    (Bind "test_3"
+       (Op (PCallExtern (Member "scala.Int" ">" "scala.Int:scala.Boolean") (AVar "a_1") [] [(AVar "b_2")]))
+     (If (AVar "test_3")
+        (Return (AVar "a_1"))
+        (Return (AVar "b_2")))).
+```
+
+`Member owner name signature` is the name of a definition: here `>` of `scala.Int`. The comparison is one
+operation, its result is bound to the local `test_3`, and the `if` branches on that local.
+
+---
+
+## 4. The environment
+
+File: `Code/Anf.v`. A statement is run in an environment: what its names stand for.
+
+```coq
+Record environment := Environment {
+  e_captured : scope;
+  e_locals : scope;
+  e_exns : list (string * exn);
+  e_joins : list (string * program (outcome val)) }.
+```
+
+- `scope` is `list (string * val)`: names with their values.
+- `e_captured`: the variables the function captured where it was made.
+- `e_locals`: what the locals hold.
+- `e_exns`: the exceptions the handlers in scope caught, for a rethrow.
+- `e_joins`: the join points in scope. A join point is kept as the program of its statement.
+
+```coq
+Definition with_val (env : environment) (x : string) (v : val) : environment :=
+  Environment (e_captured env) ((x, v) :: e_locals env) (e_exns env) (e_joins env).
+```
+
+`with_val env x v` is `env` with one more local: `x` holds `v`. `with_exn` and `with_join` add a caught
+exception and a join point in the same way; `with_vals env names values` adds several locals.
+
+```coq
+Fixpoint eval_atom (env : environment) (a : atom) : val :=
+  match a with
+  | AVar x => match lookup (e_locals env) x with Some v => v | None => VUnit end
+  | AVal v => v
+  | AList vs => VList (map (eval_atom env) vs)
+  ...
+  end.
+
+Fixpoint bound (env : environment) (a : atom) : bool :=
+  match a with
+  | AVar x => match lookup (e_locals env) x with Some _ => true | None => false end
+  | AVal _ => true
+  | AList vs => forallb (bound env) vs
+  ...
+  end.
+```
+
+- `eval_atom env a` is the value the atom names. `lookup scope x` is the value of the first entry named `x`.
+- `bound env a` says whether every variable the atom names is in scope. `forallb` is "true of every element".
+- `eval_atom` gives `VUnit` for a variable that is not in scope only so that it is a total function. No
+  statement uses that value: each statement checks `bound` first and goes wrong where it is false (section 5).
+
+---
+
+## 5. The program a statement is
+
+File: `Code/Anf.v`. This is the meaning of the code.
+
+```coq
+Definition statement (run : environment -> stmt -> program (outcome val)) (env : environment) (s : stmt) :
+    program (outcome val) :=
+  match s with
+  | Return a => if bound env a then ok (eval_atom env a) else unbound
+  | Bind x p next => v <~ run env p ;; run (with_val env x v) next
+  | Op p => if forallb (bound env) (prim_atoms p) then exec_prim env p else unbound
+  | If a yes no =>
+      if negb (bound env a) then unbound else
+      match eval_atom env a with
+      | VBool true => run env yes
+      | VBool false => run env no
+      | _ => stuck "a condition that gave no truth value"
+      end
+  | Unapply n a names found missed =>
+      if negb (bound env a) then unbound else
+      parts <~ Prims.unapplied T n (eval_atom env a) ;;
+      match parts with
+      | Some vs =>
+          if Nat.eqb (List.length vs) (List.length names) then run (with_vals env names vs) found
+          else stuck "a pattern with more or fewer parts than the value"
+      | None => run env missed
+      end
+  | Join x shared next => run (with_join env x (run env shared)) next
+  | Jump x => match assoc (e_joins env) x with Some shared => shared | None => stuck "a jump to no join point" end
+  | Abort why => stuck why
+  | Try body handler last =>
+      let tried :=
+        match handler with
+        | Some (thrown, caught, h) =>
+            catching (run env body) (fun x v => run (with_val (with_exn env thrown x) caught v) h)
+        | None => run env body
+        end in
+      match last with Some f => finally tried (run env f) | None => tried end
+  | While c body => Loop (turn (run env c) (run env body)) tt (fun o => Done o)
+  end.
+
+Fixpoint run (env : environment) (s : stmt) : program (outcome val) := statement run env s.
+
+Lemma run_statement (env : environment) (s : stmt) : run env s = statement run env s.
+```
+
+`statement` says what the program of a statement is, given the program of each statement inside it (its
+parameter `run`). `run` is `statement` of itself. `run_statement` is the equation of `run`; the proofs take
+each step of the code by it (section 10). All three are in a section with the variable `T : table`, the table of
+the code's classes and members, so outside the section they are `Anf.run T env s` and `Anf.run_statement T env
+s`.
+
+The ten equations, one by one:
+
+- **`Return a`**: the value the atom names. `unbound` is `stuck "a variable that is not in scope"`.
+- **`Bind x p next`**: the program of `p`, then the program of `next` with `x` bound to the value `p` gave.
+  Where `p` threw or returned, `next` does not run (`<~`, section 2).
+- **`Op p`**: the program of the operation. `prim_atoms p` are the atoms the operation is on. `exec_prim env p`
+  evaluates them and gives a program of machine operations, defined once for each operation in
+  `Code/Prims.v`. Three of them:
+
+  ```coq
+  Definition get_var (T : table) (v : val) : program (outcome val) := Meaning.held v.
+
+  Definition new_var (T : table) (cls : string) (v : val) : program (outcome val) :=
+    r <~ perform (ObjNew cls [(var_field, v)]) ;; ok (vref cls r).
+
+  Definition set_var (T : table) (x v : val) : program (outcome val) :=
+    match x with
+    | VObj (Ref _ r) => _ <~ perform (ObjMark r var_field) ;; _ <~ perform (ObjSet r var_field v) ;; ok VUnit
+    | _ => stuck "an assignment to what is no variable"
+    end.
+  ```
+
+  A `var` is an object with one field (`var_field` is the name `"value"`). Making it is `ObjNew`; writing it is
+  a mark and a store; reading it (`Meaning.held`, of a reference to a `var`) is `perform (ObjGet r var_field)`.
+- **`If a yes no`**: the branch the truth value chooses.
+- **`Unapply`**: `Prims.unapplied` runs the extractor numbered `n` on the value; it gives the parts
+  (`Some vs`) or no match (`None`).
+- **`Join x shared next`**: `next`, in an environment where `x` names the program of `shared`. The program is
+  built with the environment of the place the join point is declared at, so a join point is lexically scoped.
+- **`Jump x`**: the program the environment has under `x`. `assoc` looks a name up in a list.
+- **`Abort why`**: `stuck`.
+- **`Try body handler last`**: `handler`, if there is one, is `(thrown, caught, h)`: `thrown` names the exception
+  for a rethrow, `caught` is the handler's variable, and `h` is the handler's statement. `tried` is the body with
+  its handler; `last` is the `finally` statement, if there is one. Both are built from two functions on programs:
+
+  ```coq
+  Definition catching (body : program (outcome val)) (handler : exn -> val -> program (outcome val)) :
+      program (outcome val) :=
+    and_then body (fun o =>
+      match o with
+      | Threw x => v <~ exn_val x ;; handler x v
+      | _ => Done o
+      end).
+
+  Definition finally (body last : program (outcome val)) : program (outcome val) :=
+    and_then body (fun o => and_then last (fun o' => match o' with Ok _ => Done o | _ => Done o' end)).
+  ```
+
+  `catching body handler`: the body; where it threw `x`, the handler, given the exception and the value the
+  handler's variable is bound to (`exn_val x`: the exception as a value). `finally body last`: the body, then
+  `last` however the body ended; the result is the body's outcome, unless `last` itself throws or returns.
+- **`While c body`**: the machine's `Loop`, whose body is one turn:
+
+  ```coq
+  Definition turn (condition body : program (outcome val)) (_ : unit) :
+      Machine.program code obj (unit + outcome val) :=
+    and_then condition (fun o =>
+      match o with
+      | Ok (VBool true) => and_then body (fun o' => match o' with Ok _ => Done (inl tt) | _ => Done (inr o') end)
+      | Ok (VBool false) => Done (inr (Ok VUnit))
+      | Ok _ => and_then (stuck "a condition that gave no truth value") (fun o' => Done (inr o'))
+      | _ => Done (inr o)
+      end).
+  ```
+
+  The loop has no state of its own (`unit`; `tt` is its one value). A turn runs the condition. Where it gave
+  `true`, the body runs, and the turn ends with `inl tt` (another turn) unless the body threw or returned.
+  Where it gave `false`, the loop ends with the unit value. An exception or a `return` ends the loop with that
+  outcome.
+
+---
+
+## 6. Functions and calls
+
+Files: `Code/Anf.v`, `Scala/Meaning.v`, `Code/Conforms.v`.
+
+### 6.1 A function begun
+
+```coq
+Definition entry (this : option val) (sc : scope) (params : list string) (args : list val) : environment :=
+  with_vals (Environment sc (match this with Some on => [("this", on)] | None => [] end) [] []) params args.
+
+Definition entering (run : environment -> stmt -> program (outcome val)) (this : option val) (sc : scope)
+  (args : list val) (f : func) : program (outcome val) :=
+  if Nat.eqb (List.length args) (List.length (f_params f))
+  then run (entry this sc (f_params f) args) (f_body f)
+  else stuck "a call given other than what the definition takes".
+
+Definition enter (T : table) (this : option val) (sc : scope) (args : list val) (f : func) :
+    program (outcome val) :=
+  entering (run T) this sc args f.
+
+Lemma enter_entering T this sc args f : enter T this sc args f = entering (run T) this sc args f.
+```
+
+- `entry this sc params args` is the environment a function begins in: the captured variables `sc`, the local
+  `this` where the function is called on an object, and each parameter bound to its argument.
+- `entering run this sc args f` is the function begun, given the program of each statement: the program of its
+  body in that environment. A call with another number of arguments than parameters is `stuck`.
+- `enter T this sc args f` is `entering` with `Anf.run T`. `enter_entering` is its equation.
+
+So the program of `larger(a, b)`, called on no object and capturing nothing, is
+
+```coq
+Anf.enter T None [] [vint a; vint b] m_Numbers_larger_34
+```
+
+### 6.2 What a call runs
+
+A method called is a closure `Method s` called with a list: the object, then the arguments. The machine asks
+`program_of` for its program (section 1.3). For code, `program_of` is `Conforms.run known`:
+
+```coq
+Definition run (c : code) (arg : val) : program res :=
+  match bodies known c with
+  | Some p => p arg
+  | None => stuck_call "a call of what the code has no function for"
+  end.
+```
+
+- `known : classes` is a record of what is known of the code's classes. Its field `bodies` gives the program of
+  each closure. The compiler generates it as `Anf.bodies T u`, where `u : Anf.functions` is the table of the
+  code's functions (its methods, initialisers, lazy values, lambdas and thunks, each with its name).
+- `Anf.bodies T u (Method s)` finds the function the object's class has for the method `s` and runs
+  `Anf.enter` of it with the object as `this` (`Anf.member`, `Anf.on_object`).
+- `stuck_call why` is `Chaos` for a call.
+
+A function's program ends with an `outcome`; a call gives a `res`. `leave` turns the first into the second at
+the end of a method:
+
+```coq
+Definition leave (k : string) (m : program (outcome val)) : Machine.program code obj (Machine.res code obj) :=
+  and_then m (fun o => match o with
+    | Ok v => Done (inr v)
+    | Threw x => Done (inl x)
+    | Returning v from => if String.eqb from k then Done (inr v) else stuck_call "a return out of another method"
+    end).
+```
+
+`k` is the method's name. A value is the call's result, an exception is thrown to the caller, and a `return` of
+this method ends it with its value.
+
+---
+
+## 7. What is proven of a program
+
+File: `Rules/Total.v`.
+
+```coq
+Inductive ends {A : Type} : program A -> state -> (A -> state -> Prop) -> Prop :=
+  | ends_done a σ (Q : A -> state -> Prop) : Q a σ -> ends (Done a) σ Q
+  | ends_perform X (o : Machine.op code obj X) (k : X -> program A) σ (Q : A -> state -> Prop) :
+      (exists x σ', opstep t o σ x σ') ->
+      forked program_of σ o = [] ->
+      (forall x σ', opstep t o σ x σ' -> ends (k x) σ' Q) ->
+      ends (Perform o k) σ Q
+  | ends_loop S B (body : S -> program (S + B)) s (k : B -> program A) σ (Q : A -> state -> Prop) :
+      ends (unfold_loop body s k) σ Q -> ends (Loop body s k) σ Q
+  | ends_call c arg (k : res -> program A) σ (Q : A -> state -> Prop) :
+      steps c = false -> ends (and_then (program_of c arg) k) σ Q -> ends (Call c arg k) σ Q
+  | ends_apart ... .
+```
+
+`ends p σ Q`: the program `p`, run by the thread `t` from the state `σ`, ends, and what it gives with the state
+it leaves meets `Q`. `Q : A -> state -> Prop` is a postcondition. `t` and `program_of` are variables of the
+section. It is an inductive definition, so the program ends after finitely many steps: this is total
+correctness.
+
+- `ends_done`: a program that is done meets `Q` when its result and the state do.
+- `ends_perform`: the operation can take a step, it starts no thread, and after every step it can take the
+  rest of the program ends meeting `Q`. `Chaos` can give anything and leave any state that has gone wrong, so
+  a program that reaches it meets no useful `Q`.
+- `ends_loop`: one turn of the loop, unfolded.
+- `ends_call`: the program of the closure, then the rest. (`steps` and `ends_apart` are for a thread among
+  others: a call can be marked as a step that the other threads move the state before. With no others,
+  `steps c` is `false` for every `c`. See `Total.interference`.)
+
+```coq
+Definition finite (σ : state) : Prop :=
+  exists n, forall r, n <= r -> s_th σ r = None /\ s_obj σ r = None /\ s_ext σ r = None.
+
+Definition total {A : Type} (p : program A) (σ : state) (Q : A -> state -> Prop) : Prop :=
+  finite σ -> ends p σ (fun a σ' => finite σ' /\ Q a σ').
+```
+
+- `finite σ`: the state has room: from some number on it has no thread and no object. So `ObjNew` can always
+  find a free place.
+- `total p σ Q`: from a state with room, `p` ends in a state with room, meeting `Q`. Every statement about a
+  method that is run by one thread is a `total`.
+
+The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
+postcondition) are the rules of `ends` for `total`.
+
+---
+
+## 8. Triples
+
+File: `Rules/Triple.v`.
+
+```coq
+Definition assertion : Type := Machine.state code obj -> Prop.
+
+Definition triple {A : Type} (P : assertion) (p : program A) (Q : A -> assertion) : Prop :=
+  forall σ, P σ -> total program_of t p σ Q.
+
+Local Notation "{{ P }} p {{ Q }}" := (triple P p Q) (at level 20, P at level 200, p at level 200, Q at level 200).
+```
+
+- An `assertion` is a property of states.
+- `{{ P }} p {{ Q }}`: from every state that meets the precondition `P`, the program `p` ends, and what it gives
+  with the state it leaves meets the postcondition `Q`. `Q` takes the result first, then the state.
+- `program_of` (the program of each call) and `t` (the thread) are variables of the section. The notation is
+  local to `Triple.v`; a proof file declares it once, with its own `program_of` and `t` (section 9).
+
+A triple is a Hoare triple of total correctness. It is a definition over `total`, so nothing is assumed: every
+rule below is a lemma.
+
+**Rules of any program:**
+
+| rule | what it says |
+|---|---|
+| `triple_consequence` | a stronger precondition and a weaker postcondition |
+| `triple_given` | a fact in `fun σ => fact /\ P σ` that does not depend on the state is given to the proof |
+| `triple_fact` | the same, where the precondition is the fact alone |
+| `triple_exists` | a precondition that holds for some `x`: the triple is proven for every `x` |
+| `triple_done` | `Done a` meets `Q` where `P` implies `Q a` |
+| `triple_then` | `and_then p f`: the postcondition of `p` is the precondition of `f a` |
+| `triple_then_value` | `x <~ m ;; f x`: `f` runs where `m` gave a value; other outcomes must meet `Q` |
+
+**Rules of statements**, one for each form, of the program `Anf.run T env s` (written `run env s` below):
+
+| rule | statement | premises |
+|---|---|---|
+| `triple_enter` | `Anf.enter T this sc args f` | as many arguments as parameters; the triple of the body in `Anf.entry ...` |
+| `triple_return` | `Return a` | `a` is bound; `P` implies `Q` of the value |
+| `triple_bind` | `Bind x p next` | a triple of `p` with a postcondition `R`; a triple of `next` from `R (Ok v)` for every `v`; `escapes R Q` |
+| `triple_operation` | `Op p` | the atoms are bound; the triple of `Anf.exec_prim T env p` |
+| `triple_if` | `If a yes no` | `a` names `VBool b`; the triple of the branch `b` chooses |
+| `triple_unapply` | `Unapply ...` | a triple of the extractor; one of `found` for every list of parts; one of `missed` |
+| `triple_join` | `Join x shared next` | the triple of `next` with `x` naming the program of `shared` |
+| `triple_jump` | `Jump x` | the environment has a program under `x`; its triple |
+| `triple_try_catch`, `triple_try_finally`, `triple_try_catch_finally` | `Try ...` | a triple of the body; one of the handler for every exception; one of the finaliser for every outcome |
+| `triple_while` | `While condition body` | an invariant with a bound (below) |
+
+`Abort` has no rule: nothing is proven of code with no meaning.
+
+Two of them in full:
+
+```coq
+Definition escapes {A B} (R : outcome A -> assertion) (Q : outcome B -> assertion) : Prop :=
+  forall σ, (forall e, R (Threw e) σ -> Q (Threw e) σ) /\
+            (forall v from, R (Returning v from) σ -> Q (Returning v from) σ).
+
+Lemma triple_bind (P : assertion) (R : outcome val -> assertion) env x p next (Q : outcome val -> assertion) :
+  {{ P }} run env p {{ R }} ->
+  (forall v, {{ R (Ok v) }} run (Anf.with_val env x v) next {{ Q }}) ->
+  escapes R Q ->
+  {{ P }} run env (Anf.Bind x p next) {{ Q }}.
+```
+
+`R` is what holds after `p`. Where `p` gave a value `v`, `next` runs with `x` bound to it and must end meeting
+`Q`. Where `p` threw or returned, that outcome is the result of the whole statement, so it must meet `Q`
+itself: this is `escapes R Q`.
+
+```coq
+Definition after_condition (Continue : assertion) (Q : outcome val -> assertion) (o : outcome val) : assertion :=
+  fun σ =>
+    match o with
+    | Ok (VBool true) => Continue σ
+    | Ok (VBool false) => Q (Ok VUnit) σ
+    | Ok _ => False
+    | _ => Q o σ
+    end.
+
+Definition after_body (Again : assertion) (Q : outcome val -> assertion) (o : outcome val) : assertion :=
+  fun σ => match o with Ok _ => Again σ | _ => Q o σ end.
+
+Lemma triple_while (Invariant Continue : nat -> assertion) env condition body (Q : outcome val -> assertion) :
+  (forall n, {{ Invariant n }} run env condition {{ after_condition (Continue n) Q }}) ->
+  (forall n, {{ Continue n }} run env body {{ after_body (fun σ => exists m, m < n /\ Invariant m σ) Q }}) ->
+  {{ fun σ => exists n, Invariant n σ }} run env (Anf.While condition body) {{ Q }}.
+```
+
+- `Invariant n` holds at the head of the loop; `n` bounds the turns that are left.
+- `after_condition (Continue n) Q` is what the condition must leave: `Continue n` where it gave `true`; `Q` of
+  the unit value where it gave `false` (the loop is over); `Q` of its own outcome where it threw or returned.
+- `after_body Again Q` is what the body must leave: `Again` where it gave a value, and the rule takes for
+  `Again` the invariant at a smaller bound `m < n`; `Q` of its own outcome where it threw or returned.
+- Because the bound gets smaller at every turn, the loop ends.
+
+**Opening a triple.** By its definition, `{{ P }} p {{ Q }}` is `forall σ, P σ -> total ... p σ Q`. The tactic
+`intros σ H` names a state `σ` and the fact `H : P σ`; the goal is then a `total` of `p` from `σ`. The rules of
+the machine's operations are stated for `total` (`Rules/AloneRules.v`), and the tactics of `Rules/Alone.v`
+compute the code's own steps. Section 9 uses these:
+
+| name | kind | what it does |
+|---|---|---|
+| `alone_steps` | tactic | computes the program of the code as far as the operation it runs first (section 10) |
+| `alone_op` | tactic | computes that operation, followed by something, to the machine operations it is made of |
+| `alone_last` | tactic | the same for a function's last operation, which nothing follows |
+| `alone_var` | tactic | turns the read of a `var` into the read of its field: `Perform (ObjGet r "value") ...` |
+| `alone_read` | lemma | `ObjGet r name` gives `v`, where the state has the object at `r` and its field `name` holds `v` unmarked |
+| `alone_new` | lemma | `ObjNew cls fields`: for every free place `r`, the rest runs from `set_obj σ r (cls, fields)` |
+| `alone_mark` | lemma | `ObjMark r name`: the rest runs from the state with the field marked by this thread |
+| `alone_set` | lemma | `ObjSet r name v`: the rest runs from the state with `v` in the field and no mark |
+| `total_done` | lemma | `Done a` meets `Q` where `Q a σ` holds |
+| `set_obj_same` | lemma | `s_obj (set_obj σ r o) r = Some o`: the object just stored is there |
+
+---
+
+## 9. Two proofs with triples
+
+File: `modules/project/src/test/resources/rocq/Triples.v`, checked by `SepLogicSuite`. The file fixes the
+variables once:
+
+```coq
+Context (T : table) (known : classes) (t : tid).
+
+Notation "{{ P }} p {{ Q }}" := (triple (Conforms.run known) t P p Q)
+  (at level 20, P at level 200, p at level 200, Q at level 200).
+```
+
+`T` is the table of the code's classes, `known` what is known of them, `t` the thread. The triple is that of the
+thread `t`, with the code's calls run by `Conforms.run known` (section 6.2).
+
+### 9.1 Code that only computes
+
+```coq
+Lemma larger_is_max (a b : Z) :
+  {{ fun _ => True }}
+    Anf.enter T None [] [vint a; vint b] m_Numbers_larger_34
+  {{ fun o _ => o = Ok (vint (Z.max a b)) }}.
+```
+
+From any state (`fun _ => True`), the program of `larger(a, b)` ends, and its outcome `o` is the value
+`Z.max a b`, whatever the state. `Z` is Rocq's type of whole numbers.
+
+```coq
+Proof.
+  apply triple_enter; [reflexivity |].
+  unfold m_Numbers_larger_34. cbn [Anf.f_params Anf.f_body Anf.entry Anf.with_vals Anf.with_val].
+  eapply triple_bind with (R := fun o _ => o = Ok (VBool (a >? b)%Z)).
+  - apply triple_operation; [reflexivity |].
+    intros σ _. alone_last. apply total_done. reflexivity.
+  - intros v. apply triple_fact. intros [= ->].
+    eapply triple_if; [reflexivity | reflexivity |].
+    destruct (a >? b)%Z eqn:Hgt; (apply triple_return; [reflexivity |]); intros σ _; cbn.
+    + apply Z.gtb_lt in Hgt. rewrite Z.max_l; [reflexivity | lia].
+    + rewrite Z.gtb_ltb in Hgt. apply Z.ltb_ge in Hgt. rewrite Z.max_r; [reflexivity | lia].
+  - intros σ. split; intros; discriminate.
+Qed.
+```
+
+Line by line:
+
+1. `triple_enter`: the function begins. Its first premise, two arguments for two parameters, is `reflexivity`.
+   The second line writes out the body and the environment: `a_1` and `b_2` hold `vint a` and `vint b`.
+2. `triple_bind`, for `val test_3 = a_1 > b_2`. `R` says what holds after the comparison: its outcome is the
+   truth value of `a > b` (`a >? b` is the comparison of `Z` as a `bool`).
+3. First premise of `triple_bind`, the comparison. `triple_operation` leaves the program of the operation. The
+   triple is opened (`intros σ _`), `alone_last` computes the program to `Done (Ok (VBool (a >? b)))`, and
+   `total_done` ends it.
+4. Second premise, `if test_3 then a_1 else b_2`, for every value `v` the comparison gave. `triple_fact` gives
+   the fact `Ok v = Ok (VBool (a >? b))`, and `intros [= ->]` replaces `v` by it. `triple_if` asks that the atom
+   is bound and that it names a truth value; both are `reflexivity`. Then the two cases of `a >? b`: each branch
+   is a `Return`, and `Z.max` is the value returned. `destruct ... eqn:Hgt` takes the two cases and keeps which one
+   it is as the hypothesis `Hgt`. The rest is Rocq's library about `Z`: `Z.gtb_lt` and `Z.ltb_ge` turn a
+   comparison that is a `bool` into the statement `b < a` or `a <= b`, `Z.gtb_ltb` writes `a >? b` as `b <? a`,
+   `Z.max_l` and `Z.max_r` say which argument `Z.max` is, and `lia` decides the arithmetic.
+5. Third premise, `escapes`: `R` holds of no `Threw` and no `Returning`, so there is nothing to show.
+
+### 9.2 A loop
+
+```scala
+def countUp(n: Int): Int =
+  var i = 0
+  while i < n do i = i + 1
+  i
+```
+
+read as
+
+```coq
+Definition m_Numbers_countUp_35 : func :=
+  Func ["n_1"]
+    (Bind "i_2"
+       (Op (PNewVar "<var>:scala.Int" (AVal (vint (0)%Z))))
+     (Bind "_"
+        (While
+           (Bind "on_3"
+              (Op (PGetVar (AVar "i_2")))
+            (Op (PCallExtern (Member "scala.Int" "<" "scala.Int:scala.Boolean") (AVar "on_3") [] [(AVar "n_1")])))
+           (Bind "value_5"
+              (Bind "on_4"
+                 (Op (PGetVar (AVar "i_2")))
+               (Op (PCallExtern (Member "scala.Int" "+" "scala.Int:scala.Int") (AVar "on_4") [] [(AVal (vint (1)%Z))])))
+            (Op (PSetVar (AVar "i_2") (AVar "value_5")))))
+      (Op (PGetVar (AVar "i_2"))))).
+```
+
+The `var` is an object of the class `"<var>:scala.Int"` with the field `value`. An assertion says that the
+object at the place `r` is that variable and holds `i`:
+
+```coq
+Definition holds (r : nat) (i : Z) : assertion :=
+  fun σ => s_obj σ r = Some ("<var>:scala.Int", [("value", vint i)]).
+
+Lemma countUp_counts (n : Z) :
+  (0 <= n < 2147483648)%Z ->
+  {{ fun _ => True }}
+    Anf.enter T None [] [vint n] m_Numbers_countUp_35
+  {{ fun o _ => o = Ok (vint n) }}.
+```
+
+For `n` from 0 in the range of `Int`, the program of `countUp(n)` ends and gives `n`. The triple says both.
+
+The proof has the shape of the code. The steps that use a statement's rule:
+
+```coq
+  intros Hn. apply triple_enter; [reflexivity |].
+  ...
+  (* var i = 0 *)
+  eapply triple_bind with (R := fun o σ => exists r, o = Ok (vref "<var>:scala.Int" r) /\ holds r 0 σ).
+  - apply triple_operation; [reflexivity |].
+    intros σ _. alone_last.
+    eapply alone_new. intros r Hr. cbn [and_then]. apply total_done.
+    exists r. split; [reflexivity | apply set_obj_same].
+  - intros v. apply triple_exists. intros r. apply triple_given. intros [= ->].
+    (* the loop, then the read of i *)
+    eapply triple_bind with (R := fun o σ => o = Ok VUnit /\ holds r n σ).
+    + ...
+      eapply triple_while with
+        (Continue := fun turns σ => exists i, (0 <= i < n)%Z /\ turns = Z.to_nat (n - i) /\ holds r i σ).
+      * (* the condition *) ...
+      * (* the body *) ...
+    + (* the read of i *) ...
+```
+
+- `var i = 0` is a `Bind` of the operation `PNewVar`. After it (`R`) the value is a reference to some place `r`,
+  and the variable at `r` holds 0. The operation's triple is opened; `alone_last` computes its program to
+  `Perform (ObjNew ...) ...`; `alone_new` gives a free place `r`; `set_obj_same` says the new object is at `r`.
+- `triple_exists` and `triple_given` take `R (Ok v)` apart: there is an `r`, and `v` is the reference to it.
+- The loop's invariant, given to `triple_while` through `triple_consequence`, is
+
+  ```coq
+  fun turns σ => exists i, (0 <= i <= n)%Z /\ turns = Z.to_nat (n - i) /\ holds r i σ
+  ```
+
+  The variable holds some `i` from 0 to `n`, and `n - i` turns are left (`Z.to_nat` turns a whole number into a
+  natural number). `Continue` is the same with `i < n`: what holds where the condition gave `true`.
+
+The condition and the body are straight code. Each is proven by opening its triple and going through the
+program, operation by operation. The body, `i = i + 1`:
+
+```coq
+      * intros turns σ (i & Hi & Hturns & Hr).
+        alone_steps. alone_op. alone_var.
+        eapply alone_read; [exact Hr | reflexivity |]. cbn [and_then].
+        alone_steps. alone_op. rewrite (wrap_small (i + 1)); [| lia].
+        alone_steps. alone_last.
+        eapply alone_mark; [exact Hr | reflexivity |]. cbn [and_then].
+        eapply alone_set; [apply set_obj_same | left; reflexivity |]. cbn [and_then].
+        apply total_done. exists (Z.to_nat (n - (i + 1))). split; [lia |].
+        exists (i + 1)%Z. repeat split; [lia | lia | apply set_obj_same].
+```
+
+1. The triple is opened: a state `σ` in which the variable holds `i` (`Hr`), with `0 <= i < n`.
+2. `alone_steps. alone_op. alone_var.`: the code is computed to its first operation, the read of the variable.
+   `alone_read` takes it: by `Hr` the field holds `vint i`. (`cbn [and_then]` tidies the program that is left.)
+3. `alone_steps. alone_op.`: the next operation is `i + 1` on `Int`, which wraps around at 32 bits
+   (`wrap 32 (i + 1)`). `wrap_small` says that a number from 0 in the range of `Int` is itself.
+4. `alone_steps. alone_last.`: the last operation is the write of the variable: a mark (`alone_mark`), then a
+   store (`alone_set`).
+5. The body is done. What must hold is `after_body`: the invariant at a smaller bound. The bound is
+   `n - (i + 1)`, the variable holds `i + 1`, and `set_obj_same` says the state has it.
+
+The condition is proven in the same way, and ends with the two cases of `i <? n`. The whole proof is 48 lines.
+
+---
+
+## 10. How a step of the code is checked
+
+File: `Rules/Walk.v`. This section is about the proofs' machinery; nothing in it changes the meaning.
+
+A goal about code holds a program such as `Anf.run T env (Bind x p next)`. To go on, a proof needs the program
+this is: the program of `p`, then the rest. The tactic `anf_step` (which `alone_steps` and the tactics of the
+other logics call) replaces the program in the goal by the program computed as far as the operation it runs
+first.
+
+Rocq checks a whole proof again when it ends (`Qed`). If a step only claimed "this program computes to that
+one", Rocq would have to find the computation itself at `Qed`, and it finds it by unfolding `Anf.run` wherever
+it stands. Where a `match` waits on a value that is not known, Rocq goes into every branch and runs the code
+there too. On code with many branches this does not finish.
+
+So a step is a proof, not a claim. It has two parts:
+
+1. **What is computed before a statement begins** (an operation that returned, a `match` on a value that is
+   now known) unfolds neither `Anf.run` nor `Anf.enter`. This part is left to Rocq.
+2. **A statement begun** is one use of a lemma. The program in the goal that begins with a statement,
+   `Anf.run T env s`, is rewritten with `Anf.run_statement` (section 5):
+
+   ```
+   Anf.run T env s = Anf.statement T (Anf.run T) env s
+   ```
+
+   and one that begins with a function, `Anf.enter T this sc args f`, with `Anf.enter_entering` (section 6).
+   The right side is written out for the form of statement `s` is; the statements inside it stay as
+   `Anf.run T env' s'`, not begun. When Rocq checks the proof it follows the rewrite: it compares the right side
+   of the lemma with what the tactic wrote out, and both name the statements inside by `Anf.run`, so neither is
+   unfolded.
+
+One declaration supports this:
+
+```coq
+Strategy 1 [run enter].
+```
+
+It tells Rocq that, where it compares two programs, it should unfold `Anf.run` and `Anf.enter` after everything
+else. What they are compared with is most often the same term, and unfolding other names first finds that out.
+
+The names in `Walk.v`: `anf_head_by` computes part 1; `anf_statement` and `anf_entered` write out the right
+side of the two lemmas for one statement or function; `anf_begin_by` rewrites the goal with the lemma;
+`anf_step_by` puts the two parts together, a statement at a time, until the program begins with an operation;
+`anf_step` and `anf_whole_step` are its two uses (the operation left as the code names it, or unfolded to the
+machine's operations).
+
+---
+
+## 11. The same rules in separation logic
+
+Files: `Sep/`. `docs/SEP-TUTORIAL.md` teaches this logic from the start; this section only places it.
+
+A triple of section 8 speaks of whole states and one thread. The logic in `Sep/` is built on Iris
+(https://iris-project.org). Its assertions are about the parts of the heap a thread owns, so a proof says
+nothing of the rest of the heap, and threads that own different parts do not disturb each other.
+
+```
+wpc t p E Φ
+```
+
+`wpc t p E Φ` is the weakest precondition: the thread `t` may run the program `p`, and what `p` gives meets the
+postcondition `Φ`. (`E` is Iris's mask of invariants; it is `⊤`, all of them, in every statement here.) A
+triple with the precondition `P` is the entailment `P ⊢ wpc t p E Φ`. The program `p` is the same program as in
+section 8: `Anf.enter T ...` or `Anf.run T env s`.
+
+`Sep/Statements.v` has a rule for each form of statement, with the name and the premises of the rule in
+`Rules/Triple.v`: `wpc_enter`, `wpc_return`, `wpc_bind`, `wpc_operation`, `wpc_if`, `wpc_unapply`, `wpc_join`,
+`wpc_jump`, `wpc_try_catch`, `wpc_try_finally`, `wpc_try_catch_finally`, `wpc_while`. For example:
+
+```coq
+Lemma wpc_bind t env x p next E Φ :
+  wpc t (run env p) E (on_value (λ v, wpc t (run (Anf.with_val env x v) next) E Φ) Φ)
+  ⊢ wpc t (run env (Anf.Bind x p next)) E Φ.
+```
+
+`on_value Φv Φ o` is `Φv a` where the outcome `o` is a value `a`, and `Φ o` where it is an exception or a
+`return`: the two premises "`next` from the value" and `escapes` of `triple_bind`, in one postcondition.
+
+Two differences from section 8:
+
+- The logic is of partial correctness: it says what holds if the program ends. `wpc_while` asks for an
+  invariant and no bound.
+- `Sep/Adequacy.v` proves what a proof in the logic gives of the machine: in every run, nothing goes wrong, and
+  so no run has a data race on a field.
+
+`Sep/Rules.v` has a rule for each operation of the machine (`wp_obj_get`, `wp_obj_new`, `wp_obj_mark`,
+`wp_obj_set`, the thread operations), each proven from `opstep`. `Sep/Code.v` has the tactics `wpc_steps`,
+`wpc_op` and `wpc_var`, which do what `alone_steps`, `alone_op` and `alone_var` do.
+
+---
+
+## 12. The files, by layer
+
+All under `modules/proof/rocq/FrFlow`. The directories are layers, in this order: a file imports files of its
+own directory and of the directories before it. There are two exceptions, both in `Code/`: `Computes.v` rests on
+`Rules/Total.v` and `Rules/Among.v`, and the three `Witness*.v` files rest on `Rules/Walk.v`.
+
+**`Jvm/` — the machine.** Nothing here knows Scala.
+
+| file | contents |
+|---|---|
+| `Prog.v` | programs: `prog`, `and_then`, `unfold_loop` |
+| `Machine.v` | values, threads, the state, the operations and what each may do (`opstep`), a thread's step |
+| `Races.v` | a data race as the machine finds it |
+
+**`Scala/` — Scala's values and library on the machine.**
+
+| file | contents |
+|---|---|
+| `Tree.v`, `Equal.v`, `Program.v`, `Table.v` | TASTy trees, the definitions of some code, and the table that finds a class's members |
+| `Value.v` | `code`, `obj`, `outcome`, `ok`, `and_then_value`, `perform`, `stuck` |
+| `Meaning.v` | what operations do to Scala's values: fields, `lazy val`, equality, `leave` |
+| `Jdk.v` | what is assumed of the JDK's classes, as protocols |
+| `LibraryData.v`, `LibraryCollections.v`, `LibraryJdk.v`, `LibraryValues.v`, `Library.v` | the meaning of each definition of Scala's library and the JDK that code may call |
+| `Run.v` | the machine's steps as a function, for running code in Rocq |
+
+**`Code/` — code as statements, and what an execution of it is.**
+
+| file | contents |
+|---|---|
+| `Anf.v` | atoms, operations, statements, the environment, `run`, `enter`, the functions of some code |
+| `Prims.v` | what each operation of a statement does |
+| `Outside.v`, `Classes.v` | calls of what is outside the code; what the code's classes have, by computing |
+| `Naming.v`, `Conforms.v` | an execution (a history of events) and the laws that make it one of the code |
+| `Reading.v`, `ReadingFacts.v`, `ReadingEnums.v`, `ReadingTactics.v` | a machine value read as a typed value of a model |
+| `Computes.v` | a method of the code computes a function of a model |
+| `WitnessWritten.v`, `WitnessGoes.v`, `Witness.v` | an execution written out, shown to be one of the code |
+
+**`Rules/` — proof rules over the programs.**
+
+| file | contents |
+|---|---|
+| `Total.v` | `ends`, `total`, and a thread among others (`interference`) |
+| `Triple.v` | triples and their rules (section 8) |
+| `AloneRules.v`, `Alone.v` | a rule for each machine operation and each kind of call; the tactics that apply them |
+| `Among.v` | a call among other threads' steps |
+| `Functions.v`, `Collections.v` | rules of the library's functions that are given functions |
+| `WalkBasics.v`, `WalkCalls.v`, `Walk.v` | facts about executions; the step of the code (section 10) |
+| `Meets.v`, `Logic.v` | what holds at every event of a call (safety), and its tactics |
+| `Live.v` | what a call does in time (liveness) |
+| `Rest.v`, `Sequential.v` | the execution in which nothing happens; one import for sequential proofs |
+
+**`Sep/` — the separation logic** (section 11): `Lang.v`, `Wp.v`, `Rules.v`, `Adequacy.v`, `Code.v`,
+`Statements.v`.
+
+**`Bridge/` — a run of the machine is an execution of the code.** The laws of `Code/Conforms.v` hold of every
+run of the machine (`Bridge.v`, `Executed.v`), proven through the machine with its calls kept apart
+(`Frames.v`, `Stages.v`, `Steps.v`, `Kept.v`, `Heap.v`, `Names.v`, `Checks.v`).
+
+`Base.v` is what generated files are written with. `Executions.v` is generated from a model's vocabulary.
+
+---
+
+## 13. What the meaning does not cover
+
+- **Code the compiler does not read** is `Abort`, and **a definition from outside with no meaning in
+  `Scala/Library*.v`** is `stuck`. Both are `Chaos`. A proof cannot pass through them; it is not wrong, it is
+  missing.
+- **A variable out of scope, a jump to no join point, a condition that is no truth value, a call with the wrong
+  number of arguments** are `stuck` too. Code the Scala compiler accepted does none of these; the checks are
+  there so that `run` is defined on every statement, also one the compiler would never produce.
+- **`Int` arithmetic wraps** (`wrap 32`), as on the JVM. A proof that wants `i + 1` to be the number `i + 1`
+  shows the number is in range (section 9.2).
+- **A triple of section 8 speaks of whole states.** It has no frame rule: a proof about one object says what
+  holds of the state as a whole. Code that shares the heap between threads is proven in the separation logic
+  (section 11) or with the rules of a thread among others (`Rules/Among.v`).
+- **The separation logic is of partial correctness.** That a program ends is proven with `total` and triples.
+- **What the JDK does** is assumed, class by class, in `Scala/Jdk.v`. Nothing is proven of the JDK itself.

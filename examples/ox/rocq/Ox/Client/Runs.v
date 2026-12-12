@@ -19,7 +19,7 @@ Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
 Require Import FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Table FrFlow.Scala.Value.
 Require Import FrFlow.Scala.Meaning FrFlow.Scala.Library FrFlow.Scala.Run.
 Require Import FrFlow.Code.Conforms FrFlow.Bridge.Frames.
-Require FrFlow.Code.Witness FrFlow.Code.Anf FrFlow.Bridge.Executed.
+Require FrFlow.Code.WitnessWritten FrFlow.Code.Anf FrFlow.Bridge.Executed.
 Require Import Ox.Tree.All.
 Require Ox.Client.Functions.
 Require Ox.Client.client_Failures.
@@ -65,5 +65,5 @@ Definition gives (owner name : string) (n : Z) : bool :=
 (** What a run does, under any order and for any length, is an execution of the code. *)
 Lemma executions (order : nat -> nat) (fuel : nat) (main : sym) v es refs :
   execute_frames T known of_label order fuel main = (v, es, refs) ->
-  runs T known (Witness.history_of es).
+  runs T known (WitnessWritten.history_of es).
 Proof. apply Executed.machine_conforms. vm_compute. reflexivity. Qed.

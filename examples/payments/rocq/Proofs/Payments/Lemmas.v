@@ -460,7 +460,7 @@ Proof.
   eapply (alone_contains Code_table Code_classes thread (fun after => after = before)) with (f := same);
     [reflexivity | reflexivity | |].
   - intros y state1 Hin ->. destruct (read_all_in _ _ _ _ _ Hms Hin) as (m & Hm & _). pose proof Hm as Hy.
-    apply read_string_inv in Hy. subst y same. apply yields_ret. unfold tested_as. rewrite Hm. split; reflexivity.
+    apply read_string_inv in Hy. subst y same. apply yields_done. unfold tested_as. rewrite Hm. split; reflexivity.
   - intros after ->. alone_run. alone_end. split; [reflexivity |]. eexists. split; [reflexivity |].
     subst. rewrite (read_all_existsb _ _ _ _ _ _ Hms (tested_as_tests _ _ _ _)). rewrite existsb_exists.
     cbn [Ledger_marked]. split.
@@ -560,7 +560,7 @@ Proof.
   alone_run.
   alone_make.
   alone_run. alone_assign. alone_run.
-  apply alone_call, total_bind; eapply (alone_init Code_table Code_classes thread Code_functions eq_refl);
+  apply alone_call, total_then; eapply (alone_init Code_table Code_classes thread Code_functions eq_refl);
     [reflexivity | reflexivity |].
   alone_run. alone_made. alone_run. alone_made. alone_run. alone_end.
   eexists. split; [reflexivity |]. split; [exact (put_extends _ _ _ _ Hnone (put_again _ _ _ _ _ _ Hput Hput0)) |].
@@ -581,7 +581,7 @@ Proof.
   alone_run.
   alone_make.
   alone_run. alone_assign. alone_run.
-  apply alone_call, total_bind; eapply (alone_init Code_table Code_classes thread Code_functions eq_refl);
+  apply alone_call, total_then; eapply (alone_init Code_table Code_classes thread Code_functions eq_refl);
     [reflexivity | reflexivity |].
   alone_run. alone_made. alone_run. alone_made. alone_run. alone_end.
   eexists. split; [reflexivity |]. split; [exact (put_extends _ _ _ _ Hnone (put_again _ _ _ _ _ _ Hput Hput0)) |].

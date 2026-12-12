@@ -10,6 +10,8 @@ From FrFlow Require Import Base Executions.
 From Stdlib Require Import ZArith.
 Require Import FrFlow.Rules.Walk.
 
+(** The world at rest: the execution with no event and, for each other word of the model, a value that says
+    nothing (no relation holds, a value is `null`, a number is 0). *)
 Ltac frflow_rest_witness :=
   hnf; repeat lazymatch goal with
   | |- exists _ : Z -> Event, _ => exists (fun _ => Event_Stutter)
@@ -37,6 +39,8 @@ Ltac frflow_rest_part :=
   | solve [ repeat match goal with H : _ |- _ => progress (autounfold with frflow_defs in H; cbv beta in H) end;
             tauto ] ].
 
+(** The parts hold of the world at rest: it is given, its execution is one of the code where that is asked,
+    and each part is closed. *)
 Ltac frflow_at_rest :=
   frflow_rest_witness; first [split; [apply nothing_runs |] | idtac]; repeat split; frflow_rest_part.
 

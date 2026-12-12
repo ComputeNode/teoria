@@ -79,9 +79,9 @@ import scala.annotation.experimental
       "    (match FrFlow.Scala.Table.module_at Code_table \"frflow.eval.prices.Rates$.Delivery$\"%string with"),
       readings)
     assert(readings.contains("(cons \"Collected\"%string nil)."), readings)
-    assert(readings.contains("Reading.r_iso (Reading.r_either (Reading.r_cases e_Delivery eq_refl) " +
+    assert(readings.contains("Reading.r_iso (Reading.r_either (ReadingEnums.r_cases e_Delivery eq_refl) " +
       "(Reading.r_either (Reading.r_object \"frflow.eval.prices.Rates$.Delivery$.Posted\"%string"), readings)
-    assert(readings.contains("(Reading.cases_object_disjoint e_Delivery eq_refl " +
+    assert(readings.contains("(ReadingEnums.cases_object_disjoint e_Delivery eq_refl " +
       "\"frflow.eval.prices.Rates$.Delivery$.Posted\"%string _ _ eq_refl)"), readings)
     assert(readings.contains("(fun x => match x with inl (inl tt) => Delivery_Collected | inr (inl (x1, tt)) => " +
       "Delivery_Posted x1 | inr (inr (x1, (x2, tt))) => Delivery_Courier x1 x2 | inl (inr e) => match e with end " +

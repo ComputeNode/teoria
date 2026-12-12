@@ -15,12 +15,14 @@ Inductive table :=
       (lines : list (string * list string)) (modules : list (string * bool))
   | Extend (T more : table).
 
+(** Association: what a list of pairs has under the name `k`, in the first pair so named. *)
 Fixpoint assoc {A : Type} (xs : list (string * A)) (k : string) : option A :=
   match xs with
   | [] => None
   | (k', a) :: rest => if String.eqb k' k then Some a else assoc rest k
   end.
 
+(** Association by symbol: what a list of pairs has under the definition `s`, in the first pair of it. *)
 Fixpoint assoc_sym {A : Type} (xs : list (sym * A)) (s : sym) : option A :=
   match xs with
   | [] => None
@@ -43,30 +45,35 @@ Fixpoint class_in (T : table) (name : string) : option tree :=
   | Extend T' more => match class_in T' name with Some c => Some c | None => class_in more name end
   end.
 
+(** The tree of the member `s` in a table: the first program's, where it defines one. *)
 Fixpoint member_in (T : table) (s : sym) : option tree :=
   match T with
   | Table _ members _ _ => assoc_sym members s
   | Extend T' more => match member_in T' s with Some d => Some d | None => member_in more s end
   end.
 
+(** What the class `cls` inherits from, as a table keeps it: the first program's line, where it has one. *)
 Fixpoint line_in (T : table) (cls : string) : option (list string) :=
   match T with
   | Table _ _ lines _ => assoc lines cls
   | Extend T' more => match line_in T' cls with Some l => Some l | None => line_in more cls end
   end.
 
+(** The objects with state of a table, the first program's first, each with whether making it runs anything. *)
 Fixpoint modules_of (T : table) : list (string * bool) :=
   match T with
   | Table _ _ _ modules => modules
   | Extend T' more => modules_of T' ++ modules_of more
   end.
 
+(** The classes of a table, the first program's first, each with its tree. *)
 Fixpoint classes_of (T : table) : list (string * tree) :=
   match T with
   | Table classes _ _ _ => classes
   | Extend T' more => classes_of T' ++ classes_of more
   end.
 
+(** The class of the program named `name`; none for a name no program defines. *)
 Definition class_of (T : table) (name : string) : option tree :=
   if foreign name then None else class_in T name.
 (** A package is no definition of a program either (the compiler names one where a path goes through it:
@@ -79,9 +86,13 @@ Definition member (T : table) (s : sym) : option tree :=
 
 (** ** A class's parts *)
 
+(** The flags of a class. *)
 Definition class_flags (c : tree) : list string := match c with ClassDef _ fs _ _ _ _ => fs | _ => [] end.
+(** The body of a class: the definitions and the statements written in it. *)
 Definition class_body (c : tree) : list tree := match c with ClassDef _ _ _ _ _ body => body | _ => [] end.
+(** The parents a class is written with, in the order written. *)
 Definition class_parents (c : tree) : list tree := match c with ClassDef _ _ _ ps _ _ => ps | _ => [] end.
+(** Class constructor: the constructor of a class. *)
 Definition class_ctor (c : tree) : option tree := match c with ClassDef _ _ ctor _ _ _ => Some ctor | _ => None end.
 
 (** The class a type names. *)
@@ -103,11 +114,13 @@ Fixpoint made (t : tree) : option ty :=
   | _ => None
   end.
 
+(** The names of the classes a class is written to inherit from, in the order written. *)
 Definition parent_names (c : tree) : list string :=
   flat_map (fun p => match made p with
     | Some type => match ty_class type with Some n => [n] | None => [] end
     | None => [] end) (class_parents c).
 
+(** Deduplicated: the names of `xs`, each where it occurs first, without those in `seen`. *)
 Fixpoint dedup (xs : list string) (seen : list string) : list string :=
   match xs with
   | [] => []
@@ -115,7 +128,7 @@ Fixpoint dedup (xs : list string) (seen : list string) : list string :=
   end.
 
 (** A class and what it inherits from, itself first, the parent written last before those written earlier.
-    `outside` gives what a class not of the program inherits from. *)
+    `found` gives the tree of a class of the program; a class it gives none for is alone in its line. *)
 Fixpoint lineage (fuel : nat) (found : string -> option tree) (cls : string) : list string :=
   match fuel with
   | 0 => [cls]
@@ -133,10 +146,13 @@ Definition own (T : table) (cls : string) : list string :=
 
 (** ** Members *)
 
+(** Definition symbol: what a method or a value is referred to by. *)
 Definition def_sym (d : tree) : sym :=
   match d with DefDef s _ _ _ _ _ | ValDef s _ _ _ => s | _ => NoSym end.
+(** Definition flags: the flags of a method or a value. *)
 Definition def_flags (d : tree) : list string :=
   match d with DefDef _ fs _ _ _ _ | ValDef _ fs _ _ => fs | _ => [] end.
+(** Definition name: the name of a method or a value, without its owner. *)
 Definition def_name (d : tree) : string :=
   match def_sym d with Member _ n _ | Local n _ => n | NoSym => "" end.
 
@@ -147,6 +163,7 @@ Definition own_impl (c : tree) (s : sym) : option tree :=
     | DefDef s' _ _ _ (Some _) overridden => sym_eqb s' s || known s overridden
     | _ => false end) (class_body c).
 
+(** What `f` gives of the first member of a list of which it gives something. *)
 Fixpoint first_some {A B : Type} (f : A -> option B) (xs : list A) : option B :=
   match xs with
   | [] => None
@@ -172,6 +189,7 @@ Definition params (d : tree) : list tree :=
   | _ => []
   end.
 
+(** The body of a method, if it has one. *)
 Definition body_of (d : tree) : option tree :=
   match d with DefDef _ _ _ _ rhs _ => rhs | _ => None end.
 
@@ -190,6 +208,7 @@ Definition by_name (p : tree) : bool :=
     start, and the object is initialised when it is first used (`Meaning.module_obj`), as the JVM initialises a
     class. One with neither is a name. What a class it inherits from declares is its own. *)
 
+(** Whether a class is that of an object alone of its class (a Scala `object`). *)
 Definition is_module (c : tree) : bool := flagged "Module" (class_flags c).
 
 (** A value the class gives its objects, lazy or not. *)
@@ -204,22 +223,28 @@ Definition own_initialiser (d : tree) : bool :=
   | _ => true
   end.
 
+(** Whether `what` holds of something in the body of a class of `line`: of what a class declares or inherits. *)
 Definition inherited (found : string -> option tree) (line : list string) (what : tree -> bool) : bool :=
   existsb (fun name => match found name with
     | Some c => existsb what (class_body c)
     | None => false end) line.
 
+(** The objects with state, in the order of their places. *)
 Definition stateful_modules (T : table) : list string := map fst (modules_of T).
 
+(** Whether making the object `cls` runs anything, where the object has state: said by the program that defines
+    its class. *)
 Fixpoint module_in (T : table) (cls : string) : option bool :=
   match T with
   | Table _ _ _ modules => assoc modules cls
   | Extend T' more => match class_in T' cls with Some _ => module_in T' cls | None => module_in more cls end
   end.
 
+(** Whether the object `cls` is one with state that runs something when it is made, and so is initialised. *)
 Definition needs_init (T : table) (cls : string) : bool :=
   if foreign cls then false else match module_in T cls with Some runs => runs | None => false end.
 
+(** The position of `x` in `xs`, counted from `i`. *)
 Fixpoint index_of (xs : list string) (x : string) (i : nat) : option nat :=
   match xs with
   | [] => None
@@ -263,6 +288,7 @@ Definition build_after (base : table) (files : list tree) : table :=
            then [(fst entry, inherited found (snd entry) own_initialiser)] else []
        | None => [] end) lines).
 
+(** The definitions of `files`, in a program that has no other before it. *)
 Definition build (files : list tree) : table := build_after (Table [] [] [] []) files.
 
 (** A program that uses another: the other's definitions, then its own. *)

@@ -38,6 +38,8 @@ Definition place (R : list (Z * val)) (r : nat) : string :=
   | _ => ""
   end.
 
+(** References whose objects are all in one heap, each of the class it is named with, name each object with
+    the class its place has. *)
 Lemma placed_by (R : list (Z * val)) (σ : state) :
   (forall k cls r, In (k, vref cls r) R -> exists fs, s_obj σ r = Some (cls, fs)) -> placed (place R) R = true.
 Proof.
@@ -57,7 +59,7 @@ Section Executed.
 
   Variable T : table.
   Variable known : classes.
-  Variable named : string -> list val -> option program.
+  Variable named : string -> list val -> option (program res).
 
   (** ** Steps one after another are an execution *)
 
@@ -91,6 +93,7 @@ Section Executed.
   Lemma trace_length w c log cs : trace T known named w c log cs -> List.length cs = S (List.length log).
   Proof. induction 1; cbn; [reflexivity | congruence]. Qed.
 
+  (** The references after the last step are those before the first, and more. *)
   Lemma trace_grows w c log cs :
     trace T known named w c log cs -> exists more, refs (nth (List.length log) cs c) = refs c ++ more.
   Proof.
@@ -102,6 +105,8 @@ Section Executed.
       rewrite (trace_length _ _ _ _ Htr). lia.
   Qed.
 
+  (** What `run_frames` gives is steps one after another from where it starts: its references are those after
+      the last step, and its events are those so far, then each step written with those references. *)
   Lemma run_trace (order : nat -> nat) (fuel : nat) :
     forall ths σ rs nxt turn idle past v es R',
       run_frames T known named order fuel ths σ rs nxt turn idle past = (v, es, R') ->
@@ -132,7 +137,8 @@ Section Executed.
     destruct (IH _ _ _ _ _ _ _ _ _ _ H) as (log & cs & Htr & Hlast & Hes).
     set (c := Cfg ths σ rs nxt). set (c1 := Cfg (firstn i ths ++ th' :: skipn (S i) ths ++ new) σ' rs' (S nxt)) in *.
     exists ((i, act) :: log), (c :: cs). split; [| split].
-    - apply (trace_step T known named _ c i act c1); [exact (moved T known named _ i c act c1 _ _ _ _ _ _ Ei Hshape Hrs Hplaced eq_refl eq_refl) |].
+    - apply (trace_step T known named _ c i act c1);
+        [exact (moved T known named _ i c act c1 _ _ _ _ _ _ Ei Hshape Hrs Hplaced eq_refl eq_refl) |].
       replace (Z.of_nat (List.length past) + 1) with (Z.of_nat (List.length (e :: past))) by (cbn [List.length]; lia).
       exact Htr.
     - cbn [List.length nth]. rewrite <- Hlast. f_equal. apply nth_indep. rewrite (trace_length _ _ _ _ Htr). lia.
@@ -146,6 +152,8 @@ Section Executed.
   (** No object of the code with state is of a class named as a variable's is. *)
   Definition no_variable_modules : bool := forallb (fun c => negb (is_var c)) (stateful_modules T).
 
+  (** The events of a program run on the machine, however long and in whatever order of turns, are an execution
+      of the code, where no object of the code with state is of a class named as a variable's is. *)
   Theorem machine_conforms (order : nat -> nat) (fuel : nat) (main : sym) v es R' :
     no_variable_modules = true ->
     execute_frames T known named order fuel main = (v, es, R') -> runs T known (history_of es).

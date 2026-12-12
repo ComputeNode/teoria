@@ -60,7 +60,7 @@ Proof.
   lstep. intros wv2 xv2 Hwv2 Hqv2 Hopv2.
   leads_head.
   (* a turn of the loop: it ends the call, or comes to the next turn, having asked and traversed *)
-  lazymatch goal with |- leads ?T ?Cl ?Nn ?hh ?aa ?ii ?GG _ (Running (Iter ?B ?c ?K)) =>
+  lazymatch goal with |- leads ?T ?Cl ?Nn ?hh ?aa ?ii ?GG _ (Running (Loop ?B ?c ?K)) =>
     assert (forall w, from < w ->
       (forall w' we rr wf f1 wt1 r1 wu1, w <= we -> we < wt1 -> wt1 < w' ->
          completedBy history
@@ -75,9 +75,9 @@ Proof.
            (Invocation_mk
              L.KeySetView_forEach
              [heldIn L.ThreadHerd_threads h; f1]) aa wt1 r1 wu1 ->
-         leads T Cl Nn hh aa ii GG w' (Running (Iter B c K))) ->
-      leads T Cl Nn hh aa ii GG w (Running (Iter B c K))) as Hturn end.
-  { intros w Hw Hnext. apply leads_iter.
+         leads T Cl Nn hh aa ii GG w' (Running (Loop B c K))) ->
+      leads T Cl Nn hh aa ii GG w (Running (Loop B c K))) as Hturn end.
+  { intros w Hw Hnext. apply leads_loop.
     (* the set is read, and asked whether it is empty: asking is responded to *)
     lstep. intros wr vset yset Hwr Hqr Hyset Htyset Hread. apply (proj2 (Hfields h)) in Hread. subst yset.
     lstep. intros we yse Hwe Hqe Hyse Hmke. apply args_one in Hyse as (y3 & -> & Hy3).
@@ -124,10 +124,10 @@ Proof.
       [lia | lia | lia | exact (done_completed Hask) | exact Hno | exact (done_made Htrav1)
       | exact (done_completed Htrav1)]. }
   (* once the set rests empty, a turn that asks is answered yes: the loop ends within the moments left *)
-  lazymatch goal with |- leads ?T ?Cl ?Nn ?hh ?aa ?ii ?GG _ (Running (Iter ?B ?c ?K)) =>
+  lazymatch goal with |- leads ?T ?Cl ?Nn ?hh ?aa ?ii ?GG _ (Running (Loop ?B ?c ?K)) =>
     assert (forall E0 E n w,
       E0 <= E -> emptyFrom elements history (heldIn L.ThreadHerd_threads h) E0 E ->
-      from < w -> E - w < Z.of_nat n -> leads T Cl Nn hh aa ii GG w (Running (Iter B c K))) as Hrested end.
+      from < w -> E - w < Z.of_nat n -> leads T Cl Nn hh aa ii GG w (Running (Loop B c K))) as Hrested end.
   { intros E0 E n. induction n as [| n IH]; intros w H0E HE Hw Hn; apply Hturn; try exact Hw.
     all: intros wN weN rrN wqN fN wtN rN wuN Hwe Hwt1 HwN Hasked Hno Hmk1 Hdone1.
     all: destruct (Z_le_gt_dec E weN) as [Hle | Hgt];
@@ -137,7 +137,7 @@ Proof.
     - lia.
     - apply IH; [exact H0E | exact HE | lia | lia]. }
   (* until adding ends there are finitely many moments; a traversal made after is followed by the set at rest *)
-  lazymatch goal with |- leads ?T ?Cl ?Nn ?hh ?aa ?ii ?GG _ (Running (Iter ?B ?c ?K)) =>
+  lazymatch goal with |- leads ?T ?Cl ?Nn ?hh ?aa ?ii ?GG _ (Running (Loop ?B ?c ?K)) =>
     assert (forall L n w,
       (forall y w0, L <= w0 -> ~ ((exists who, calledBy history
         (Invocation_mk L.KeySetView_add
@@ -145,7 +145,7 @@ Proof.
         (exists m, m < w0 /\ exists who, begun history
           (Invocation_mk L.KeySetView_add
             [heldIn L.ThreadHerd_threads h; y]) who m /\ ~ overBy history who m w0))) ->
-      from < w -> L - w < Z.of_nat n -> leads T Cl Nn hh aa ii GG w (Running (Iter B c K))) as Hstopped end.
+      from < w -> L - w < Z.of_nat n -> leads T Cl Nn hh aa ii GG w (Running (Loop B c K))) as Hstopped end.
   { intros L n. induction n as [| n IH]; intros w HL Hw Hn; apply Hturn; try exact Hw.
     all: intros wN weN rrN wqN fN wtN rN wuN Hwe Hwt1 HwN Hasked Hno Hmk1 Hdone1.
     all: destruct (Z_le_gt_dec L wtN) as [Hle | Hgt].

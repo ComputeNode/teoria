@@ -23,6 +23,8 @@ Inductive sym :=
   | Member (owner : string) (name : string) (signature : string)
   | Local (name : string) (id : nat).
 
+(** A constant written in the code: a literal, or the class of a type (`classOf`). A `Float` and a `Double` are
+    kept as their text. *)
 Inductive const :=
   | CUnit
   | CNull
@@ -37,6 +39,7 @@ Inductive const :=
   | CString (s : string)
   | CClassOf (type : string).
 
+(** A type: one constructor for each form of type the compiler's reader gives. *)
 Inductive ty :=
   | TyNone                                                  (* no prefix *)
   | TyRef (name : string)                                   (* a class, or an abstract type, by its full name *)
@@ -64,6 +67,7 @@ Inductive ty :=
   | TyRecThis
   | TyFlexible (t : ty).
 
+(** A tree: an expression, a definition or a pattern, one constructor for each form the compiler's reader gives. *)
 Inductive tree :=
   (* expressions *)
   | Ident (s : sym)

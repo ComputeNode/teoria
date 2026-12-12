@@ -35,7 +35,7 @@ Proof.
     (* each field is marked and then written what the call was given *)
     repeat pass.
     (* and what the call returns is the object *)
-    meets_head. apply meets_ret. intros rr Hk Hpast Hrr Hgives sp' Hresp.
+    meets_head. apply meets_done. intros rr Hk Hpast Hrr Hgives sp' Hresp.
     rewrite Hrr in Hresp. injection Hresp as -> _.
     pose proof (one_name N _ _ _ Hyherd Hgives) as ->.
     rename s into yherd.

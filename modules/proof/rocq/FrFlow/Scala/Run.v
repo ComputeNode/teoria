@@ -13,10 +13,11 @@ Import ListNotations.
 Open Scope string_scope.
 Open Scope list_scope.
 
+(** The machine's state, over Scala's closures and data. *)
 Definition state : Type := Machine.state code obj.
+(** Operation: the machine's operations, over Scala's closures and data. *)
 Definition op : Type -> Type := Machine.op code obj.
-Definition P : Type -> Type := Machine.P code obj.
-Definition res : Type := Machine.res code obj.
+(** A thread running or ended, over Scala's closures and data. *)
 Definition running : Type := Machine.running code obj.
 
 (** What a call does in this run: it returns, or it waits, or it has no meaning to run. *)
@@ -200,6 +201,7 @@ Inductive verdict :=
     JVM leaves one not yet assigned; it is initialised when it is first named (`Meaning.module_obj`). The first
     thread calls `main` on its object. *)
 
+(** The number of the first thread. *)
 Definition first : tid := 0.
 
 Section Start.
@@ -207,8 +209,10 @@ Section Start.
   Variable T : table.
   Variable outside : string -> string -> string -> option primitive.
   Variable supers : string -> list string.
-  Variable named : string -> list val -> option (P res).
+  Variable named : string -> list val -> option (program res).
 
+  (** The state a program starts in: the first thread, started, to run `c`; each object with state at its place,
+      its fields unset; no object from outside; nothing gone wrong. *)
   Definition state0 (c : code) : state :=
     State (fun u => if Nat.eqb u first then Some (Thread c TStarted false) else None)
           (fun r => match r with
@@ -221,9 +225,9 @@ Section Start.
           (fun _ => None) None.
 
   (** What the first thread runs. *)
-  Definition program (main : sym) : P res :=
+  Definition first_thread (main : sym) : program res :=
     let owner := match main with Member o _ _ => o | _ => "" end in
-    leave "" (on <~ module_obj T owner ;; ocall (Method main) (VList [on])).
+    leave "" (on <~ module_obj T owner ;; invoke (Method main) (VList [on])).
 
   (** What the first thread gave, where every thread ended. *)
   Definition result (v : verdict) : option res :=

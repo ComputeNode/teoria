@@ -150,17 +150,18 @@ To Rocq an abbreviation is the text itself, so a statement and a proof that name
 
 An execution in which nothing happens meets every statement of the form "after a call, …", so it proves the last two.
 That shows the statements do not contradict each other, and no more. An execution in which things happen shows
-more, and is written out: its events as a list (`FrFlow.Code.Witness`: `history_of`), which value of the code each
-of its references is (`naming_of`), and each call of it shown to follow its program one event after another
-(`goes`, with `own_at`, `answer_at` and `rests`); which method a call is of is found by its label
-(`impl_labelled`, `module_labelled`, `constructor_labelled`), and what a statement says of the execution is
-taken apart down to the events written (`reveal`, `absent`, `scan`); `conforms_written` then shows the
-execution to be one of the code, law by law, following each call to where it rests (`go`). The events need not
-be written by hand either: the machine writes its run out as an execution, with a theorem that it is one of
-the code (`FrFlow.Bridge.Frames`, `FrFlow.Bridge.Executed`). Ox's model shows what it states at the bottom of one
-such execution, in which a herd is made and closed (`examples/ox/rocq/Proofs/OxThreads/Whole.v`). A proof so
-made writes the program left at each step into its term: one of 27 events is light, one of 80 (a fork still
-running when its herd is closed) outgrows the memory FrFlow gives a compile, and is not kept.
+more, and is written out: its events as a list (`FrFlow.Code.WitnessWritten`: `history_of`), which value of the
+code each of its references is (`naming_of`), and each call of it shown to follow its program one event after
+another (`FrFlow.Code.WitnessGoes`: `goes`, with `own_at`, `answer_at` and `rests`); which method a call is of is
+found by its label (`impl_labelled`, `module_labelled`, `constructor_labelled`), and what a statement says of the
+execution is taken apart down to the events written (`FrFlow.Code.Witness`: `reveal`, `absent`, `scan`);
+`conforms_written` then shows the execution to be one of the code, law by law, following each call to where it
+rests (`go`). The events need not be written by hand either: the machine writes its run out as an execution,
+with a theorem that it is one of the code (`FrFlow.Bridge.Frames`, `FrFlow.Bridge.Executed`). Ox's model shows
+what it states at the bottom of one such execution, in which a herd is made and closed
+(`examples/ox/rocq/Proofs/OxThreads/Whole.v`). A proof so made writes the program left at each step into its
+term: one of 27 events is light, one of 80 (a fork still running when its herd is closed) outgrows the memory
+FrFlow gives a compile, and is not kept.
 
 `modules/executions/src/test` has a model with no code (a concurrent set known by its assumptions) and a model
 of code read from its TASTy (a latch), each checked end to end;
@@ -178,14 +179,14 @@ val latch: FrModel = FrModel("Latch")(
 ```
 
 FrFlow then generates, beside the model's statements, the trees (`FrFlowGen/<Model>/Code/<file>.v`), the
-code as data a step function runs (`Code/Functions.v`: one statement for each method, initialiser, function and
-argument passed by name; [CODE.md](CODE.md)), and
+code as data (`Code/Functions.v`: one statement for each method, initialiser, function and argument passed by
+name; its program is `Anf.run`'s, [CODE.md](CODE.md)), and
 `Code.v`: the files, the table of what they define, and `Code_runs history`, "the execution is one of this code".
 Every statement that binds `history` takes that as a hypothesis (`o_history_0`), and consistency is asked of an
 execution of the code.
 
 What it is for an execution to be one of some code is said once, in FrFlow's Rocq library, for any code
-(`FrFlow/Code/Conforms.v`). The program a call runs is its function's statement run step after step
+(`FrFlow/Code/Conforms.v`). The program a call runs is the program its function's statement is
 (`FrFlow/Code/Anf.v`). A call of what the code has no statement for may do anything:
 
 - A call of a method of the code on an object the code made, or of a function the code wrote, is made by one
@@ -211,7 +212,7 @@ What it is for an execution to be one of some code is said once, in FrFlow's Roc
 
 A claim of the code is then a claim with parts like any other: its parts are the assumptions it needs, and its
 step is proven in its proof file. The proof says what holds at every event the call makes itself, and goes
-through the method's program once, by one rule for each thing a program does next (`FrFlow/Rules/Logic.v`):
+through the method's program once, by one rule for each thing a program does next (`FrFlow/Rules/Meets.v`):
 
 | the program | the rule | what the rule gives the rest of the proof |
 |---|---|---|
@@ -220,7 +221,7 @@ through the method's program once, by one rule for each thing a program does nex
 | calls a method of the code, a function | `meets_method`, `meets_function` | the call's event and its response |
 | makes an object, writes a field | `meets_op` | the event |
 | loops | `meets_while` | what holds from each turn on, taken of every later turn |
-| has its result | `meets_ret` | the call's response |
+| has its result | `meets_done` | the call's response |
 | (anything) | `meets_from` | nothing: the claim holds at every moment from here on |
 
 Each rule asks that the claim hold at the operation's own event, and that the rest of the program meet it.
@@ -272,8 +273,8 @@ FrFlow's Rocq library (`modules/proof/rocq/FrFlow`), by what each directory is a
 |---|---|
 | `Scala/` | the trees read from TASTy, the table of what they define, the values of a run, and what the JDK and Scala's library do |
 | `Jvm/` | the program a call runs (`Prog.v`), the machine that runs programs (`Machine.v`), a data race (`Races.v`) |
-| `Code/` | what an execution of code is (`Conforms.v`, `Outside.v`), what its classes have (`Classes.v`), code as statements and the step that runs them (`Anf.v`), what each operation of a statement does (`Prims.v`), and an execution written out and shown to be one (`Witness.v`) |
-| `Rules/` | the rules a proof of a claim uses: a call from one moment to a later one (`Walk.v`), what holds at each event of a call (`Logic.v`), what a call does in time (`Live.v`), the execution in which nothing happens (`Rest.v`) |
+| `Code/` | what an execution of code is (`Naming.v`, `Conforms.v`, `Outside.v`), what its classes have (`Classes.v`), code as statements and the program each is (`Anf.v`), what each operation of a statement does (`Prims.v`), and an execution written out and shown to be one (`WitnessWritten.v`, `WitnessGoes.v`, `Witness.v`) |
+| `Rules/` | the rules a proof of a claim uses: the facts about executions they start from (`WalkBasics.v`), a call from one moment to a later one (`WalkCalls.v`), the step of the code (`Walk.v`), what holds at each event of a call (`Meets.v`) and the tactics that apply its rules (`Logic.v`), what a call does in time (`Live.v`), the execution in which nothing happens (`Rest.v`) |
 | `Bridge/` | that a run of the machine is an execution of the code (`Executed.v`: `machine_conforms`) |
 | `Sep/` | a separation logic over the machine, in Iris: its rules, and that what it proves has no data race ([CODE.md](CODE.md), 14.2). No model's proof imports it |
 
@@ -328,7 +329,7 @@ A proof file imports from `Scala/`, `Code/` and `Rules/`, and `Jvm/Prog.v` and `
   call it made, it makes its next event (`call.proceeds`: its thread is given its turn); of a call of what is
   outside the code, that it is responded to (`call.responds`). What a call of code then comes to is proven by
   going through its program (`FrFlow.Rules.Live`: `leads`, with a rule for each thing a program does next, as
-  `Logic` has for what holds at each event). A call that is seen to make an event has been responded to in each
+  `Meets` has for what holds at each event). A call that is seen to make an event has been responded to in each
   call it made before it.
 - **The old vocabulary of a structure's calls** (`.result`, `.after`, `.in`, `.steps`, `.amongOthers`) is still
   what the sequential examples are written in. It is to go.

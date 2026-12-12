@@ -18,6 +18,7 @@ Local Open Scope string_scope.
 Local Open Scope list_scope.
 Local Open Scope Z_scope.
 
+(** The thread that did a step is among the values the step's event names. *)
 Lemma actor_mentioned (act : action) : In (VTid (actor act)) (mentions act).
 Proof. destruct act; left; reflexivity. Qed.
 
@@ -25,7 +26,7 @@ Section Stages.
 
   Variable T : table.
   Variable known : classes.
-  Variable named : string -> list val -> option program.
+  Variable named : string -> list val -> option (program res).
 
   (** The references of the whole run, and the naming they give. *)
   Variable R : list (Z * val).
@@ -42,9 +43,11 @@ Section Stages.
     - apply IH. intros u Hu. apply H. right. exact Hu.
   Qed.
 
+  (** The response written for a result is the result, under the naming, where the value it names has a name. *)
   Lemma gives_response (x : res) : (forall v, In v (mentioned x) -> has_name R v) -> gives N (response R x) x.
   Proof. intros H. destruct x as [e | v]; cbn; apply named_all, H; left; reflexivity. Qed.
 
+  (** A result that passes the check is of the type its call's label says. *)
   Lemma typed_ok_sound (c : call) (x : res) : typed_ok known c x = true -> typed_by known c x.
   Proof.
     unfold typed_ok, typed_by. destruct (kind_ c); try (intros _; exact I); apply returns_b_sound.
@@ -78,6 +81,8 @@ Section Stages.
     - destruct o; cbn; try contradiction; destruct x; cbn; contradiction.
   Qed.
 
+  (** What the event of an object made says each field holds is what the fields hold, under the naming, where
+      each value has a name. *)
   Lemma held_all (cls : string) (fields : list (string * val)) :
     (forall fv, In fv fields -> has_name R (snd fv)) ->
     holding T N cls fields
@@ -107,7 +112,8 @@ Section Stages.
     - cbn in Hop. destruct (s_obj σ nxt); [discriminate Hop |]. injection Hop as <- <-.
       split; [| split; reflexivity].
       destruct (placed_named cls nxt (Hn _ (or_introl eq_refl))) as [Hc _].
-      exists nxt, (name_of R (vref cls nxt)), (map (fun fv => Held_mk (field_label T cls (fst fv)) (name_of R (snd fv))) fields).
+      exists nxt, (name_of R (vref cls nxt)),
+        (map (fun fv => Held_mk (field_label T cls (fst fv)) (name_of R (snd fv))) fields).
       repeat split; try reflexivity; try exact Hc.
       + apply named_all, Hn. left. reflexivity.
       + apply held_all. intros fv Hfv. apply Hn. right. apply in_map. exact Hfv.
@@ -140,7 +146,7 @@ Section Stages.
   (** ** Where a call is *)
 
   (** The call made at `i`, among those that wait under `above`: it waits for the one over it. *)
-  Fixpoint waiting_in (above : call) (under : list (call * (res -> program))) (i : Z) : stage :=
+  Fixpoint waiting_in (above : call) (under : list (call * (res -> program res))) (i : Z) : stage :=
     match under with
     | [] => Ended
     | (c, k) :: rest =>
@@ -152,21 +158,24 @@ Section Stages.
   Definition stage_in (th : thread) (i : Z) : stage :=
     match th with
     | Active _ top p under => if made top =? i then Running p else waiting_in top under i
-    | Done _ _ => Ended
+    | Returned _ _ => Ended
     end.
 
+  (** Where the call that the thread at the place `n` of a configuration made at `i` is; ended, where there is no
+      such thread. *)
   Definition stage_at (c : cfg) (n : nat) (i : Z) : stage :=
     match nth_error (ths c) n with Some th => stage_in th i | None => Ended end.
 
   (** The calls a thread is in. *)
   Definition frames (th : thread) : list call :=
-    match th with Active _ top _ under => top :: map fst under | Done _ _ => [] end.
+    match th with Active _ top _ under => top :: map fst under | Returned _ _ => [] end.
 
   (** The thread's call made at `i`, where it has one, is a call of the code: its steps are events. *)
   Definition coded (th : thread) (i : Z) : Prop :=
     forall c, In c (frames th) -> made c = i -> outside_ c = false.
 
-  Lemma waiting_below (above : call) (under : list (call * (res -> program))) (b i : Z) :
+  (** Among calls in order, all made before `b`, none was made at `b` or later: such a call is ended there. *)
+  Lemma waiting_below (above : call) (under : list (call * (res -> program res))) (b i : Z) :
     descending b under -> b <= i -> waiting_in above under i = Ended.
   Proof.
     revert above b. induction under as [| [c k] rest IH]; intros above b H Hb; cbn; [reflexivity |].
@@ -174,7 +183,7 @@ Section Stages.
   Qed.
 
   (** A call that waits under `above` waits for a call made no later than `above` was. *)
-  Lemma waiting_called (above : call) (under : list (call * (res -> program))) (i called : Z) typed k :
+  Lemma waiting_called (above : call) (under : list (call * (res -> program res))) (i called : Z) typed k :
     descending (made above) under -> waiting_in above under i = Waiting called typed k -> called <= made above.
   Proof.
     revert above. induction under as [| [c k0] rest IH]; intros above H E; cbn in E; [discriminate E |].
@@ -224,7 +233,8 @@ Section Stages.
         - destruct (answers_render _ _ _ Ha) as (? & ? & ? & ? & _ & _ & E). exact (Hne E). }
       split; [intros H; destruct (Hnot H) | intros _; exact Hsame]. }
     rewrite Hn in Hm. injection Hm as <-. cbn [tid_of] in a. unfold coded in Hcoded. cbn [frames] in Hcoded.
-    assert (stage_at c n i = stage_in (Active t top p under) i) as Hbefore by (unfold stage_at; rewrite Hn; reflexivity).
+    assert (stage_at c n i = stage_in (Active t top p under) i) as Hbefore
+      by (unfold stage_at; rewrite Hn; reflexivity).
     assert (stage_at c' n i = stage_in th' i) as Hafter.
     { unfold stage_at. rewrite Hths, (nth_replaced _ _ _ _ _ Hn). reflexivity. }
     rewrite Hbefore, Hafter. clear Hbefore Hafter Hths Hnext Hrefs.
@@ -235,12 +245,13 @@ Section Stages.
       assert (outside_ top = false) as Hout by (apply Hcoded; [left; reflexivity | exact Etop]).
       destruct Hshape as [x Hs Hans | kd lbl shown act' lp k Hc Hag | X o k x σ1 Hs Hsaid Hop Hok Hinside].
       + assert (takes T known N a i w e (Running p)
-            (stage_in (match under with [] => Done t x | (c0, k) :: rest => Active t c0 (k x) rest end) i)) as Ht.
+            (stage_in (match under with [] => Returned t x | (c0, k) :: rest => Active t c0 (k x) rest end) i)) as Ht.
         { replace (stage_in _ i) with Ended.
           - eapply takes_end; [exact Hs | subst e; cbn; rewrite Etop; reflexivity |].
             apply gives_response. intros v Hv. apply Hnames. right. exact Hv.
           - destruct under as [| [c0 k0] rest]; [reflexivity |]. cbn. destruct Hdesc as [Hc0 Hrest].
-            destruct (Z.eqb_spec (made c0) i); [lia |]. symmetry. apply (waiting_below c0 rest (made c0) i Hrest). lia. }
+            destruct (Z.eqb_spec (made c0) i); [lia |]. symmetry.
+            apply (waiting_below c0 rest (made c0) i Hrest). lia. }
         split; [intros _; exact Ht |]. intros Hnot. exfalso. apply Hnot. left. subst e. cbn. auto.
       + assert (takes T known N a i w e (Running p)
             (stage_in (Active t (CallOf w kd) lp ((top, k) :: under)) i)) as Ht.

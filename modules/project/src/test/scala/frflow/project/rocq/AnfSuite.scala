@@ -50,7 +50,7 @@ class AnfSuite extends munit.FunSuite:
 
   test("Rocq checks the functions of the sample classes".tag(Live)) {
     val library = List("Base", "Executions", "Jvm/Prog", "Jvm/Machine", "Scala/Tree", "Scala/Program", "Scala/Table",
-      "Scala/Equal", "Scala/Value", "Scala/Meaning", "Scala/Jdk", "Scala/Library", "Code/Outside", "Code/Prims",
-      "Code/Anf")
+      "Scala/Equal", "Scala/Value", "Scala/Meaning", "Scala/Jdk", "Scala/LibraryData", "Scala/LibraryCollections",
+      "Scala/LibraryJdk", "Scala/LibraryValues", "Scala/Library", "Code/Outside", "Code/Prims", "Code/Anf")
     assertEquals(ThreadsRocq.failing(List("Samples/Functions.v" -> text), library), None)
   }

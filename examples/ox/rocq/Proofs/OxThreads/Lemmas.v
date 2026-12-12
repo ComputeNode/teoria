@@ -82,7 +82,7 @@ Proof.
   (* the owner is read: it is the thread, or the set is read and asked *)
   pass. meets_head; [| pass; step; intros wask ys _ _ Hys Hmk1; (split; [miss |]);
     intros wasked rask xask _ _ _ Hretask; meets_head].
-  all: apply meets_ret; intros rr _ _ Hrr Hgives resp sp x Hresp Hgx; rewrite Hrr in Hresp;
+  all: apply meets_done; intros rr _ _ Hrr Hgives resp sp x Hresp Hgx; rewrite Hrr in Hresp;
     injection Hresp as <- _; destruct rr; cbn in Hgives, Hgx; try contradiction; eexists;
     exact (names_one N _ _ _ Hgx Hgives).
 Qed.

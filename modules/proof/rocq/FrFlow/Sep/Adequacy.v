@@ -14,31 +14,42 @@ From iris.proofmode Require Import proofmode.
 From FrFlow.Jvm Require Import Prog.
 From FrFlow.Sep Require Export Rules.
 
+(** JVM Σ: the ghost state the logic keeps: invariants, a map of the program's objects, one of the objects from
+    outside, one of the threads' lives, and one of the threads of which a fact is kept. *)
 Definition jvmΣ (code obj : Type) : gFunctors :=
   #[invΣ; ghost_mapΣ nat (Machine.object code obj); ghost_mapΣ nat (Machine.held code obj);
     ghost_mapΣ tid (code * tstatus); ghost_mapΣ tid unit].
 
+(** Sub-functors of JVM Σ: a Σ that has `jvmΣ` in it has what the logic needs before a run (`jvmGpreS`). *)
 Global Instance subG_jvmΣ {code obj Σ} : subG (jvmΣ code obj) Σ → jvmGpreS code obj Σ.
 Proof. solve_inG. Qed.
 
 Section adequacy.
   Context {code obj : Type}.
-  Context (interp : code → Machine.val code obj → Machine.P code obj (Machine.res code obj)).
-  Context (named : String.string → list (Machine.val code obj) → option (Machine.P code obj (Machine.res code obj))).
+  Context (program_of : code → Machine.val code obj → Machine.program code obj (Machine.res code obj)).
+  Context (named : String.string → list (Machine.val code obj) →
+    option (Machine.program code obj (Machine.res code obj))).
 
+  (** Machine state: the state of the machine. *)
   Abbreviation mstate := (Machine.state code obj).
+  (** A thread of the machine, running or ended. *)
   Abbreviation thread := (running code obj).
-  Local Instance adequacy_irisGS `{!jvmGS code obj Σ} : irisGS (jvm interp named) Σ := jvm_irisGS interp named.
+  (** Iris's weakest precondition, of this machine with this `program_of` and this `named`. *)
+  Local Instance adequacy_irisGS `{!jvmGS code obj Σ} : irisGS (jvm program_of named) Σ :=
+    jvm_irisGS program_of named.
 
   (** The machine's runs are the language's. *)
-  Lemma reaches_rtc c c' : Machine.reaches interp named c c' → rtc (@erased_step (jvm interp named)) c c'.
+  Lemma reaches_rtc c c' : Machine.reaches program_of named c c' → rtc (@erased_step (jvm program_of named)) c c'.
   Proof.
     induction 1 as [| c c' c'' _ IH M]; [done |]. eapply rtc_r; [exact IH |].
     destruct M as [before e after σ e' σ' started Hstep]. exists [].
-    by eapply (@step_atomic (jvm interp named) _ _ _ e σ e' σ' started before after).
+    by eapply (@step_atomic (jvm program_of named) _ _ _ e σ e' σ' started before after).
   Qed.
 
-  Theorem jvm_adequacy Σ `{!jvmGpreS code obj Σ} (t : tid) (c : code) (p : Machine.P code obj (Machine.res code obj))
+  (** JVM adequacy: a program proven in the logic, started in one thread over the objects there from the start,
+      reaches no state that has gone wrong, and `φ` holds of every state it reaches. *)
+  Theorem jvm_adequacy Σ `{!jvmGpreS code obj Σ} (t : tid) (c : code)
+      (p : Machine.program code obj (Machine.res code obj))
       (σ0 : mstate) (objects : gmap nat (Machine.object code obj)) (φ : mstate → Prop) :
     (∀ r, objects !! r = s_obj σ0 r) →
     (∀ r, s_ext σ0 r = None) →
@@ -48,10 +59,10 @@ Section adequacy.
        ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ thread_is t c TStarted -∗ started t -∗ made t ={⊤}=∗
          WP (Running t p : thread) @ MaybeStuck; ⊤ {{ _, True }} ∗
          (∀ σ, jvm_interp σ ={⊤,∅}=∗ ⌜φ σ⌝)) →
-    ∀ pool σ, Machine.reaches interp named ([Running t p], σ0) (pool, σ) → s_wrong σ = None ∧ φ σ.
+    ∀ pool σ, Machine.reaches program_of named ([Running t p], σ0) (pool, σ) → s_wrong σ = None ∧ φ σ.
   Proof.
     intros Hobj Hext Hth Hwrong Hwp pool σ Hreach%reaches_rtc.
-    eapply (wp_invariance Σ (jvm interp named) MaybeStuck (Running t p) σ0 pool σ); [| exact Hreach].
+    eapply (wp_invariance Σ (jvm program_of named) MaybeStuck (Running t p) σ0 pool σ); [| exact Hreach].
     iIntros (Hinv κs).
     iMod (ghost_map_alloc objects) as (γo) "[Ho Hobjs]".
     iMod (ghost_map_alloc (∅ : gmap nat (Machine.held code obj))) as (γe) "[He _]".
@@ -87,7 +98,7 @@ Section adequacy.
       data race. That two accesses the JVM would call a race can be brought to overlap in some run of the
       machine is the usual argument, and is not proven here. *)
   Corollary jvm_race_free Σ `{!jvmGpreS code obj Σ} (t : tid) (c : code)
-      (p : Machine.P code obj (Machine.res code obj)) (σ0 : mstate)
+      (p : Machine.program code obj (Machine.res code obj)) (σ0 : mstate)
       (objects : gmap nat (Machine.object code obj)) (φ : mstate → Prop) :
     (∀ r, objects !! r = s_obj σ0 r) →
     (∀ r, s_ext σ0 r = None) →
@@ -97,7 +108,7 @@ Section adequacy.
        ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ thread_is t c TStarted -∗ started t -∗ made t ={⊤}=∗
          WP (Running t p : thread) @ MaybeStuck; ⊤ {{ _, True }} ∗
          (∀ σ, jvm_interp σ ={⊤,∅}=∗ ⌜φ σ⌝)) →
-    ∀ pool σ, Machine.reaches interp named ([Running t p], σ0) (pool, σ) → ¬ Machine.races (pool, σ).
+    ∀ pool σ, Machine.reaches program_of named ([Running t p], σ0) (pool, σ) → ¬ Machine.races (pool, σ).
   Proof.
     intros Hobj Hext Hth Hwrong Hwp pool σ Hreach.
     eapply Machine.no_race; [| exact Hreach].

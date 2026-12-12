@@ -1,4 +1,4 @@
-# Code in the prover: statements and their step function
+# Code in the prover: statements and their programs
 
 ## 1. Scope
 
@@ -6,15 +6,18 @@ This document specifies the form in which compiled Scala is given to Rocq for a 
 about an execution of code ([EXECUTIONS.md](EXECUTIONS.md)), and what that form means. The Ox model
 (`examples/ox`) is the model that uses it.
 
-- Sections 2 to 6 specify the data and the step function.
+- Sections 2 to 6 specify the data and the program a statement is.
 - Section 7 specifies what the operations do, and where that differs from the JVM.
 - Section 8 specifies the machine that runs threads, and how a data race is detected.
 - Sections 9 and 10 describe the connection to executions and the proof rules.
 - Sections 11 to 13 list the generated files, the tests and the limits.
 - Section 14 lists work that is designed and not implemented, or implemented in part.
 
+[SEMANTICS.md](SEMANTICS.md) explains the same definitions from the start, each with its Rocq text, and the
+rules for proving a triple of a statement.
+
 A class given as a structure's code (`lifted[Class]`, [LIFTED.md](LIFTED.md)) is read into the same form and
-run by the same step function: a claim on one of its members is a statement about what the member's method
+given the same meaning: a claim on one of its members is a statement about what the member's method
 computes (section 10). LIFTED.md specifies that use.
 
 ## 2. Terms
@@ -28,9 +31,7 @@ computes (section 10). LIFTED.md specifies that use.
 | operation | One thing the machine is asked to do, on atoms: a field read or written, an object made, a call, a comparison, a type test (`Anf.prim`). |
 | statement | The code of a function's body, as data (`Anf.stmt`). A function is its parameters and its body (`Anf.func`). |
 | captured scope | The variables a function value, a by-name argument or an object of a local class holds, as a list of pairs of a key and a value. |
-| environment | The captured variables, the locals, the exceptions caught and the join points in scope, at one point of a function (`Anf.env`). |
-| frame | What remains to do once the statement being evaluated gives its result, with the environment of the place it was pushed at (`Anf.frame`). |
-| configuration | An environment, what is being done, and a list of frames (`Anf.config`). |
+| environment | The captured variables, the locals, the exceptions caught and the join points in scope, at one point of a function (`Anf.environment`). |
 | program | A tree of machine operations (`FrFlow/Jvm/Prog.v`): it returns, runs one operation and continues, loops, or calls a closure. |
 
 ## 3. Pipeline
@@ -58,7 +59,7 @@ its result is the code for every implementation of that interface (`Code`). The 
 
 The following is decided when the code is read:
 
-| Decided when the code is read | Left to the step function |
+| Decided when the code is read | Left to the statement's program |
 |---|---|
 | what a name refers to: a local value, a variable of a captured scope, a field, a method, an object, a definition from outside | the value read |
 | which arguments a method of the code takes by name | evaluation of the argument |
@@ -135,36 +136,40 @@ Definition m_ThreadHerd_assertOnOwnerThread_86 : func :=
          (Return (AVal VUnit))))).
 ```
 
-## 5. Step function
+## 5. The program of a statement
 
-`Anf.step : config -> move` (`FrFlow/Code/Anf.v`) is an abstract machine in the CEK style. A configuration is
-an environment, a focus and a continuation (a list of frames). The focus is one of: a statement to evaluate
-(`Eval`), an operation whose operands are evaluated (`Exec`), or a result to continue with (`Cont`). A move is
-one of:
+`Anf.run : table -> environment -> stmt -> program (outcome val)` (`FrFlow/Code/Anf.v`) gives the program a
+statement is, in an environment. It is one recursive function with one equation per form of statement:
 
-| Move | Meaning |
+| Statement | Its program |
 |---|---|
-| `Tau c` | the next configuration is `c`; no operation is run |
-| `Eff p k` | the program `p` of machine operations is run; the next configuration is `k` of its result |
-| `Halt o` | the function ends with the result `o` |
+| `Return a` | returns the value of the atom `a` |
+| `Bind x p next` | the program of `p`; if it gives a value, the program of `next` with `x` bound to that value; an exception or a `return` is the result |
+| `Op p` | the program of the operation, on the values of its operands (`Anf.exec_prim`, `Prims.v`) |
+| `If a yes no` | the program of `yes` or of `no`, by the truth value of `a` |
+| `Unapply n a names found missed` | the test of the pattern; the program of `found` with the parts bound, or of `missed` |
+| `Join x shared next` | the program of `next`, with `x` bound to the program of `shared` |
+| `Jump x` | the program `x` is bound to |
+| `Try body handler last` | the program of `body`; an exception it throws goes to `handler` (`Anf.catching`); `last` runs however the rest ended (`Anf.finally`) |
+| `While c body` | the machine's loop (`Loop`) of one turn (`Anf.turn`): `c`, then `body` if `c` gave `true` |
+| `Abort why` | `stuck why` |
 
 Rules:
 
-1. There is one rule per form of statement and one per form of frame. A rule does not inspect a statement
-   inside the one it is for.
-2. A result is a value, an exception, or a `return` with the method it leaves (`outcome`). A frame that does
-   not handle an exception or a `return` hands it to the frame below.
-3. A frame holds the environment of the place it was pushed at. A result handed back to a frame continues in
-   that environment. A local is therefore in scope where the code binds it and nowhere else, and the
-   configuration at the head of a `while` loop is the same at every turn.
-4. A step that needs what it does not have aborts: it runs `stuck`, which is the operation `Chaos`. That is a
-   condition that is no truth value, a jump to no join point, or an atom that names a variable out of scope
-   (`Anf.bound`). No lookup has a default.
-5. A function begins with its parameters bound to the arguments (`Anf.initial`). A call given another number of
+1. An equation does not inspect a statement inside the one it is for. `Anf.statement` is the equations with
+   the recursive call as a parameter; `Anf.run` is its fixed point (`Anf.run_statement`).
+2. A result is a value, an exception, or a `return` with the method it leaves (`outcome`). Only `Bind`, `Try`
+   and `While` look at a result that is not a value.
+3. An environment is extended, never changed: `next` of a `Bind` runs in the environment of the `Bind` with one
+   more local. A local is therefore in scope where the code binds it and nowhere else, and the program of a
+   `while` loop's turn is the same at every turn.
+4. A statement that needs what it does not have aborts: it runs `stuck`, which is the operation `Chaos`. That
+   is a condition that is no truth value, a jump to no join point, or an atom that names a variable out of
+   scope (`Anf.bound`). No lookup has a default.
+5. A function begins with its parameters bound to the arguments (`Anf.enter`). A call given another number of
    arguments aborts.
 
-`Anf.exec c` is the configuration `c` run step after step, as one program (`Iter`). The machine (section 8)
-runs it among the programs of other threads.
+The machine (section 8) runs the program among the programs of other threads.
 
 ## 6. Calls
 
@@ -182,8 +187,8 @@ Closures. `d` is the lambda's definition with the name of its function in the pl
 the class the lambda is written in together with the lambda's local name; a local
 name is unique within a file, and a class is in one file.
 
-A function begins in the configuration `Anf.initial`: the object as the local `this`, the captured scope as the
-captured variables, the parameters bound to the arguments, and no frame. A method and an initialiser read the
+A function begins in the environment `Anf.entry` builds: the object as the local `this`, the captured scope as
+the captured variables, and the parameters bound to the arguments. A method and an initialiser read the
 captured scope of their object first (`Prims.captured`); only an object of a class written inside a method has
 one.
 
@@ -212,10 +217,11 @@ What an operation does is a program of machine operations (`FrFlow/Code/Prims.v`
   the evaluation throws, the next read evaluates again. This is what Scala 3.10 does on JDK 21
   (`examples/ox/probe/LazyProbe.scala`).
 - A type test asks whether the class of the value inherits from the class named, by the table for a class of
-  the code and by `Library.supers` for a class from outside. A type alias is read with the type it names.
-- A definition from outside the code (the JDK, Scala's library) does what `FrFlow/Scala/Library.v` says of it,
-  by its owner, name and signature (`Outside.outside`). A method of the JDK with state is the operation of its
-  contract (`FrFlow/Scala/Jdk.v`), and nothing more is assumed of it. A definition with no entry is `stuck`.
+  the code and by `LibraryData.supers` for a class from outside. A type alias is read with the type it names.
+- A definition from outside the code (the JDK, Scala's library) does what `FrFlow/Scala/Library.v` and the files
+  it exports say of it, by its owner, name and signature (`Outside.outside`). A method of the JDK with state is
+  the operation of its contract (`FrFlow/Scala/Jdk.v`), and nothing more is assumed of it. A definition with no
+  entry is `stuck`.
 - In a model's executions, a call of the JDK is one operation named by the definition called
   (`FrFlow/Code/Outside.v`); what it gives is said by the model's assumptions.
 
@@ -296,25 +302,26 @@ private reference of the code written where it is declared.
 
 ## 10. Proof rules
 
-A proof about a function goes through its steps with the rules of `FrFlow/Rules/Logic.v` (what holds at each event
+A proof about a function goes through its operations with the rules of `FrFlow/Rules/Meets.v` (what holds at each event
 of a call) and `FrFlow/Rules/Live.v` (what a call does in time).
 
-1. The steps that only move data (a local bound, the operands of an operation evaluated, a result handed to a
-   frame) are computed together (`Anf.skip`, `meets_stepped`, `leads_stepped`).
+1. The program of the function is computed as far as the operation it runs first (`Walk.anf_step_by`, used by
+   `meets_head` and `leads_head`). A local bound, the operands of an operation evaluated and a branch on a
+   known value are part of that computation: no rule is applied for them.
 2. The proof states what holds at each operation the function runs, with one rule per kind of operation
-   (`meets_read`, `meets_op`, `meets_called`, `meets_method`, `meets_function`, `meets_ret`).
+   (`meets_read`, `meets_op`, `meets_called`, `meets_method`, `meets_function`, `meets_done`).
 3. A `while` loop is taken by `meets_while`: the invariant is stated over the moments of the execution.
 4. A model's witness, an execution written out, is shown to be one of the code with the tactics of
    `FrFlow/Code/Witness.v`.
 
 A proof about a method called by one thread, alone, from a state where its object and arguments are read as
 typed values uses the rules of total correctness instead (`FrFlow/Rules/Total.v`: every run from the state ends,
-and ends in the postcondition): `Alone.v` (one rule per kind of step, and the tactics that apply them),
-`Collections.v` (the list operations that take a function) and `Sequential.v`, which exports them. A call made
-among other callers is a run in which the others move before each of its steps (`FrFlow/Rules/Among.v`); the
-same rules hold of it, with what is relied on of the others and guaranteed of each step
-(`Total.interference`). What such a proof establishes of a method, and how a claim of a model is stated over
-it, is in [LIFTED.md](LIFTED.md), "A claim proven of the code as it runs" and "A call among other callers".
+and ends in the postcondition): `AloneRules.v` (one rule per kind of operation), `Alone.v` (the tactics that
+apply them), `Collections.v` (the list operations that take a function) and `Sequential.v`, which exports them.
+A call made among other callers is a run in which the others move before each of its steps
+(`FrFlow/Rules/Among.v`); the same rules hold of it, with what is relied on of the others and guaranteed of each
+step (`Total.interference`). What such a proof establishes of a method, and how a claim of a model is stated
+over it, is in [LIFTED.md](LIFTED.md), "A claim proven of the code as it runs" and "A call among other callers".
 
 ## 11. Generated files
 
@@ -331,7 +338,7 @@ it, is in [LIFTED.md](LIFTED.md), "A claim proven of the code as it runs" and "A
 | the five files of Ox the Ox model reads | 99 | 0 |
 | Ox 1.1.0, 116 files | 2929 | 3 methods that make a `lazy val` inside a method |
 
-1. Proofs. The 121 proof files of the Ox model compile against the statements and the step function, each
+1. Proofs. The 121 proof files of the Ox model compile against the statements and their programs, each
    within the memory limit of the check (4000 MB).
 2. Comparison with the JVM (`OxRunSuite`). The whole of Ox and 25 client programs are normalised.
    The machine of section 9 runs each client program under four orders of thread turns. Rocq proves by
@@ -397,10 +404,10 @@ Open points:
    function of the code touches which field follows from the statements (S1). R3 is not in `conforms`.
 3. A call that reaches `stuck` may make any event. S1 and S2 hold of a function only together with a proof that
    the function does not reach `stuck` for inputs of the types conformance gives.
-4. The computation of S1 and S2 needs one proof that it is sound: every step of the statement reads, writes
+4. The computation of S1 and S2 needs one proof that it is sound: the program of the statement reads, writes
    and hands on only what was computed.
 
-### 14.2 A separation logic over the step function
+### 14.2 A separation logic over the programs of statements
 
 Implemented (`FrFlow/Sep`, checked by `SepLogicSuite`; needs Iris, `bin/setup-iris.sh`):
 
@@ -409,7 +416,8 @@ Implemented (`FrFlow/Sep`, checked by `SepLogicSuite`; needs Iris, `bin/setup-ir
 | `Lang.v` | The machine's threads as a language of Iris. One step is `Machine.step`. |
 | `Wp.v` | What the logic owns of the machine's state: each object of the code, each object from outside, each thread. `wpP t p E Φ`: the thread `t` running the program `p` does not go wrong, and if `p` ends with `a` then `Φ a` holds. |
 | `Rules.v` | One rule per operation of the machine, proven from what the machine says the operation does. |
-| `Code.v` | The rules for a statement: one step (`wpc_step`), the steps that only move data (`wpc_skip`), a call of the code (`wpc_call`). The tactics that go through a statement: `wpc_steps`, `wpc_skips`, `wpc_op`, `wpc_var`, `wpc_vis`. |
+| `Code.v` | The rules for a statement: a turn of a `while` loop (`wpc_turn`), a call of the code (`wpc_call`). The tactics that go through a statement: `wpc_steps`, `wpc_op`, `wpc_var`, `wpc_perform`. |
+| `Statements.v` | One rule per form of statement, with the name and the premises of the rule of that statement in `FrFlow/Rules/Triple.v`: `wpc_enter`, `wpc_return`, `wpc_bind`, `wpc_operation`, `wpc_if`, `wpc_unapply`, `wpc_join`, `wpc_jump`, `wpc_try_catch`, `wpc_try_finally`, `wpc_try_catch_finally`, `wpc_while`. |
 | `Adequacy.v` | `jvm_adequacy`: if the logic proves the first thread of a program, no run of the machine from its start goes wrong. `jvm_race_free`: and no such run has a data race (section 8). Both are proven without axioms. |
 
 The logic is over runs of the machine of section 8. It is not connected to executions:

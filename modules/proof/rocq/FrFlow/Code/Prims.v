@@ -1,6 +1,6 @@
 (** What the operations of the code's statements do (`Anf.prim`, `Anf.exec_prim`).
 
-    Code is normalised into functions of statements (`frflow.core.anf.Normalize`, `Anf.stmt`), which `Anf.step`
+    Code is normalised into functions of statements (`frflow.core.anf.Normalize`, `Anf.stmt`), which `Anf.run`
     runs. A statement that is an operation, on values, does what is written here: a program of the machine's
     operations, which is what the JVM is taken to do for it. What the code's classes, methods and fields are is
     read of the table. *)
@@ -14,11 +14,13 @@ Open Scope string_scope.
 Open Scope bool_scope.
 Open Scope meaning_scope.
 
-(** A value given: `oret`, of a value. *)
-Abbreviation give v := (@oret val v) (only parsing).
+(** A value given: `ok`, of a value. *)
+Abbreviation give v := (@ok val v) (only parsing).
 
+(** What the code says of values, for a definition from outside: how two are compared, and whether one is of a
+    class. *)
 Definition context (T : table) : Meaning.context :=
-  Context (equal T) (fun x cls => instance T Library.supers x (TyRef cls)).
+  Context (equal T) (fun x cls => instance T LibraryData.supers x (TyRef cls)).
 
 (** ** Calls outside the code *)
 
@@ -32,7 +34,7 @@ Definition thunks (lazy : list bool) (args : list val) : bool :=
 
 (** A definition from outside called. An argument it takes by name is given as a thunk; one given
     evaluated there is stuck. *)
-Definition call_extern (T : table) (s : sym) (on : val) (targs : list ty) (args : list val) : D :=
+Definition call_extern (T : table) (s : sym) (on : val) (targs : list ty) (args : list val) : program (outcome val) :=
   match s with
   | Member owner name signature =>
       match Outside.outside owner name signature with
@@ -43,7 +45,7 @@ Definition call_extern (T : table) (s : sym) (on : val) (targs : list ty) (args 
           match args with
           | [] =>
               if String.eqb signature "" || String.eqb signature "package"
-              then oret (VObj (Module (owner ++ "." ++ name)))
+              then ok (VObj (Module (owner ++ "." ++ name)))
               else stuck ("a definition from outside with no meaning here: " ++ owner ++ "." ++ name)
           | _ => stuck ("a definition from outside with no meaning here: " ++ owner ++ "." ++ name)
           end
@@ -74,7 +76,7 @@ Definition val_member (T : table) (on : val) (s : sym) (args : list val) : bool 
 
 (** A method declared outside, called on a value: the object's own, where it is an object of the code that has
     it as a method or holds it as a value. *)
-Definition call_override (T : table) (s : sym) (on : val) (targs : list ty) (args : list val) : D :=
+Definition call_override (T : table) (s : sym) (on : val) (targs : list ty) (args : list val) : program (outcome val) :=
   match implemented T on s with
   | Some d =>
       if existsb by_name (params d) then stuck "an argument taken by name, given evaluated"
@@ -84,62 +86,84 @@ Definition call_override (T : table) (s : sym) (on : val) (targs : list ty) (arg
 
 (** ** What is said of every value *)
 
-Definition truth (m : X bool) : D := b <~ m ;; oret (VBool b).
-Definition eq_ (T : table) (a b : val) : D := truth (equal T a b).
-Definition ne_ (T : table) (a b : val) : D := truth (r <~ equal T a b ;; oret (negb r)).
-Definition ref_eq (T : table) (a b : val) : D :=
+(** A truth value computed, as a value of the code. *)
+Definition truth (m : program (outcome bool)) : program (outcome val) := b <~ m ;; ok (VBool b).
+(** Equal: `a == b`. *)
+Definition eq_ (T : table) (a b : val) : program (outcome val) := truth (equal T a b).
+(** Not equal: `a != b`. *)
+Definition ne_ (T : table) (a b : val) : program (outcome val) := truth (r <~ equal T a b ;; ok (negb r)).
+(** Reference equal: `a eq b`. Two objects of the code are the same where they are of one class at one place;
+    any other two values are compared as data, where that tells. *)
+Definition ref_eq (T : table) (a b : val) : program (outcome val) :=
   match a, b with
-  | VObj (Ref c r), VObj (Ref c' r') => oret (VBool (String.eqb c c' && same_place r r'))
+  | VObj (Ref c r), VObj (Ref c' r') => ok (VBool (String.eqb c c' && same_place r r'))
   | _, _ =>
       match same_val T 1 a b with
-      | Some r => oret (VBool r)
+      | Some r => ok (VBool r)
       | None => stuck "two objects compared for identity that this meaning cannot tell apart"
       end
   end.
-Definition instance_of (T : table) (v : val) (t : ty) : D :=
-  match instance T Library.supers v t with
-  | Some b => oret (VBool b)
+(** Whether a value is of a type: `v.isInstanceOf[t]`. *)
+Definition instance_of (T : table) (v : val) (t : ty) : program (outcome val) :=
+  match instance T LibraryData.supers v t with
+  | Some b => ok (VBool b)
   | None => stuck "a test of a type that is not a class"
   end.
-Definition cast (T : table) (v : val) (t : ty) : D :=
-  match instance T Library.supers v t with
-  | Some false => match v with VObj Null => oret v | _ => othrow (Machine.Other "java.lang.ClassCastException") end
-  | _ => oret v
+(** A value taken as of a type: `v.asInstanceOf[t]`. It is the value, unless it is known not to be of the type
+    and is not `null`: then `ClassCastException` is thrown. *)
+Definition cast (T : table) (v : val) (t : ty) : program (outcome val) :=
+  match instance T LibraryData.supers v t with
+  | Some false => match v with VObj Null => ok v | _ => throw (Machine.Other "java.lang.ClassCastException") end
+  | _ => ok v
   end.
 
 (** ** Variables, fields, objects *)
 
-Definition get_var (T : table) (v : val) : D := Meaning.held v.
-Definition get_field (T : table) (v : val) (name : string) : D := Meaning.get_field v name.
-Definition set_field (T : table) (v : val) (name : string) (x : val) : D := Meaning.set_field T v name x.
-Definition call_method (T : table) (s : sym) (on : val) (args : list val) : D := Meaning.call_method s on args.
-Definition module_obj (T : table) (cls : string) : D := Meaning.module_obj T cls.
-Definition captured (T : table) (on : val) : X scope := Meaning.captured on.
+(** What a name gives that holds `v` (`Meaning.held`): what a variable holds, what a lazy value or an argument
+    taken by name evaluates to. *)
+Definition get_var (T : table) (v : val) : program (outcome val) := Meaning.held v.
+(** A field of an object read. *)
+Definition get_field (T : table) (v : val) (name : string) : program (outcome val) := Meaning.get_field v name.
+(** A field of an object assigned (`Meaning.set_field`). *)
+Definition set_field (T : table) (v : val) (name : string) (x : val) : program (outcome val) :=
+  Meaning.set_field T v name x.
+(** A method of the code called on a value. *)
+Definition call_method (T : table) (s : sym) (on : val) (args : list val) : program (outcome val) :=
+  Meaning.call_method s on args.
+(** Module object: the one object of a module's class, named (`Meaning.module_obj`). *)
+Definition module_obj (T : table) (cls : string) : program (outcome val) := Meaning.module_obj T cls.
+(** The variables an object of a class written inside a method was made among. *)
+Definition captured (T : table) (on : val) : program (outcome scope) := Meaning.captured on.
 
-Definition new_var (T : table) (cls : string) (v : val) : D :=
-  r <~ oop (ObjNew cls [(var_field, v)]) ;; oret (vref cls r).
+(** A variable made: an object of one field, which holds `v`. *)
+Definition new_var (T : table) (cls : string) (v : val) : program (outcome val) :=
+  r <~ perform (ObjNew cls [(var_field, v)]) ;; ok (vref cls r).
 
-Definition set_var (T : table) (x v : val) : D :=
+(** A variable assigned: in two steps, its field marked and then the value stored. *)
+Definition set_var (T : table) (x v : val) : program (outcome val) :=
   match x with
-  | VObj (Ref _ r) => _ <~ oop (ObjMark r var_field) ;; _ <~ oop (ObjSet r var_field v) ;; oret VUnit
+  | VObj (Ref _ r) => _ <~ perform (ObjMark r var_field) ;; _ <~ perform (ObjSet r var_field v) ;; ok VUnit
   | _ => stuck "an assignment to what is no variable"
   end.
 
 (** A function made in the code, called. *)
-Definition apply_ (T : table) (f : val) (args : list val) : D :=
+Definition apply_ (T : table) (f : val) (args : list val) : program (outcome val) :=
   match f with
-  | VCode c => ocall c (VList args)
+  | VCode c => invoke c (VList args)
   | _ => stuck "a call of what is no function"
   end.
 
 (** An object of a class of the code made: one of a class written inside a method keeps
     the variables in scope where it is made. *)
-Definition new_ (T : table) (cls : string) (kept : scope) (vs : list val) : D :=
-  r <~ oop (ObjNew cls (fields_of T cls ++ if is_local cls then [(scope_field, scope_val kept)] else [])) ;;
-  _ <~ ocall (Init cls) (VList (vref cls r :: vs)) ;;
-  oret (vref cls r).
+Definition new_ (T : table) (cls : string) (kept : scope) (vs : list val) : program (outcome val) :=
+  r <~ perform (ObjNew cls (fields_of T cls ++ if is_local cls then [(scope_field, scope_val kept)] else [])) ;;
+  _ <~ invoke (Init cls) (VList (vref cls r :: vs)) ;;
+  ok (vref cls r).
 
-Definition init_ (T : table) (cls : string) (this : val) (vs : list val) : D := ocall (Init cls) (VList (this :: vs)).
+(** The initialiser of a class called on an object: an initialiser calls so that of each class of the code its
+    class inherits from. *)
+Definition init_ (T : table) (cls : string) (this : val) (vs : list val) : program (outcome val) :=
+  invoke (Init cls) (VList (this :: vs)).
 
 (** ** What a function captures *)
 
@@ -148,22 +172,25 @@ Definition captured_value (sc : scope) (k : string) : val := match lookup sc k w
 
 (** ** Control *)
 
-Definition return_from (T : table) (v : val) (from : string) : D := Ret (Brk v from).
-Definition rethrow (T : table) (x : exn) : D := othrow x.
-Definition match_error (T : table) : D := othrow (Machine.Other "scala.MatchError").
+(** `return v`, out of the method `from`. *)
+Definition return_from (T : table) (v : val) (from : string) : program (outcome val) := Done (Returning v from).
+(** An exception a handler caught, thrown again. *)
+Definition rethrow (T : table) (x : exn) : program (outcome val) := throw x.
+(** A value that no case of a `match` takes: `MatchError` is thrown. *)
+Definition match_error (T : table) : program (outcome val) := throw (Machine.Other "scala.MatchError").
 
 (** ** Patterns *)
 
 (** What an extractor gave, taken apart into the `n` parts its pattern has (`Anf.Unapply`):
     nothing, where it gave that the value is not taken. *)
-Definition unapplied (T : table) (n : nat) (r : val) : X (option (list val)) :=
-  let sized (xs : list val) : X (option (list val)) :=
-    if Nat.eqb (List.length xs) n then oret (Some xs)
+Definition unapplied (T : table) (n : nat) (r : val) : program (outcome (option (list val))) :=
+  let sized (xs : list val) : program (outcome (option (list val))) :=
+    if Nat.eqb (List.length xs) n then ok (Some xs)
     else stuck "a pattern with more or fewer parts than the value" in
   match r with
-  | VBool b => oret (if b then Some (repeat VUnit n) else None)
+  | VBool b => ok (if b then Some (repeat VUnit n) else None)
   | VObj (Data c xs) =>
-      if String.eqb c "scala.None$" then oret None
+      if String.eqb c "scala.None$" then ok None
       else if String.eqb c "scala.Some" then
         if Nat.eqb n 1
         then match xs with [_] => sized xs | _ => stuck "an extractor's result that does not fit the pattern" end

@@ -12,16 +12,24 @@ From FrFlow.Sep Require Export Wp.
 
 Section rules.
   Context {code obj : Type} `{!jvmGS code obj Σ}.
-  Context (interp : code → Machine.val code obj → Machine.P code obj (Machine.res code obj)).
-  Context (named : String.string → list (Machine.val code obj) → option (Machine.P code obj (Machine.res code obj))).
+  Context (program_of : code → Machine.val code obj → Machine.program code obj (Machine.res code obj)).
+  Context (named : String.string → list (Machine.val code obj) →
+    option (Machine.program code obj (Machine.res code obj))).
 
+  (** Machine value: a value of the machine. *)
   Abbreviation mval := (Machine.val code obj).
+  (** Machine state: the state of the machine. *)
   Abbreviation mstate := (Machine.state code obj).
-  Abbreviation prog := (Machine.P code obj).
+  (** A program of the machine. *)
+  Abbreviation program := (Machine.program code obj).
+  (** Machine result: what a call gives, an exception thrown or a value. *)
   Abbreviation mres := (Machine.res code obj).
+  (** A thread of the machine, running or ended. *)
   Abbreviation thread := (running code obj).
-  Abbreviation wpp := (wpP interp named).
-  Local Instance rules_irisGS : irisGS (jvm interp named) Σ := jvm_irisGS interp named.
+  (** Weakest precondition of a program: `wpP` with this `program_of` and this `named`. *)
+  Abbreviation wpp := (wpP program_of named).
+  (** Iris's weakest precondition, of this machine with this `program_of` and this `named`. *)
+  Local Instance rules_irisGS : irisGS (jvm program_of named) Σ := jvm_irisGS program_of named.
 
   Implicit Types σ : mstate.
 
@@ -35,18 +43,24 @@ Section rules.
     - rewrite lookup_insert_ne; [apply H | done].
   Qed.
 
+  (** Interpretation, right: a state the logic has an account of has not gone wrong. *)
   Lemma interp_right σ : jvm_interp σ -∗ ⌜s_wrong σ = None⌝.
   Proof. iDestruct 1 as (mo me mt ms mz mn) "(_ & _ & _ & _ & _ & _ & _ & %H)". iPureIntro. tauto. Qed.
 
+  (** Interpretation, no zero: such a state has no object from outside at the place 0. *)
   Lemma interp_no_zero σ : jvm_interp σ -∗ ⌜s_ext σ 0 = None⌝.
   Proof. iDestruct 1 as (mo me mt ms mz mn) "(_ & _ & _ & _ & _ & _ & _ & %H)". iPureIntro. tauto. Qed.
 
-  Lemma interp_obj σ r dq (o : Machine.object code obj) : jvm_interp σ -∗ r ↦obj{dq} o -∗ ⌜s_obj σ r = Some o⌝.
+  (** Interpretation, object: an object of the program that is owned, whole or in part, is the one the state has
+      at its place. *)
+  Lemma interp_obj σ r dq (o : Machine.object code obj) :
+    jvm_interp σ -∗ r ↦obj{dq} o -∗ ⌜s_obj σ r = Some o⌝.
   Proof.
     iDestruct 1 as (mo me mt ms mz mn) "(Ho & _ & _ & _ & _ & _ & _ & %H)". iIntros "Hr".
     iDestruct (ghost_map_lookup with "Ho Hr") as %E. iPureIntro. destruct H as (Hmo & _). by rewrite -Hmo.
   Qed.
 
+  (** Interpretation, object set: who owns an object whole may change it, in the state and in the account of it. *)
   Lemma interp_obj_set σ r (o o' : Machine.object code obj) :
     jvm_interp σ -∗ r ↦obj o ==∗ jvm_interp (set_obj σ r o') ∗ r ↦obj o'.
   Proof.
@@ -56,6 +70,7 @@ Section rules.
     by apply upd_insert.
   Qed.
 
+  (** Interpretation, object new: an object put at a place that held none is owned whole. *)
   Lemma interp_obj_new σ r (o : Machine.object code obj) :
     s_obj σ r = None → jvm_interp σ ==∗ jvm_interp (set_obj σ r o) ∗ r ↦obj o.
   Proof.
@@ -65,12 +80,17 @@ Section rules.
     iExists _, me, mt, ms, mz, mn. iFrame. iPureIntro. split; [by apply upd_insert | exact H].
   Qed.
 
-  Lemma interp_ext σ r dq (h : Machine.held code obj) : jvm_interp σ -∗ r ↦ext{dq} h -∗ ⌜s_ext σ r = Some h⌝.
+  (** Interpretation, external: an object from outside that is owned, whole or in part, is the one the state has
+      at its place. *)
+  Lemma interp_ext σ r dq (h : Machine.held code obj) :
+    jvm_interp σ -∗ r ↦ext{dq} h -∗ ⌜s_ext σ r = Some h⌝.
   Proof.
     iDestruct 1 as (mo me mt ms mz mn) "(_ & He & _ & _ & _ & _ & _ & %H)". iIntros "Hr".
     iDestruct (ghost_map_lookup with "He Hr") as %E. iPureIntro. destruct H as (_ & Hme & _). by rewrite -Hme.
   Qed.
 
+  (** Interpretation, external set: who owns an object from outside whole may change it, in the state and in the
+      account of it. *)
   Lemma interp_ext_set σ r (h h' : Machine.held code obj) :
     jvm_interp σ -∗ r ↦ext h ==∗ jvm_interp (set_ext σ r h') ∗ r ↦ext h'.
   Proof.
@@ -85,6 +105,8 @@ Section rules.
     simpl. unfold upd. by destruct (PeanoNat.Nat.eq_dec 0 r).
   Qed.
 
+  (** Interpretation, external new: an object from outside put at a place that held none, other than 0, is owned
+      whole. *)
   Lemma interp_ext_new σ r (h : Machine.held code obj) :
     r ≠ 0 → s_ext σ r = None → jvm_interp σ ==∗ jvm_interp (set_ext σ r h) ∗ r ↦ext h.
   Proof.
@@ -116,6 +138,7 @@ Section rules.
     - intros r Hr. specialize (Hmn r Hr). simpl. unfold upd. by destruct (PeanoNat.Nat.eq_dec r u).
   Qed.
 
+  (** Interpretation, clear: the account holds of the state with a thread's interrupt status cleared. *)
   Lemma interp_clear σ t : jvm_interp σ -∗ jvm_interp (clear_intr σ t).
   Proof.
     unfold clear_intr. destruct (s_th σ t) as [th |] eqn:E; [| by iIntros "$"].
@@ -125,7 +148,7 @@ Section rules.
   (** ** The program's objects *)
 
   Lemma wp_obj_new t cls fields E Φ :
-    ▷ (∀ r, r ↦obj (cls, fields) -∗ Φ (inr r)) ⊢ wpp t (Vis (ObjNew cls fields) Ret) E Φ.
+    ▷ (∀ r, r ↦obj (cls, fields) -∗ Φ (inr r)) ⊢ wpp t (Perform (ObjNew cls fields) Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' (r & Hr & -> & ->)).
@@ -138,7 +161,7 @@ Section rules.
     (|={E,E'}=> ∃ dq cls fields v, r ↦obj{dq} (cls, fields) ∗
         ⌜field fields name = Some v ∧ writer fields name = None⌝ ∗
         ▷ (r ↦obj{dq} (cls, fields) ={E',E}=∗ Φ (inr v)))
-    ⊢ wpp t (Vis (ObjGet r name) Ret) E Φ.
+    ⊢ wpp t (Perform (ObjGet r name) Done) E Φ.
   Proof.
     iIntros "H". iApply wpP_op; [done |]. iIntros (σ) "Hσ". iMod "H" as (dq cls fields v) "(Hr & [%Hf %Hw] & HΦ)".
     iDestruct (interp_obj with "Hσ Hr") as %Ho.
@@ -154,7 +177,7 @@ Section rules.
   Lemma wp_obj_mark t r name E E' Φ :
     (|={E,E'}=> ∃ cls fields, r ↦obj (cls, fields) ∗ ⌜writer fields name = None⌝ ∗
         ▷ (r ↦obj (cls, with_field fields (writing name) (VTid t)) ={E',E}=∗ Φ (inr tt)))
-    ⊢ wpp t (Vis (ObjMark r name) Ret) E Φ.
+    ⊢ wpp t (Perform (ObjMark r name) Done) E Φ.
   Proof.
     iIntros "H". iApply wpP_op; [done |]. iIntros (σ) "Hσ". iMod "H" as (cls fields) "(Hr & %Hw & HΦ)".
     iDestruct (interp_obj with "Hσ Hr") as %Ho.
@@ -170,7 +193,7 @@ Section rules.
     (|={E,E'}=> ∃ cls fields, r ↦obj (cls, fields) ∗
         ⌜match writer fields name with Some u => u = t | None => True end⌝ ∗
         ▷ (r ↦obj (cls, written fields name v) ={E',E}=∗ Φ (inr tt)))
-    ⊢ wpp t (Vis (ObjSet r name v) Ret) E Φ.
+    ⊢ wpp t (Perform (ObjSet r name v) Done) E Φ.
   Proof.
     iIntros "H". iApply wpP_op; [done |]. iIntros (σ) "Hσ". iMod "H" as (cls fields) "(Hr & %Hw & HΦ)".
     iDestruct (interp_obj with "Hσ Hr") as %Ho.
@@ -182,9 +205,11 @@ Section rules.
     iMod "Hclose" as "_". iMod ("HΦ" with "Hr") as "HΦ". iModIntro. simpl. by iFrame.
   Qed.
 
+  (** Weakest precondition, object class: the class of an object is read with any part of it; the object is left. *)
   Lemma wp_obj_class t r E E' Φ :
-    (|={E,E'}=> ∃ dq cls fields, r ↦obj{dq} (cls, fields) ∗ ▷ (r ↦obj{dq} (cls, fields) ={E',E}=∗ Φ (inr cls)))
-    ⊢ wpp t (Vis (ObjClass r) Ret) E Φ.
+    (|={E,E'}=> ∃ dq cls fields, r ↦obj{dq} (cls, fields) ∗
+        ▷ (r ↦obj{dq} (cls, fields) ={E',E}=∗ Φ (inr cls)))
+    ⊢ wpp t (Perform (ObjClass r) Done) E Φ.
   Proof.
     iIntros "H". iApply wpP_op; [done |]. iIntros (σ) "Hσ". iMod "H" as (dq cls fields) "(Hr & HΦ)".
     iDestruct (interp_obj with "Hσ Hr") as %Ho.
@@ -209,7 +234,7 @@ Section rules.
              | OfClass => ⌜u = t⌝ → Φ (inr (Some VUnit))
              end
          end)
-    ⊢ wpp t (Vis (Enter r name what) Ret) E Φ.
+    ⊢ wpp t (Perform (Enter r name what) Done) E Φ.
   Proof.
     iIntros "H". iApply wpP_op; [done |]. iIntros (σ) "Hσ". iMod "H" as (dq cls fields) "(Hr & HΦ)".
     iDestruct (interp_obj with "Hσ Hr") as %Ho.
@@ -234,7 +259,7 @@ Section rules.
 
   Lemma wp_ext_new t (p : Machine.protocol code obj) args s E Φ :
     p_new p args = Some s →
-    ▷ (∀ r, r ↦ext (Held p s) -∗ Φ (inr r)) ⊢ wpp t (Vis (ExtNew p args) Ret) E Φ.
+    ▷ (∀ r, r ↦ext (Held p s) -∗ Φ (inr r)) ⊢ wpp t (Perform (ExtNew p args) Done) E Φ.
   Proof.
     iIntros (Hnew) "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' Hop).
@@ -253,7 +278,7 @@ Section rules.
            | Waits | Interrupted => r ↦ext (Held p s) ={E',E}=∗ Φ (inl InterruptedException)
            | Unknown => False
            end)
-    ⊢ wpp t (Vis (ExtCall r method args) Ret) E Φ.
+    ⊢ wpp t (Perform (ExtCall r method args) Done) E Φ.
   Proof.
     iIntros "H". iApply wpP_op_in. iIntros (σ) "Hσ". iMod "H" as (p s) "(Hr & HΦ)".
     iDestruct (interp_ext with "Hσ Hr") as %He. iDestruct (interp_no_zero with "Hσ") as %H0.
@@ -284,7 +309,8 @@ Section rules.
     destruct (s_th σ u) as [[c' s' i] |]; simpl in E; [| done]. injection E as -> ->. by exists i.
   Qed.
 
-  Lemma wp_current_thread t E Φ : ▷ Φ (inr t) ⊢ wpp t (Vis CurrentThread Ret) E Φ.
+  (** Weakest precondition, current thread: it gives the thread that asks, and leaves the state. *)
+  Lemma wp_current_thread t E Φ : ▷ Φ (inr t) ⊢ wpp t (Perform CurrentThread Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' [-> ->]).
@@ -293,7 +319,7 @@ Section rules.
 
   (** Operations that leave the state, or only the caller's interrupt status, and may end interrupted. *)
   Lemma wp_thread_sleep t E Φ :
-    ▷ (Φ (inr tt) ∧ Φ (inl InterruptedException)) ⊢ wpp t (Vis ThreadSleep Ret) E Φ.
+    ▷ (Φ (inr tt) ∧ Φ (inl InterruptedException)) ⊢ wpp t (Perform ThreadSleep Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' Hop). iMod "Hclose" as "_". iModIntro.
@@ -302,35 +328,41 @@ Section rules.
     - iSplitL "Hσ"; [by iApply interp_clear |]. iSplit; [done |]. by iDestruct "HΦ" as "[_ $]".
   Qed.
 
-  Lemma wp_thread_interrupted t E Φ : ▷ (∀ b, Φ (inr b)) ⊢ wpp t (Vis ThreadInterrupted Ret) E Φ.
+  (** Weakest precondition, thread interrupted: it gives the caller's interrupt status, which the logic does not
+      know, and clears it. *)
+  Lemma wp_thread_interrupted t E Φ : ▷ (∀ b, Φ (inr b)) ⊢ wpp t (Perform ThreadInterrupted Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' [-> ->]).
     iMod "Hclose" as "_". iModIntro. simpl. iSplitL "Hσ"; [by iApply interp_clear |]. iSplit; [done |]. iApply "HΦ".
   Qed.
 
-  Lemma wp_thread_yield t E Φ : ▷ Φ (inr tt) ⊢ wpp t (Vis ThreadYield Ret) E Φ.
+  (** Weakest precondition, thread yield: it returns, and leaves the state. *)
+  Lemma wp_thread_yield t E Φ : ▷ Φ (inr tt) ⊢ wpp t (Perform ThreadYield Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' [-> ->]).
     iMod "Hclose" as "_". iModIntro. simpl. by iFrame.
   Qed.
 
-  Lemma wp_park t E Φ : ▷ Φ (inr tt) ⊢ wpp t (Vis Park Ret) E Φ.
+  (** Weakest precondition, park: it returns, at any time, and leaves the state. *)
+  Lemma wp_park t E Φ : ▷ Φ (inr tt) ⊢ wpp t (Perform Park Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' [-> ->]).
     iMod "Hclose" as "_". iModIntro. simpl. by iFrame.
   Qed.
 
-  Lemma wp_nano_time t E Φ : ▷ (∀ z, Φ (inr z)) ⊢ wpp t (Vis NanoTime Ret) E Φ.
+  (** Weakest precondition, nano time: it gives some number, and leaves the state. *)
+  Lemma wp_nano_time t E Φ : ▷ (∀ z, Φ (inr z)) ⊢ wpp t (Perform NanoTime Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' (z & -> & ->)).
     iMod "Hclose" as "_". iModIntro. simpl. iFrame. iSplit; [done |]. iApply "HΦ".
   Qed.
 
-  Lemma wp_thread_interrupt t u E Φ : ▷ Φ (inr tt) ⊢ wpp t (Vis (ThreadInterrupt u) Ret) E Φ.
+  (** Weakest precondition, thread interrupt: any thread may be interrupted, by one that holds nothing of it. *)
+  Lemma wp_thread_interrupt t u E Φ : ▷ Φ (inr tt) ⊢ wpp t (Perform (ThreadInterrupt u) Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' [-> Hσ']).
@@ -351,6 +383,8 @@ Section rules.
     - rewrite lookup_insert_ne; [apply H | done].
   Qed.
 
+  (** Interpretation, thread new: a thread made where the state had none is held, as made and not started, with
+      the one fact that it was made. *)
   Lemma interp_thread_new σ u c :
     s_th σ u = None →
     jvm_interp σ ==∗ jvm_interp (set_th σ u (Thread c TNew false)) ∗ thread_is u c TNew ∗ made u.
@@ -373,6 +407,8 @@ Section rules.
       apply Hmn. by rewrite lookup_insert_ne in Hr.
   Qed.
 
+  (** Interpretation, thread start: who holds a thread made and not started moves it to started; that it was
+      started is a fact from then on. *)
   Lemma interp_thread_start σ u c i :
     s_th σ u = Some (Thread c TNew i) →
     jvm_interp σ -∗ thread_is u c TNew ==∗
@@ -397,6 +433,8 @@ Section rules.
     - intros r Hr. specialize (Hmn r Hr). simpl. unfold upd. by destruct (PeanoNat.Nat.eq_dec r u).
   Qed.
 
+  (** Interpretation, thread exit: a started thread, given up by who holds it, ends; that it has ended is a fact
+      from then on. *)
   Lemma interp_thread_exit σ t c :
     jvm_interp σ -∗ thread_is t c TStarted ==∗ jvm_interp (terminate σ t) ∗ ended t.
   Proof.
@@ -422,6 +460,7 @@ Section rules.
     - intros r Hr. specialize (Hmn r Hr). simpl. unfold upd. by destruct (PeanoNat.Nat.eq_dec r t).
   Qed.
 
+  (** Interpretation, ended: of a thread that has ended in the state, the logic has the fact that it has ended. *)
   Lemma interp_ended σ u : over σ u → jvm_interp σ -∗ ended u.
   Proof.
     iIntros (Ho). iDestruct 1 as (mo me mt ms mz mn) "(_ & _ & _ & _ & _ & _ & Hzs & %H)".
@@ -429,6 +468,7 @@ Section rules.
     by iDestruct (big_sepM_lookup with "Hzs") as "$".
   Qed.
 
+  (** Interpretation, started: a thread the logic has as started is, in the state, started or ended. *)
   Lemma interp_started σ u : jvm_interp σ -∗ started u -∗ ⌜begun σ u⌝.
   Proof.
     iDestruct 1 as (mo me mt ms mz mn) "(_ & _ & _ & Hs & _ & _ & _ & %H)". iIntros "Hu".
@@ -436,8 +476,10 @@ Section rules.
     destruct H as (_ & _ & _ & Hms & _). apply Hms. eauto.
   Qed.
 
+  (** Weakest precondition, new thread: who makes a thread holds it, made and not started, with the one fact that
+      it was made. *)
   Lemma wp_new_thread t c E Φ :
-    ▷ (∀ u, thread_is u c TNew -∗ made u -∗ Φ (inr u)) ⊢ wpp t (Vis (NewThread c) Ret) E Φ.
+    ▷ (∀ u, thread_is u c TNew -∗ made u -∗ Φ (inr u)) ⊢ wpp t (Perform (NewThread c) Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' (u & Hu & -> & ->)).
@@ -449,9 +491,9 @@ Section rules.
       thread must (`wp_thread`); the starter learns it was started. *)
   Lemma wp_thread_start t u c E Φ :
     thread_is u c TNew -∗
-    ▷ (thread_is u c TStarted -∗ WP (Running u (interp c VUnit) : thread) @ MaybeStuck; ⊤ {{ _, True }}) -∗
+    ▷ (thread_is u c TStarted -∗ WP (Running u (program_of c VUnit) : thread) @ MaybeStuck; ⊤ {{ _, True }}) -∗
     ▷ (started u -∗ Φ (inr tt)) -∗
-    wpp t (Vis (ThreadStart u) Ret) E Φ.
+    wpp t (Perform (ThreadStart u) Done) E Φ.
   Proof.
     iIntros "Hth Hfork HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iDestruct (interp_thread with "Hσ Hth") as %(i & Hu).
@@ -465,7 +507,7 @@ Section rules.
   (** `join` returns when the thread is not running: of one that was started, when it has ended. *)
   Lemma wp_thread_join t u E Φ :
     started u -∗ ▷ ((ended u -∗ Φ (inr tt)) ∧ Φ (inl InterruptedException)) -∗
-    wpp t (Vis (ThreadJoin u) Ret) E Φ.
+    wpp t (Perform (ThreadJoin u) Done) E Φ.
   Proof.
     iIntros "#Hs HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iDestruct (interp_started with "Hσ Hs") as %Hb.
@@ -478,8 +520,10 @@ Section rules.
     - iSplitL "Hσ"; [by iApply interp_clear |]. iSplit; [done |]. by iDestruct "HΦ" as "[_ $]".
   Qed.
 
+  (** Weakest precondition, thread join, of any thread: it returns or ends interrupted; nothing is learned of a
+      thread not known to have been started. *)
   Lemma wp_thread_join_any t u E Φ :
-    ▷ (Φ (inr tt) ∧ Φ (inl InterruptedException)) ⊢ wpp t (Vis (ThreadJoin u) Ret) E Φ.
+    ▷ (Φ (inr tt) ∧ Φ (inl InterruptedException)) ⊢ wpp t (Perform (ThreadJoin u) Done) E Φ.
   Proof.
     iIntros "HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' Hop). iMod "Hclose" as "_". iModIntro.
@@ -490,11 +534,11 @@ Section rules.
 
   (** A thread: it holds itself, runs its program, and at its end gives itself up; that it has ended is then
       a fact. *)
-  Lemma wp_thread t c (p : prog mres) (Ψ : final → iProp Σ) :
+  Lemma wp_thread t c (p : program mres) (Ψ : final → iProp Σ) :
     wpp t p ⊤ (λ r, thread_is t c TStarted ∗ (ended t ={⊤}=∗ Ψ (t, r)))
     ⊢ WP (Running t p : thread) @ MaybeStuck; ⊤ {{ Ψ }}.
   Proof.
-    iIntros "H". rewrite -{2}(pbind_ret p). iApply "H". iIntros (r) "[Hth HΨ]".
+    iIntros "H". rewrite -{2}(and_then_done p). iApply "H". iIntros (r) "[Hth HΨ]".
     iApply wp_lift_step; [done |]. iIntros (σ ns κs nt) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose".
     iSplit; [done |]. iIntros "!>" (e2 σ2 efs κ κs' -> [_ (-> & -> & ->)]) "_".
