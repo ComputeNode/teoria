@@ -47,7 +47,11 @@ private[anf] trait NormalizePatterns[A, S] extends NormalizeFunctions[A, S]:
     val found = e.names.fresh("found")
     val shared = stmt(hit(e))
     val jump = does(alg.jump(found))
-    does(alg.join(found, shared, stmt(ps.foldRight(miss)((q, otherwise) => taken(q, v, otherwise)(_ => jump)))))
+    val each = ps.foldRight(miss) { (q, otherwise) =>
+      val next = e.names.fresh("other")
+      does(alg.join(next, stmt(otherwise), stmt(taken(q, v, does(alg.jump(next)))(_ => jump))))
+    }
+    does(alg.join(found, shared, stmt(each)))
 
   private def constantOf(c: Datum): A = c match
     case Of("CUnit", _) => alg.unit

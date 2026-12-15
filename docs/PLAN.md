@@ -1,0 +1,188 @@
+# Plan: scaling FrFlow to larger code
+
+This plan follows from proving statements about code of scodec-bits and cats-kernel, and from reading 16 library
+jars (58,098 functions) with the front end. It lists the steps agreed or proposed since, in the order to take
+them. Each step says what changes, where, and when it is done. A step marked *not checked* rests on something
+that was not tried.
+
+Terms used below:
+
+- **outside definition**: a class, object, method or value that the code calls and FrFlow did not read.
+- **statement**: what is said of a definition (what a call of it returns, how it changes state). A proof that
+  uses a definition uses only its statement.
+- **total**: the code ends, and its result is right. **Partial**: if the code ends, its result is right.
+
+## What was found
+
+| # | finding | measured |
+|---|---|---|
+| 1 | The library of outside definitions is written by hand in Rocq, and two of its defaults make false statements provable. | `sumTwice`: JVM 6, proven 12. `sameFirst`: JVM false, proven true. |
+| 2 | A function has no statement that a caller can use: no rule for a call, no frame. | A loop over a view needed 3 extra hypotheses and 10 lines per write. |
+| 3 | A pattern with alternatives doubles the code per alternative. | 12 alternatives: 12,286 statements. |
+| 4 | The table of classes is built by one computation. | cats-kernel: 11.4 GB. |
+| 5 | Stepping through a function costs time quadratic in its length. | 90 statements: 42 s. |
+
+## Part A. Pattern alternatives (finding 3)
+
+**A1. One join point per alternative.** `NormalizePatterns.alternatives` names "try the remaining alternatives"
+once and jumps to it.
+
+- Status: applied in the working tree. `sbt test` passes, budgets show no new violation. `sbt rocqTest` is
+  running. Not committed.
+- Done when: `sbt rocqTest` passes and the change is committed.
+- Measured: 12 alternatives give 37 statements (before: 12,286).
+
+## Part B. Outside definitions: nothing has a meaning by default (finding 1)
+
+Every outside definition is in one of four states:
+
+| state | what gives the meaning | for what |
+|---|---|---|
+| primitive | a function in Rocq | arithmetic and comparison on `Int`, `Long`, `Char`, `Boolean`; arrays; `throw`; identity; building and taking apart `::`, `Some`, tuples |
+| read | its code, from TASTy | Scala libraries the code depends on |
+| stated | a statement written in Scala | the JDK, the Scala library |
+| unknown | nothing: a call of it is stuck | everything else |
+
+**B1. An unknown member is stuck.** In `Code/Outside.v`, a name with no signature becomes a module value only
+when the tree says it is an object or a package. Today any such name does, so `t._1` on a 5-tuple is read as an
+object named `scala.Tuple5._1`.
+
+- Needs: the front end records whether a name is an object, a `val` or a method. For the Scala library this is
+  read from its TASTy (*not checked*: reading that jar failed on one form of type; only symbols are needed).
+- Done when: the statement about `sameFirst` is no longer provable, and the tests pass.
+
+**B2. Collections by exact class.** In `Scala/Library.v`, `is_collection` matches the prefix
+`scala.collection`, so an `Iterator` is read as an immutable list. Replace the prefix with the list of classes
+the table is true of.
+
+- Done when: the statement "`sumTwice` gives 12" is no longer provable.
+
+**B3. Tuples of every arity.** Generate what `LibraryValues.product` writes by hand for 2 to 4.
+
+**B4. Test every entry of the library against the JVM.** One small Scala function per entry, run on the JVM,
+compared with what the model computes, as `OxRunSuite` does for Ox.
+
+- Done when: every entry of `Library.pure` has a test, and a wrong entry fails it.
+
+**B5. List the state of each outside definition a model uses.** A command prints, for a model, each outside
+definition its code calls and its state. What is stated and not proven is listed as an assumption.
+
+## Part C. Statements about outside definitions, written in Scala (finding 1)
+
+The Ox example already writes assumptions about JDK calls in Scala (`theCurrentScopeIsReadAndSet`,
+`.about(About.jdk)`), and the generated theorems take them as hypotheses. That covers claims about events only.
+
+**C1. Use such an assumption in a claim about a result.** A claim about `.result` or `.after` is proven with
+`total`, where an outside call is stuck (`Rules/Total.v` fixes `named` to none). The generator hands each
+assumption about an outside member to the rule for calls.
+
+- Done when: the proof about `Truthy.toIndex` uses a statement of `isWhitespace` written in Scala, with no
+  hypothesis written in Rocq.
+
+**C2. An outside object with state.** Generate the Rocq for a structure that is `provided`: a trait, its
+`Declaration`, and assumptions on its members. The model accepts this today; the Rocq is not generated.
+
+- Then: the records in `Scala/LibraryJdk.v` (`AtomicBoolean`, `Semaphore`) become statements in Scala, and
+  `Iterator`, `ArrayBuffer` and `StringBuilder` get statements.
+- Done when: `sumTwice` is proven to give 6.
+
+**C3. Terms for the types these statements speak of.** `Int`, `Long`, `Char`, arrays, and tuples above two are
+not readable today.
+
+**C4. Members that run a function they are given** (`map`, `foldLeft`, `foreach`). A statement cannot say what
+they return, because the function is code. Give each a model written as plain Scala, read from TASTy and run
+in place of the library's code, and test it against the real member on the JVM.
+
+- First: check that the front end can run one function in place of another (*not checked*).
+- Open: whether proofs through these models stay as short as today's `alone_map` and `alone_fold`.
+
+**C5. Read the code of Scala libraries a jar depends on.** A call from cats-core into cats-kernel
+(`Semigroup.combine`) is unknown today. Read the dependency's TASTy as the code's own.
+
+**C6. Reduce `Scala/Library*.v` to primitives.** After C2 to C4, remove from its 1,000 lines what is now stated
+or modelled in Scala.
+
+## Part D. One logic for code with a heap (finding 2)
+
+Target: one language of assertions (objects a thread owns, `∗`) with two judgments, and the rules for events.
+
+| judgment | says | for |
+|---|---|---|
+| total, one thread alone | the call ends, with this result and these objects | claims about what a member gives |
+| partial, any threads (`wpP`, exists) | if the call ends, the postcondition holds; no data race | invariants shared between threads |
+| events (`meets`, `leads`, exist) | what holds at each event of a call | claims as in Ox |
+
+**D1. Entering a method or a closure, as an equation between programs.** Move the facts behind
+`alone_method`, `alone_function`, `alone_overridden`, `alone_value`, `alone_init` and `alone_thunk` out of
+those rules into lemmas in `Code/`, so every logic uses them.
+
+**D2. One statement per function, on its call.** A function's triple is about `this.m(args)`. A caller uses it
+with the rule for a call (`wpc_call`) and the frame rule (`wpP_frame`).
+
+- Done when: a proof in `Sep/` calls a method of the code using only that method's triple.
+
+**D3. The total judgment in `Sep/`.** Defined from `Total.ends`:
+
+```coq
+Definition twpP (p : program A) (Φ : A -> iProp Σ) : iProp Σ :=
+  ∀ σ, interp σ ==∗ ∃ Q, ⌜ends p σ Q⌝ ∗ ∀ a σ', ⌜Q a σ'⌝ ==∗ interp σ' ∗ Φ a.
+```
+
+- Checked in a scratch file of 143 lines: the rules for a result, sequencing, a weaker postcondition, frame,
+  an operation, a call and a loop, and the theorem that a proof gives `ends p σ Q`.
+- To write: the rules of 12 operations, each with "a step exists" (250 to 300 lines); the statement rules
+  (about 200); `while` with a bound (about 40); the tactics (about 100). About 700 to 900 lines in all.
+- To fix: the scratch file uses the axiom `eq_rect_eq`; derive it from `classic`, as the library does.
+- Limit: a total proof cannot be reused in a proof about several threads. Today's `total` has the same limit.
+
+**D4. Prove the loop over a view again, in the new logic.** `View.foreach` of scodec-bits, with the triple
+sketched earlier.
+
+- Done when: the proof needs none of the hypotheses `keeps`, `fed_owned`, `own_made`.
+
+**D5. Remove `Rules/Triple.v`**, which no example proof uses, and update `docs/SEMANTICS.md` (sections 8 to
+11) and `docs/SEP-TUTORIAL.md`. The proofs of payments and links keep the `alone_*` rules; moving them is
+optional, since both logics end in the same `total`.
+
+## Part E. Size (findings 4 and 5): no design yet
+
+**E1. The table of classes.** Built by one `vm_compute`, it needs 11.4 GB for cats-kernel. Direction to try:
+build it for the classes a proof reaches, not for the whole jar.
+
+**E2. The cost of stepping.** D2 removes stepping through callees. Stepping through one long function stays
+quadratic; no fix is proposed yet.
+
+## Part F. Claims about events, on the same machine as triples (proposed, not agreed)
+
+Today the rules for events (`meets`, `leads`) are proven from a definition of an execution as a history that
+meets laws (`Code/Conforms.v`). No theorem relates that definition to the machine the triples are about.
+`docs/ONE-MACHINE.md` describes this gap.
+
+**F1. The machine records its events.** Each step gives the event it makes (a call made, a call ended, a
+field read or written), and the events so far are part of the state. This is step 1 of `docs/ONE-MACHINE.md`.
+
+**F2. One rule of `Meets.v`, derived from the partial judgment.** With the events in the state, "what a call
+did" is "what it added to the events": a postcondition. What holds at every event, also of a call that does
+not end, is an invariant. Try one rule (*not checked*).
+
+- Open: a caller from outside the code, who may call any method in any order (`docs/ONE-MACHINE.md`, 4.1).
+- Done when: the rule keeps its statement, so the proofs of Ox that use it stay as they are.
+
+**F3. Decide on the rest of `Meets.v`, and on `Live.v`.** Claims that something happens in time, among other
+threads, fit neither judgment of Part D. They keep rules of their own, proven on the machine's runs.
+
+## Order
+
+1. A1 (commit).
+2. B1, B2: they stop false proofs. Then B3, B4.
+3. C1, then C2 and C3.
+4. D1, D2, D3, D4, then D5.
+5. C4, C5, C6, B5.
+6. E1, E2, once D4 shows what a larger proof costs.
+7. F1, F2, F3, if Part F is agreed.
+
+## Decisions open
+
+- Authorisation to commit A1.
+- C4: models in Scala for members that run a function, or keep those members as primitives in Rocq.
+- D3 before or after the first proofs with D2 alone.
