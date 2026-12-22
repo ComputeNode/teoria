@@ -16,19 +16,22 @@ The design:
 6. **One judgment**, `ends`, proves what a program ends with, under any interpreter.
 7. **Two theorems** say that the runs under a tracing interpreter and the runs under the interpreter it was made
    from are the same runs.
+8. **One law of every history** is proven of every run under a tracing interpreter, for any number of threads in
+   any order: each call is begun once, and ends at most once, after it began.
 
-Each file compiles, none has an `Admitted` proof, and the only axiom used is functional extensionality (two
-functions that give the same result for every argument are equal).
+Each file compiles and none has an `Admitted` proof. The only axiom used is functional extensionality (two
+functions that give the same result for every argument are equal), and the law of histories uses no axiom.
 
 | File | Lines | What it holds |
 |---|---|---|
-| `Poc/Program.v` | 76 | values, operations, programs, `and_then` |
-| `Poc/Anf.v` | 154 | a small language, and the program each of its terms is |
-| `Poc/Interpreter.v` | 192 | the interpreter record, the plain and the tracing interpreter, the machine |
-| `Poc/Ends.v` | 157 | the judgment `ends`, its rules, what it means on the machine |
-| `Poc/Same.v` | 241 | traced runs and plain runs are the same runs |
-| `Poc/Examples.v` | 192 | three functions, proven under both interpreters |
-| `Poc/Axioms.v` | 12 | prints the axioms the main statements rest on |
+| `Poc/Program.v` | 78 | values, operations, programs, `and_then` |
+| `Poc/Anf.v` | 156 | a small language, and the program each of its terms is |
+| `Poc/Interpreter.v` | 202 | the interpreter record, the plain and the tracing interpreter, the machine |
+| `Poc/Ends.v` | 263 | the judgment `ends`, its rules, what it means on the machine |
+| `Poc/Same.v` | 243 | traced runs and plain runs are the same runs |
+| `Poc/Laws.v` | 410 | a law of every history, proven of every traced run |
+| `Poc/Examples.v` | 265 | four functions, proven under both interpreters |
+| `Poc/Axioms.v` | 17 | prints the axioms the main statements rest on |
 
 To check it, with Rocq 9 on the path:
 
@@ -54,10 +57,15 @@ own, listed here.
 - `list A`: `[]` is the empty list, `[a; b]` a list of two, `a :: l` (also `cons a l`) is `a` put before `l`, and
   `l ++ l'` is `l` followed by `l'`. `List.length l` is how many it holds. `nth_error l n` is `Some` of what is at
   place `n`, counted from 0, or `None` when the list is shorter.
-- `Forall2 R l l'`: the lists `l` and `l'` are as long as each other, and `R` holds of their elements one by one.
+- `In x l`: `x` is in the list `l`. `NoDup l`: nothing is in `l` two times. `Forall P l`: `P` holds of everything
+  in `l`. `Forall2 R l l'`: the lists `l` and `l'` are as long as each other, and `R` holds of their elements one
+  by one.
+- `map f l` applies `f` to everything in `l`. `flat_map f l` applies `f`, which gives a list each time, and joins
+  the lists. `seq 0 n` is the list `0, 1, ...` of `n` numbers. `length l` is `List.length l`. `pair t` is the
+  function that gives `(t, x)` of `x`.
 - `{| a := x; b := y |}`: a record whose field `a` is `x` and whose field `b` is `y`.
 - `Type` is the type of types. `Prop` is the type of statements. `forall`, `exists`, `/\`, `\/` and `->` are "for
-  every", "there is", "and", "or" and "implies".
+  every", "there is", "and", "or" and "implies". `False` is the statement that never holds, and `<>` is "is not".
 - `Definition` names a value. `Fixpoint` names a function that calls itself. `Inductive` lists the forms a value of
   a new type can have. `Record` is a type of values with named fields. `Lemma`, `Theorem` and `Corollary` state
   something proven; the text between `Proof.` and `Qed.` is its proof.
@@ -94,13 +102,16 @@ Inductive op : Type -> Type :=
   | WriteCell (r : nat) (v : val) : op unit
   (* a thread started, to call `f` with `args`: gives the thread *)
   | Spawn (f : string) (args : list val) : op tid
-  (* the end of a call of `f`, which gave `v`: a mark an interpreter may put in, with no effect *)
-  | CallEnded (f : string) (v : val) : op unit
+  (* the time: any whole number *)
+  | Clock : op Z
+  (* the end of the call numbered `c`, of `f`, which gave `v`: a mark an interpreter may put in, with no effect *)
+  | CallEnded (c : nat) (f : string) (v : val) : op unit
   (* code with no meaning: no interpreter gives it a step *)
   | Wrong (X : Type) (why : string) : op X.
 ```
 
-`CallEnded` is not written by code. An interpreter may put it into a program (section 3).
+`Clock` is the one operation here with more than one outcome: the time may be any whole number. `CallEnded` is not
+written by code. An interpreter may put it into a program, with the number it gave the call (section 3).
 
 A program that ends with a value of type `A`:
 
@@ -179,6 +190,7 @@ Inductive bound :=
   | Make (a : atom)
   | Read (a : atom)
   | Write (a b : atom)
+  | Now
   | CallOf (f : string) (args : list atom)
   | SpawnOf (f : string) (args : list atom).
 
@@ -189,8 +201,8 @@ Inductive term :=
   | While (condition body rest : term).
 ```
 
-- A `bound` is what a `Let` names: a primitive (`Add`, `Less`) applied to two atoms, a cell made, read or written, a
-  function called, or a thread started.
+- A `bound` is what a `Let` names: a primitive (`Add`, `Less`) applied to two atoms, a cell made, read or written,
+  the time (`Now`), a function called, or a thread started.
 - A `term` is a result (`Ret`), a computation named and then the rest (`Let`), a choice (`If`), or a loop and then
   the rest (`While`).
 
@@ -236,7 +248,8 @@ Definition apply_prim (p : prim) (x y : val) : option val :=
 ### The program a term is
 
 `run_bound e b` is the program of what a `Let` names. A primitive is computed and performs nothing. A cell made,
-read or written, and a thread started, are each one operation. A call is a `Call` with the function's name.
+read or written, the time, and a thread started, are each one operation. A call is a `Call` with the function's
+name.
 
 ```coq
 Definition run_bound (e : env) (b : bound) : prog val :=
@@ -262,6 +275,7 @@ Definition run_bound (e : env) (b : bound) : prog val :=
       | Some (VRef r), Some v => Perform (WriteCell r v) (fun _ => Done VUnit)
       | _, _ => wrong "a write to what is no cell"
       end
+  | Now => Perform Clock (fun n => Done (VInt n))
   | CallOf f args =>
       match values e args with
       | Some vs => Call f vs Done
@@ -348,7 +362,7 @@ Definition deposit : function := {|
 ```
 
 Called with the cell `r` and the amount `a`, it is this program. This block is Rocq's output for
-`body_of bank "deposit" [VRef r; VInt a]`, where `bank` is the table of the examples (section 7):
+`body_of bank "deposit" [VRef r; VInt a]`, where `bank` is the table of the examples (section 8):
 
 ```coq
 Perform (ReadCell r)
@@ -383,15 +397,16 @@ Call "deposit" [VRef r; VInt a]
 ```coq
 Record interpreter := {
   state : Type;
-  perform : forall X : Type, tid -> op X -> state -> option (X * state);
+  perform : forall X : Type, tid -> op X -> state -> X -> state -> Prop;
   call : tid -> string -> list val -> state -> prog val * state }.
 
-Arguments perform _ {X} _ _ _.
+Arguments perform _ {X} _ _ _ _ _.
 ```
 
 - `state` is what the interpreter keeps between steps. `state I` is the type of the states of the interpreter `I`.
-- `perform I t o σ` is what the operation `o`, performed by the thread `t` in the state `σ`, gives, with the state
-  after it. `None` means the operation has no step there. The `Arguments` line lets the type `X` be left out.
+- `perform I t o σ x σ'` says: the operation `o`, performed by the thread `t` in the state `σ`, may give `x` and
+  leave the state `σ'`. It is a relation, so an operation may have several outcomes, or none: then it has no step
+  there. The `Arguments` line lets the type `X` be left out.
 - `call I t f args σ` is the program a call of `f` by the thread `t` runs, with the state once the call has begun.
 
 ### The plain interpreter
@@ -418,38 +433,39 @@ Definition wrote (h : heap) (r : nat) (v : val) : heap :=
   {| cells := update (cells h) r v; threads := threads h |}.
 ```
 
-`do_op o h` is what the operation `o` gives in the heap `h`, with the heap after it.
+`does o h x h'` says: the operation `o`, in the heap `h`, may give `x` and leave the heap `h'`.
 
 ```coq
-Definition do_op {X : Type} (o : op X) (h : heap) : option (X * heap) :=
-  match o in op X return option (X * heap) with
-  | NewCell v => Some (List.length (cells h), {| cells := cells h ++ [v]; threads := threads h |})
-  | ReadCell r => match nth_error (cells h) r with Some v => Some (v, h) | None => None end
-  | WriteCell r v => match nth_error (cells h) r with Some _ => Some (tt, wrote h r v) | None => None end
-  | Spawn _ _ => Some (threads h, {| cells := cells h; threads := S (threads h) |})
-  | CallEnded _ _ => Some (tt, h)
-  | Wrong _ _ => None
+Definition does {X : Type} (o : op X) (h : heap) : X -> heap -> Prop :=
+  match o in op X return X -> heap -> Prop with
+  | NewCell v => fun r h' => r = List.length (cells h) /\ h' = {| cells := cells h ++ [v]; threads := threads h |}
+  | ReadCell r => fun v h' => nth_error (cells h) r = Some v /\ h' = h
+  | WriteCell r v => fun _ h' => nth_error (cells h) r <> None /\ h' = wrote h r v
+  | Spawn _ _ => fun u h' => u = threads h /\ h' = {| cells := cells h; threads := S (threads h) |}
+  | Clock => fun _ h' => h' = h
+  | CallEnded _ _ _ => fun _ h' => h' = h
+  | Wrong _ _ => fun _ _ => False
   end.
 ```
 
 A new cell goes at the end of the list, and its place is the length of the list before it. A read or a write of a
-place with no cell has no step. A `Spawn` gives the count of threads as the new thread's number. The mark
-`CallEnded` changes nothing.
+place with no cell has no outcome. A `Spawn` gives the count of threads as the new thread's number. `Clock` may
+give any whole number. The mark `CallEnded` changes nothing.
 
-The plain interpreter of the code `C`: an operation does what `do_op` says, and a call runs the body of the
+The plain interpreter of the code `C`: an operation does what `does` says, and a call runs the body of the
 function called.
 
 ```coq
 Definition plain (C : code) : interpreter := {|
   state := heap;
-  perform := fun X _ o h => do_op o h;
+  perform := fun X _ o h x h' => does o h x h';
   call := fun _ f args h => (body_of C f args, h) |}.
 ```
 
 ### The tracing interpreter
 
 An `event` is one thing a thread did. A `history` is the events in the order they happened, each with the thread
-that did it.
+that did it. The beginning and the end of a call carry the call's number.
 
 ```coq
 Inductive event :=
@@ -457,10 +473,22 @@ Inductive event :=
   | WasRead (r : nat) (v : val)                      (* the cell at `r` read, holding `v` *)
   | Written (r : nat) (v : val)                      (* `v` written to the cell at `r` *)
   | Spawned (f : string) (args : list val) (u : tid) (* the thread `u` started, to call `f` *)
-  | Began (f : string) (args : list val)             (* a call of `f` begun *)
-  | Ended (f : string) (v : val).                    (* a call of `f` ended, giving `v` *)
+  | Timed (n : Z)                                    (* the time asked, which was `n` *)
+  | Began (c : nat) (f : string) (args : list val)   (* the call numbered `c`, of `f`, begun *)
+  | Ended (c : nat) (f : string) (v : val).          (* the call numbered `c`, of `f`, ended, giving `v` *)
 
 Definition history := list (tid * event).
+```
+
+`begun past` is the numbers of the calls the history `past` has the beginning of. `answered past` is the numbers
+of the calls it has the end of.
+
+```coq
+Definition begun (past : history) : list nat :=
+  flat_map (fun te => match snd te with Began c _ _ => [c] | _ => [] end) past.
+
+Definition answered (past : history) : list nat :=
+  flat_map (fun te => match snd te with Ended c _ _ => [c] | _ => [] end) past.
 ```
 
 `event_of o x` is the event of the operation `o`, which gave `x`. `seen t o x` is what that operation, performed by
@@ -473,7 +501,8 @@ Definition event_of {X : Type} (o : op X) : X -> option event :=
   | ReadCell r => fun v => Some (WasRead r v)
   | WriteCell r v => fun _ => Some (Written r v)
   | Spawn f args => fun u => Some (Spawned f args u)
-  | CallEnded f v => fun _ => Some (Ended f v)
+  | Clock => fun n => Some (Timed n)
+  | CallEnded c f v => fun _ => Some (Ended c f v)
   | Wrong _ _ => fun _ => None
   end.
 
@@ -481,30 +510,27 @@ Definition seen {X : Type} (t : tid) (o : op X) (x : X) : history :=
   match event_of o x with Some e => [(t, e)] | None => [] end.
 ```
 
-`ended f v` is the mark of the end of a call of `f` that gave `v`, as a program: it performs `CallEnded f v` and
-ends with `v`.
+`ended c f v` is the mark of the end of the call numbered `c`, of `f`, that gave `v`, as a program: it performs
+`CallEnded c f v` and ends with `v`.
 
 ```coq
-Definition ended (f : string) (v : val) : prog val := Perform (CallEnded f v) (fun _ => Done v).
+Definition ended (c : nat) (f : string) (v : val) : prog val := Perform (CallEnded c f v) (fun _ => Done v).
 
 Definition tracing (I : interpreter) : interpreter := {|
   state := (state I * history)%type;
-  perform := fun X t o s =>
-    match perform I t o (fst s) with
-    | Some (x, σ) => Some (x, (σ, snd s ++ seen t o x))
-    | None => None
-    end;
+  perform := fun X t o s x s' => perform I t o (fst s) x (fst s') /\ snd s' = snd s ++ seen t o x;
   call := fun t f args s =>
     let (p, σ) := call I t f args (fst s) in
-    (and_then p (ended f), (σ, snd s ++ [(t, Began f args)])) |}.
+    let c := List.length (begun (snd s)) in
+    (and_then p (ended c f), (σ, snd s ++ [(t, Began c f args)])) |}.
 ```
 
-`tracing I` keeps `I`'s state and a history. It asks `I` what each operation does and what each call runs, so it
+`tracing I` keeps `I`'s state and a history. It asks `I` what each operation may do and what each call runs, so it
 knows nothing of cells or of the code.
 
-Two points of the definition matter.
+Three points of the definition matter.
 
-**An operation and its event are one step.** `perform` returns the new state of `I` and the longer history
+**An operation and its event are one step.** `perform` relates the new state of `I` and the longer history
 together. No other thread can step between an operation and its record, so the order of the history is the order in
 which the operations happened.
 
@@ -512,17 +538,21 @@ which the operations happened.
 rest of the caller's program, joined by `and_then`. When the function's program ends, `and_then (Done v) k` is `k v`
 by computation: no step lies between the function's last step and the caller's next one, and nothing in the run
 shows that a call ended. So `tracing I` runs, instead of the function's program `p`, the program
-`and_then p (ended f)`: `p`, then the operation `CallEnded f v`, where `v` is what `p` gave. Performing that
-operation is a step, and `perform` records it as `Ended f v`.
+`and_then p (ended c f)`: `p`, then the operation `CallEnded c f v`, where `v` is what `p` gave. Performing that
+operation is a step, and `perform` records it as `Ended c f v`.
+
+**A call's number is in its mark.** The number of a call is how many calls the history has the beginning of. The
+mark put after the function's program carries that number, so the end of the call is recorded with it. The
+interpreter keeps no stack of calls: the marks left in a thread's program are the calls the thread is in.
 
 The plain interpreter puts in no mark, so a plain run has no extra steps.
 
 The mark is an operation like any other, so an interpreter must say what it does. `skips_marks I` says that under
-`I` it does nothing. The plain interpreter meets it. Both are in `Poc/Ends.v`.
+`I` it has one outcome, which changes nothing. The plain interpreter meets it. Both are in `Poc/Ends.v`.
 
 ```coq
 Definition skips_marks (I : interpreter) : Prop :=
-  forall t f v σ, perform I t (CallEnded f v) σ = Some (tt, σ).
+  forall t c f v σ x σ', perform I t (CallEnded c f v) σ x σ' <-> σ' = σ.
 
 Lemma plain_skips_marks (C : code) : skips_marks (plain C).
 ```
@@ -548,23 +578,21 @@ Definition started {X : Type} (o : op X) : X -> list thread :=
   end.
 ```
 
-`step I e σ` is one step of the thread `e` in the state `σ` under the interpreter `I`: the thread after it, the
-state after it, and the threads it started. It is `None` for a thread that cannot step.
+`step I e σ e' σ' new` says: the thread `e`, in the state `σ` under the interpreter `I`, may take one step to `e'`,
+leaving the state `σ'` and starting the threads `new`. It holds of nothing for a thread that cannot step.
 
 ```coq
-Definition step (I : interpreter) (e : thread) (σ : state I) : option (thread * state I * list thread) :=
+Definition step (I : interpreter) (e : thread) (σ : state I) (e' : thread) (σ' : state I)
+    (new : list thread) : Prop :=
   match e with
-  | Finished _ _ => None
+  | Finished _ _ => False
   | Running t p =>
       match p with
-      | Done v => Some (Finished t v, σ, [])
-      | Perform o k =>
-          match perform I t o σ with
-          | Some (x, σ') => Some (Running t (k x), σ', started o x)
-          | None => None
-          end
-      | Loop body s k => Some (Running t (unfold_loop body s k), σ, [])
-      | Call f args k => let (p', σ') := call I t f args σ in Some (Running t (and_then p' k), σ', [])
+      | Done v => e' = Finished t v /\ σ' = σ /\ new = []
+      | Perform o k => exists x, perform I t o σ x σ' /\ e' = Running t (k x) /\ new = started o x
+      | Loop body s k => e' = Running t (unfold_loop body s k) /\ σ' = σ /\ new = []
+      | Call f args k =>
+          let (p', σ1) := call I t f args σ in e' = Running t (and_then p' k) /\ σ' = σ1 /\ new = []
       end
   end.
 ```
@@ -579,7 +607,7 @@ Definition config (I : interpreter) : Type := (list thread * state I)%type.
 
 Inductive moves (I : interpreter) : config I -> config I -> Prop :=
   | move before e after σ e' σ' new :
-      step I e σ = Some (e', σ', new) ->
+      step I e σ e' σ' new ->
       moves I (before ++ e :: after, σ) (before ++ e' :: after ++ new, σ').
 
 Inductive reaches (I : interpreter) : config I -> config I -> Prop :=
@@ -592,14 +620,16 @@ There is one machine. The interpreter is its parameter.
 ## 5. Proving what a program ends with (`Poc/Ends.v`)
 
 `ends I t p σ Q` says: the program `p`, run by the thread `t` alone from the state `σ` under `I`, ends, and the
-value and the state it ends with meet `Q`.
+value and the state it ends with meet `Q`, whatever its operations give.
 
 ```coq
 Inductive ends (I : interpreter) (t : tid) {A : Type} : prog A -> state I -> (A -> state I -> Prop) -> Prop :=
   | ends_done a σ Q :
       Q a σ -> ends I t (Done a) σ Q
-  | ends_perform X (o : op X) k σ x σ' Q :
-      perform I t o σ = Some (x, σ') -> started o x = [] -> ends I t (k x) σ' Q ->
+  | ends_perform X (o : op X) k σ Q :
+      (exists x σ', perform I t o σ x σ') ->
+      (forall x σ', perform I t o σ x σ' -> started o x = []) ->
+      (forall x σ', perform I t o σ x σ' -> ends I t (k x) σ' Q) ->
       ends I t (Perform o k) σ Q
   | ends_loop S B (body : S -> prog (S + B)) s k σ Q :
       ends I t (unfold_loop body s k) σ Q -> ends I t (Loop body s k) σ Q
@@ -608,8 +638,21 @@ Inductive ends (I : interpreter) (t : tid) {A : Type} : prog A -> state I -> (A 
       ends I t (Call f args k) σ Q.
 ```
 
-There is one rule for each form of program, so a proof follows the code. Three more rules are proven from them,
-for every interpreter.
+There is one rule for each form of program, so a proof follows the code. The rule for an operation has three
+premises: the operation has some outcome; no outcome starts a thread; and after every outcome the rest of the
+program ends meeting `Q`.
+
+More rules are proven from these, for every interpreter.
+
+For an operation with one outcome:
+
+```coq
+Lemma ends_perform_one (I : interpreter) (t : tid) {A X : Type} (o : op X) (k : X -> prog A) σ x σ'
+    (Q : A -> state I -> Prop) :
+  perform I t o σ x σ' -> (forall y σ'', perform I t o σ y σ'' -> y = x /\ σ'' = σ') ->
+  started o x = [] -> ends I t (k x) σ' Q ->
+  ends I t (Perform o k) σ Q.
+```
 
 What a program ends with meets everything that follows from `Q`:
 
@@ -649,28 +692,68 @@ Theorem ends_reaches (I : interpreter) (t : tid) (p : prog val) σ (Q : val -> s
   ends I t p σ Q -> exists v σ', reaches I ([Running t p], σ) ([Finished t v], σ') /\ Q v σ'.
 ```
 
-Under a tracing interpreter the state is a pair, and `Q` may speak of the history. Two rules say what a step adds
-to it. They are proven from the rules above; they are not new rules of `ends`. In them, `past` is the history so
-far.
+Under a tracing interpreter the state is a pair, and `Q` may speak of the history. These rules say what a step
+adds to it. They are proven from the rules above; they are not new rules of `ends`. In them, `past` is the history
+so far.
 
 ```coq
-Lemma ends_perform_traced (I : interpreter) (t : tid) {A X : Type} (o : op X) (k : X -> prog A) σ past x σ'
+Lemma ends_perform_traced (I : interpreter) (t : tid) {A X : Type} (o : op X) (k : X -> prog A) σ past
     (Q : A -> state (tracing I) -> Prop) :
-  perform I t o σ = Some (x, σ') -> started o x = [] ->
-  ends (tracing I) t (k x) (σ', past ++ seen t o x) Q ->
+  (exists x σ', perform I t o σ x σ') ->
+  (forall x σ', perform I t o σ x σ' -> started o x = []) ->
+  (forall x σ', perform I t o σ x σ' -> ends (tracing I) t (k x) (σ', past ++ seen t o x) Q) ->
+  ends (tracing I) t (Perform o k) (σ, past) Q.
+
+Lemma ends_perform_one_traced (I : interpreter) (t : tid) {A X : Type} (o : op X) (k : X -> prog A) σ past
+    x σ' (Q : A -> state (tracing I) -> Prop) :
+  perform I t o σ x σ' -> (forall y σ'', perform I t o σ y σ'' -> y = x /\ σ'' = σ') ->
+  started o x = [] -> ends (tracing I) t (k x) (σ', past ++ seen t o x) Q ->
   ends (tracing I) t (Perform o k) (σ, past) Q.
 
 Lemma ends_call_traced (I : interpreter) (t : tid) {A : Type} f args (k : val -> prog A) σ past p σ'
     (Q : A -> state (tracing I) -> Prop) :
   skips_marks I ->
   call I t f args σ = (p, σ') ->
-  ends (tracing I) t p (σ', past ++ [(t, Began f args)])
-    (fun v s => ends (tracing I) t (k v) (fst s, snd s ++ [(t, Ended f v)]) Q) ->
+  ends (tracing I) t p (σ', past ++ [(t, Began (length (begun past)) f args)])
+    (fun v s => ends (tracing I) t (k v) (fst s, snd s ++ [(t, Ended (length (begun past)) f v)]) Q) ->
   ends (tracing I) t (Call f args k) (σ, past) Q.
 ```
 
-The second reads: the beginning of the call is added to the history, the function's program runs, the end of the
-call is added with what it gave, and then the rest of the caller runs.
+The last reads: the beginning of the call is added to the history with its number, the function's program runs,
+the end of the call is added with the same number and what it gave, and then the rest of the caller runs.
+
+For the operations of the plain interpreter, and of the tracing interpreter over it, the examples use these:
+
+```coq
+Lemma ends_read (C : code) (t : tid) {A : Type} (r : nat) (k : val -> prog A) (h : heap) (v : val)
+    (Q : A -> heap -> Prop) :
+  nth_error (cells h) r = Some v -> ends (plain C) t (k v) h Q ->
+  ends (plain C) t (Perform (ReadCell r) k) h Q.
+
+Lemma ends_write (C : code) (t : tid) {A : Type} (r : nat) (v old : val) (k : unit -> prog A) (h : heap)
+    (Q : A -> heap -> Prop) :
+  nth_error (cells h) r = Some old -> ends (plain C) t (k tt) (wrote h r v) Q ->
+  ends (plain C) t (Perform (WriteCell r v) k) h Q.
+
+Lemma ends_clock (C : code) (t : tid) {A : Type} (k : Z -> prog A) (h : heap) (Q : A -> heap -> Prop) :
+  (forall n, ends (plain C) t (k n) h Q) -> ends (plain C) t (Perform Clock k) h Q.
+
+Lemma ends_read_traced (C : code) (t : tid) {A : Type} (r : nat) (k : val -> prog A) (h : heap)
+    (past : history) (v : val) (Q : A -> heap * history -> Prop) :
+  nth_error (cells h) r = Some v -> ends (tracing (plain C)) t (k v) (h, past ++ [(t, WasRead r v)]) Q ->
+  ends (tracing (plain C)) t (Perform (ReadCell r) k) (h, past) Q.
+
+Lemma ends_write_traced (C : code) (t : tid) {A : Type} (r : nat) (v old : val) (k : unit -> prog A)
+    (h : heap) (past : history) (Q : A -> heap * history -> Prop) :
+  nth_error (cells h) r = Some old ->
+  ends (tracing (plain C)) t (k tt) (wrote h r v, past ++ [(t, Written r v)]) Q ->
+  ends (tracing (plain C)) t (Perform (WriteCell r v) k) (h, past) Q.
+
+Lemma ends_clock_traced (C : code) (t : tid) {A : Type} (k : Z -> prog A) (h : heap) (past : history)
+    (Q : A -> heap * history -> Prop) :
+  (forall n, ends (tracing (plain C)) t (k n) (h, past ++ [(t, Timed n)]) Q) ->
+  ends (tracing (plain C)) t (Perform Clock k) (h, past) Q.
+```
 
 ## 6. Traced runs and plain runs are the same runs (`Poc/Same.v`)
 
@@ -686,8 +769,8 @@ Inductive marked {A : Type} : prog A -> prog A -> Prop :=
       (forall b, marked (kT b) (k b)) -> marked (Loop body s kT) (Loop body s k)
   | marked_call f args kT k :
       (forall v, marked (kT v) (k v)) -> marked (Call f args kT) (Call f args k)
-  | marked_mark f v kT p :
-      marked (kT tt) p -> marked (Perform (CallEnded f v) kT) p.
+  | marked_mark c f v kT p :
+      marked (kT tt) p -> marked (Perform (CallEnded c f v) kT) p.
 ```
 
 A traced thread matches a plain one (`related_thread`) when both are the same thread and the traced one runs the
@@ -703,7 +786,8 @@ Definition related {I : interpreter} (cT : config (tracing I)) (c : config I) : 
   Forall2 related_thread (fst cT) (fst c) /\ fst (snd cT) = snd c.
 ```
 
-For any interpreter `I` that meets `skips_marks`, and any number of threads:
+For any interpreter `I` that meets `skips_marks`, any number of threads, and operations with any number of
+outcomes:
 
 ```coq
 Theorem traced_run_is_run (I : interpreter) (Skips : skips_marks I) (cT cT' : config (tracing I))
@@ -738,10 +822,131 @@ Corollary plain_result_has_trace (I : interpreter) (Skips : skips_marks I) (t : 
   exists past, reaches (tracing I) ([Running t p], (σ, [])) ([Finished t v], (σ', past)).
 ```
 
-## 7. Examples (`Poc/Examples.v`)
+## 7. A law of every history (`Poc/Laws.v`)
 
-The code is three functions: `deposit` (section 2); `twice`, which calls `deposit` two times; `count`, a loop that
-calls `deposit` with 1 until the account holds a limit. `bank` is the table that holds them.
+The law says of a history: no number is given to two calls; no call ends two times; and a call that ends was begun
+earlier, by the same thread, of the same function.
+
+```coq
+Definition calls_answered_once (past : history) : Prop :=
+  NoDup (begun past) /\
+  NoDup (answered past) /\
+  forall before t c f v after,
+    past = before ++ (t, Ended c f v) :: after -> exists args, In (t, Began c f args) before.
+```
+
+It is proven of the history of every run under `tracing I`, and not of chosen examples. The proof needs to say
+which calls a thread is in. That is read from the thread's program: `pending p cs` says that the marks the program
+`p` still performs are those of the calls `cs`, each with its number and its function, in that order, whatever its
+operations give. `is_mark o` says whether the operation `o` is a mark.
+
+```coq
+Definition is_mark {X : Type} (o : op X) : bool :=
+  match o with CallEnded _ _ _ => true | _ => false end.
+
+Inductive pending (A : Type) : prog A -> list (nat * string) -> Prop :=
+  | pending_done a : pending A (Done a) []
+  | pending_perform X (o : op X) k cs :
+      is_mark o = false -> (forall x, pending A (k x) cs) -> pending A (Perform o k) cs
+  | pending_mark c f v k cs :
+      pending A (k tt) cs -> pending A (Perform (CallEnded c f v) k) ((c, f) :: cs)
+  | pending_loop S B (body : S -> prog (S + B)) s k cs :
+      (forall s', pending (S + B) (body s') []) -> (forall b, pending A (k b) cs) ->
+      pending A (Loop body s k) cs
+  | pending_call f args k cs :
+      (forall v, pending A (k v) cs) -> pending A (Call f args k) cs.
+
+Arguments pending {A} p cs.
+```
+
+The law needs one thing of the interpreter: what a call runs has no mark of its own (`clean_calls`). The plain
+interpreter meets it, because the program of a term has none.
+
+```coq
+Definition clean_calls (I : interpreter) : Prop :=
+  forall t f args σ, pending (fst (call I t f args σ)) [].
+
+Lemma denote_clean (t : term) : forall e : env, pending (denote e t) [].
+
+Lemma plain_clean_calls (C : code) : clean_calls (plain C).
+```
+
+A `debt` is a mark a thread still has to perform: the thread, and the call's number and function. `owes e D` says
+the thread `e` has the marks `D` to perform: those of its program, or none when it has finished.
+
+```coq
+Definition debt : Type := (tid * (nat * string))%type.
+
+Definition owed (t : tid) (cs : list (nat * string)) : list debt := map (pair t) cs.
+
+Inductive owes : thread -> list debt -> Prop :=
+  | owes_running t p cs : pending p cs -> owes (Running t p) (owed t cs)
+  | owes_finished t v : owes (Finished t v) [].
+```
+
+`good past D` is what holds, at every point of a run, of the history `past` and the marks `D` that all the threads
+still have to perform:
+
+```coq
+Record good (past : history) (D : list debt) : Prop := {
+  numbered : begun past = seq 0 (length (begun past));
+  distinct : NoDup (answered past ++ map (fun d => fst (snd d)) D);
+  owed_begun : forall t c f, In (t, (c, f)) D -> exists args, In (t, Began c f args) past;
+  ended_begun : forall before t c f v after,
+    past = before ++ (t, Ended c f v) :: after -> exists args, In (t, Began c f args) before;
+  begun_covered : forall t c f args,
+    In (t, Began c f args) past -> In c (answered past) \/ In (t, (c, f)) D }.
+```
+
+- `numbered`: the calls begun are numbered 0, 1, 2 and on, in the order they began.
+- `distinct`: the calls that ended and the calls of the marks still to perform are all different.
+- `owed_begun`: a mark still to perform is of a call its thread began.
+- `ended_begun`: a call that ended was begun earlier, by the same thread, of the same function.
+- `begun_covered`: a call that was begun has ended, or its thread has its mark still to perform.
+
+It holds of the empty history with no mark. Each kind of step keeps it: a step that is neither the beginning nor
+the end of a call changes neither side; the beginning of a call adds its event and its mark; the end of a call adds
+its event and performs its mark (the lemmas `good_other`, `good_began`, `good_ended` and `step_keeps` of the file).
+
+The law, of every run that starts from threads with no mark to perform and an empty history, for any interpreter
+that meets `clean_calls`, any number of threads, and any order of their steps:
+
+```coq
+Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I) (l : list thread)
+    (σ : state I) (c' : config (tracing I)) :
+  Forall (fun e => owes e []) l ->
+  reaches (tracing I) (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
+```
+
+And when every thread has finished, every call that was begun has ended:
+
+```coq
+Theorem finished_calls_answered (I : interpreter) (Clean : clean_calls I) (l : list thread)
+    (σ : state I) (c' : config (tracing I)) :
+  Forall (fun e => owes e []) l ->
+  reaches (tracing I) (l, (σ, [])) c' ->
+  (forall e, In e (fst c') -> exists t v, e = Finished t v) ->
+  forall t c f args, In (t, Began c f args) (snd (snd c')) -> In c (answered (snd (snd c'))).
+```
+
+For any code under the plain interpreter, and for a thread that is to call a function:
+
+```coq
+Corollary code_calls_answered_once (C : code) (l : list thread) (h : heap)
+    (c' : config (tracing (plain C))) :
+  Forall (fun e => owes e []) l ->
+  reaches (tracing (plain C)) (l, (h, [])) c' -> calls_answered_once (snd (snd c')).
+
+Lemma call_owes_nothing (t : tid) (f : string) (args : list val) : owes (Running t (Call f args Done)) [].
+```
+
+Neither theorem uses an axiom.
+
+## 8. Examples (`Poc/Examples.v`)
+
+The code is four functions: `deposit` (section 2); `twice`, which calls `deposit` two times; `count`, a loop that
+calls `deposit` with 1 until the account holds a limit; `stamp`, which writes the time to an account. `bank` is the
+table that holds them.
 
 ```coq
 Definition twice : function := {|
@@ -762,10 +967,18 @@ Definition count_body : term :=
 
 Definition count : function := {| params := ["account"; "limit"]; body := count_body |}.
 
+Definition stamp : function := {|
+  params := ["account"];
+  body :=
+    Let "now" Now
+   (Let "written" (Write (Var "account") (Var "now"))
+   (Ret (Var "now"))) |}.
+
 Definition bank : code := fun f =>
   if String.eqb f "deposit" then Some deposit
   else if String.eqb f "twice" then Some twice
   else if String.eqb f "count" then Some count
+  else if String.eqb f "stamp" then Some stamp
   else None.
 ```
 
@@ -782,11 +995,15 @@ Lemma holds_wrote (h : heap) (r : nat) (old v : val) : holds h r old -> holds (w
 | `deposit_adds` | `plain bank` | gives `n + a`; the heap is the old one with `n + a` written |
 | `twice_adds` | `plain bank` | gives `n + a + a`; the account holds it |
 | `count_fills` | `plain bank` | from an account not above the limit: gives the limit; the account holds it |
+| `stamp_writes` | `plain bank` | gives some whole number; the account holds it |
 | `deposit_trace` | `tracing (plain bank)` | as `deposit_adds`, and the history grows by the four events of a deposit |
 | `twice_trace` | `tracing (plain bank)` | gives `n + a + a`, and the history grows by ten events, in order |
+| `stamp_trace` | `tracing (plain bank)` | the history grows by four events, with the time that was given |
 | `twice_history` | the machine, traced | every traced run of `twice` that finishes has exactly that history |
 | `twice_runs_traced` | the machine, traced | a traced run of `twice` that finishes exists |
 | `twice_adds_when_traced` | the machine, traced | `twice_adds` holds of every traced run |
+| `two_threads_answered_once` | the machine, traced, two threads | the law of section 7 holds of every run |
+| `two_threads_all_answered` | the machine, traced, two threads | when both have finished, every call has ended |
 
 ### Under the plain interpreter
 
@@ -796,21 +1013,20 @@ Lemma deposit_adds (t : tid) (r : nat) (n a : Z) (h : heap) :
   ends (plain bank) t (Call "deposit" [VRef r; VInt a] Done) h
     (fun v h' => v = VInt (n + a) /\ h' = wrote h r (VInt (n + a))).
 Proof.
-  intros H. unfold holds in H. eapply ends_call; [reflexivity |]. cbn.
-  eapply ends_perform; [cbn; rewrite H; reflexivity | reflexivity |]. cbn.
-  eapply ends_perform; [cbn; rewrite H; reflexivity | reflexivity |]. cbn.
+  intros H. eapply ends_call; [reflexivity |]. cbn.
+  eapply ends_read; [exact H |]. cbn.
+  eapply ends_write; [exact H |]. cbn.
   apply ends_done. split; reflexivity.
 Qed.
 ```
 
 The proof, line by line:
 
-1. Take the premise as `H`, as the equation it stands for (`nth_error (cells h) r = Some (VInt n)`). Use the rule
-   for a call, `ends_call`: `reflexivity` finds by computation what the interpreter's `call` gives, and `cbn`
-   computes the body of `deposit` into its program.
-2. Use the rule for an operation, `ends_perform`, for the read. Its first premise is what `perform` gives, found
-   with `H`. Its second is that the operation starts no thread. `cbn` computes what is left of the program.
-3. The same for the write.
+1. Take the premise as `H`. Use the rule for a call, `ends_call`: `reflexivity` finds by computation what the
+   interpreter's `call` gives, and `cbn` computes the body of `deposit` into its program.
+2. Use the rule for a read, `ends_read`, with `H` for what the cell holds. `cbn` computes what is left of the
+   program.
+3. Use the rule for a write, `ends_write`.
 4. The program has ended (`ends_done`), and the value and the heap are as claimed.
 
 `twice_adds` uses `deposit_adds` two times, through `ends_call_then`. It does not look inside `deposit`.
@@ -842,27 +1058,43 @@ Lemma count_fills (t : tid) (r : nat) (n limit : Z) (h : heap) :
     (fun v h' => v = VInt limit /\ holds h' r (VInt limit)).
 ```
 
-### Under the tracing interpreter
-
-`deposit_events t r n a` is what a deposit of `a` by the thread `t`, to the account at `r` which held `n`, adds to
-the history.
+`stamp` performs `Clock`, which may give any whole number. Its statement is of every outcome: the result is some
+whole number `n`, and the account holds that same `n`.
 
 ```coq
-Definition deposit_events (t : tid) (r : nat) (n a : Z) : history :=
-  [ (t, Began "deposit" [VRef r; VInt a]);
+Lemma stamp_writes (t : tid) (r : nat) (old : val) (h : heap) :
+  holds h r old ->
+  ends (plain bank) t (Call "stamp" [VRef r] Done) h
+    (fun v h' => exists n, v = VInt n /\ h' = wrote h r (VInt n)).
+Proof.
+  intros H. eapply ends_call; [reflexivity |]. cbn.
+  apply ends_clock. intros n. cbn.
+  eapply ends_write; [exact H |]. cbn.
+  apply ends_done. exists n. split; reflexivity.
+Qed.
+```
+
+### Under the tracing interpreter
+
+`deposit_events t c r n a` is what a deposit of `a` by the thread `t`, to the account at `r` which held `n`, adds
+to the history, as the call numbered `c`.
+
+```coq
+Definition deposit_events (t : tid) (c r : nat) (n a : Z) : history :=
+  [ (t, Began c "deposit" [VRef r; VInt a]);
     (t, WasRead r (VInt n));
     (t, Written r (VInt (n + a)));
-    (t, Ended "deposit" (VInt (n + a))) ].
+    (t, Ended c "deposit" (VInt (n + a))) ].
 
 Lemma deposit_trace (t : tid) (r : nat) (n a : Z) (h : heap) (past : history) :
   holds h r (VInt n) ->
   ends (tracing (plain bank)) t (Call "deposit" [VRef r; VInt a] Done) (h, past)
-    (fun v s => v = VInt (n + a) /\ s = (wrote h r (VInt (n + a)), past ++ deposit_events t r n a)).
+    (fun v s => v = VInt (n + a) /\
+                s = (wrote h r (VInt (n + a)), past ++ deposit_events t (length (begun past)) r n a)).
 Proof.
-  intros H. unfold holds in H.
-  eapply ends_call_traced; [apply plain_skips_marks | reflexivity |]. cbn.
-  eapply ends_perform_traced; [cbn; rewrite H; reflexivity | reflexivity |]. cbn.
-  eapply ends_perform_traced; [cbn; rewrite H; reflexivity | reflexivity |]. cbn.
+  intros H. eapply ends_call_traced; [apply plain_skips_marks | reflexivity |]. cbn.
+  eapply ends_read_traced; [exact H |]. cbn.
+  eapply ends_write_traced; [exact H |]. cbn.
   apply ends_done. cbn. apply ends_done. split; [reflexivity |].
   unfold deposit_events. rewrite <- !app_assoc. reflexivity.
 Qed.
@@ -871,24 +1103,48 @@ Qed.
 The proof has the steps of `deposit_adds`, with the rules for a tracing interpreter. The last line puts the history
 in the form of the statement.
 
-`twice_trace` is proven from `deposit_trace`, used two times. It does not look inside `deposit`.
+`twice_trace` is proven from `deposit_trace`, used two times. It does not look inside `deposit`. The calls are
+numbered in the order they began: `twice` first, then each deposit.
 
 ```coq
 Lemma twice_trace (t : tid) (r : nat) (n a : Z) (h : heap) (past : history) :
   holds h r (VInt n) ->
   ends (tracing (plain bank)) t (Call "twice" [VRef r; VInt a] Done) (h, past)
     (fun v s => v = VInt (n + a + a) /\
-                snd s = past ++ [(t, Began "twice" [VRef r; VInt a])]
-                             ++ deposit_events t r n a
-                             ++ deposit_events t r (n + a) a
-                             ++ [(t, Ended "twice" (VInt (n + a + a)))]).
+                snd s = past ++ [(t, Began (length (begun past)) "twice" [VRef r; VInt a])]
+                             ++ deposit_events t (S (length (begun past))) r n a
+                             ++ deposit_events t (S (S (length (begun past)))) r (n + a) a
+                             ++ [(t, Ended (length (begun past)) "twice" (VInt (n + a + a)))]).
 Proof.
   intros H. eapply ends_call_traced; [apply plain_skips_marks | reflexivity |]. cbn.
   eapply ends_call_then; [apply deposit_trace; exact H |]. intros v s [-> ->]. cbn.
   eapply ends_call_then; [apply deposit_trace; eapply holds_wrote; exact H |]. intros v s [-> ->]. cbn.
   apply ends_done. cbn. apply ends_done. split; [reflexivity |]. cbn.
-  rewrite <- !app_assoc. reflexivity.
+  rewrite begun_deposit, begun_one_more, <- !app_assoc. reflexivity.
 Qed.
+```
+
+`begun_deposit` and `begun_one_more`, used in its last line, count the calls of a history:
+
+```coq
+Lemma begun_one_more (past : history) (t : tid) (c : nat) (f : string) (args : list val) :
+  length (begun (past ++ [(t, Began c f args)])) = S (length (begun past)).
+
+Lemma begun_deposit (past : history) (t : tid) (c r : nat) (n a : Z) :
+  length (begun (past ++ deposit_events t c r n a)) = S (length (begun past)).
+```
+
+The history of a stamp has the time that was given, whichever it was:
+
+```coq
+Lemma stamp_trace (t : tid) (r : nat) (old : val) (h : heap) (past : history) :
+  holds h r old ->
+  ends (tracing (plain bank)) t (Call "stamp" [VRef r] Done) (h, past)
+    (fun v s => exists n, v = VInt n /\
+                snd s = past ++ [ (t, Began (length (begun past)) "stamp" [VRef r]);
+                                  (t, Timed n);
+                                  (t, Written r (VInt n));
+                                  (t, Ended (length (begun past)) "stamp" (VInt n)) ]).
 ```
 
 ### Of runs of the machine
@@ -899,9 +1155,9 @@ Qed.
 Theorem twice_history (t u : tid) (r : nat) (n a : Z) (h : heap) (v : val) (s : heap * history) :
   holds h r (VInt n) ->
   reaches (tracing (plain bank)) ([Running t (Call "twice" [VRef r; VInt a] Done)], (h, [])) ([Finished u v], s) ->
-  snd s = [(t, Began "twice" [VRef r; VInt a])]
-            ++ deposit_events t r n a ++ deposit_events t r (n + a) a
-            ++ [(t, Ended "twice" (VInt (n + a + a)))].
+  snd s = [(t, Began 0 "twice" [VRef r; VInt a])]
+            ++ deposit_events t 1 r n a ++ deposit_events t 2 r (n + a) a
+            ++ [(t, Ended 0 "twice" (VInt (n + a + a)))].
 
 Theorem twice_runs_traced (t : tid) (r : nat) (n a : Z) (h : heap) :
   holds h r (VInt n) ->
@@ -923,7 +1179,33 @@ Proof.
 Qed.
 ```
 
-## 8. How this compares with a tagless final interpreter
+### Two threads
+
+Two threads work on one account: one calls `twice`, the other `stamp`. Their steps may come in any order, and what
+the account holds at the end depends on the order and on the time. Nothing here says what they come to. The law of
+section 7 holds of every run all the same, and so does its second part once both have finished.
+
+```coq
+Theorem two_threads_answered_once (r : nat) (a : Z) (h : heap) (c' : config (tracing (plain bank))) :
+  reaches (tracing (plain bank))
+    ([Running 0 (Call "twice" [VRef r; VInt a] Done); Running 1 (Call "stamp" [VRef r] Done)], (h, [])) c' ->
+  calls_answered_once (snd (snd c')).
+Proof.
+  apply code_calls_answered_once. repeat constructor; apply call_owes_nothing.
+Qed.
+
+Theorem two_threads_all_answered (r : nat) (a : Z) (h : heap) (c' : config (tracing (plain bank))) :
+  reaches (tracing (plain bank))
+    ([Running 0 (Call "twice" [VRef r; VInt a] Done); Running 1 (Call "stamp" [VRef r] Done)], (h, [])) c' ->
+  (forall e, In e (fst c') -> exists t v, e = Finished t v) ->
+  forall t c f args, In (t, Began c f args) (snd (snd c')) -> In c (answered (snd (snd c'))).
+Proof.
+  apply finished_calls_answered; [apply plain_clean_calls |].
+  repeat constructor; apply call_owes_nothing.
+Qed.
+```
+
+## 9. How this compares with a tagless final interpreter
 
 In the tagless final style, an interpreter is a record of operations over a result type `F`, a program is a
 function that works for every such record, and a new interpreter can be made from an existing one.
@@ -941,26 +1223,27 @@ a function from an interpreter to a result. There are two reasons.
 - Proofs. The rules of `ends` and the relation `marked` go by the form of a program. A function has no form to go
   by.
 
-## 9. What this does not show
+## 10. What this does not show
 
-- **An operation here has one outcome.** `perform` is a function. In the library an operation may have several
-  outcomes. `perform` would become a relation; `tracing` would be built the same way; `ends` would have to hold for
-  every outcome. This was not tried.
-- **`ends` is for one thread alone.** Its rule for operations needs `started o x = []`, so it does not cover a
-  `Spawn`. Of several threads, only section 6 is proven. No example has two threads.
-- **Nothing waits.** There is `Spawn`, and no join, lock or blocking operation.
-- **No general laws of histories.** The examples prove exact histories. A law of every history, such as "each
-  `Began` of a call that returns is followed by its `Ended`", is neither stated nor proven. The library's events
-  rules rest on such laws (`Code/Conforms.v`).
+- **One law, not the library's ten.** The law of section 7 is one of the laws the library's events rules rest on
+  (`Code/Conforms.v`). The others are not stated here.
+- **An event does not say which call it happened in.** The library's events do. Here that can be read from the
+  history (the last call the thread began and has not ended), or the tracing interpreter can keep it. Neither was
+  tried.
 - **No types.** Nothing says that an argument is of its parameter's type, which the library's laws about calls do
-  say.
-- **The mark is in the one type of operations.** Code could perform `CallEnded` itself; `denote` never produces it.
-  Separate types for code's operations and an interpreter's own were not tried.
+  say. A tracing interpreter that stopped on a wrong type would no longer have the same runs as the plain one, so
+  those laws need a premise that the code is well typed.
+- **`ends` is for one thread alone.** Its rule for operations needs that no outcome starts a thread, so it does not
+  cover a `Spawn`. Of several threads, sections 6 and 7 are proven, and nothing about results.
+- **Nothing waits.** There is `Spawn`, and no join, lock or blocking operation.
+- **The mark is in the one type of operations.** Code could perform `CallEnded` itself; `denote` never produces it,
+  and section 7 needs that (`clean_calls`). Separate types for code's operations and an interpreter's own were not
+  tried.
 - **`tracing (tracing I)` is not covered** by section 6: `tracing I` records the mark, so it does not meet
   `skips_marks`.
 - **The language is small.** No exceptions, objects, classes or library calls; five forms of value.
 
-## 10. Where each part stands in the library today
+## 11. Where each part stands in the library today
 
 | Here | In `modules/proof/rocq/FrFlow` today |
 |---|---|
@@ -968,16 +1251,16 @@ a function from an interpreter to a result. There are two reasons.
 | `interpreter`, `plain`, `step` | `Jvm/Machine.v`: one fixed meaning of operations and of calls, in the machine |
 | `ends` | `Rules/Total.v` (`ends`, `total`), for that one machine |
 | `tracing`, `Same.v` | `Bridge/`: a second machine with a stack of calls per thread, and a proof about its events |
-| `event`, `history` | `Code/Conforms.v`: events and the laws of a history |
+| `event`, `history`, `Laws.v` | `Code/Conforms.v`: events and the laws of a history |
 
 In the library, the machine that the result proofs are about and the machine that produces events are two
 machines, written separately. Here they are one machine under two interpreters, and the second interpreter is made
 from the first.
 
-## 11. What to decide next
+## 12. What to decide next
 
 1. Whether the library's machine takes an interpreter record as here, with calls answered by the interpreter.
-2. Whether `perform` is a relation, for operations with several outcomes.
-3. Where the mark of a call's end lives: in the one type of operations, as here, or in a type of its own.
-4. Which laws of histories are stated once for every `tracing I`, and proven once.
-5. Whether proofs about events are made with `ends` under `tracing I`, as `twice_trace`, or from those laws.
+2. Where the mark of a call's end lives: in the one type of operations, as here, or in a type of its own.
+3. How the laws about types are stated: with a premise that the code is well typed, or only of runs where every
+   check passes.
+4. Whether proofs about events are made with `ends` under `tracing I`, as `twice_trace`, or from the laws.

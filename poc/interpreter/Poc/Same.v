@@ -26,8 +26,8 @@ Inductive marked {A : Type} : prog A -> prog A -> Prop :=
       (forall b, marked (kT b) (k b)) -> marked (Loop body s kT) (Loop body s k)
   | marked_call f args kT k :
       (forall v, marked (kT v) (k v)) -> marked (Call f args kT) (Call f args k)
-  | marked_mark f v kT p :
-      marked (kT tt) p -> marked (Perform (CallEnded f v) kT) p.
+  | marked_mark c f v kT p :
+      marked (kT tt) p -> marked (Perform (CallEnded c f v) kT) p.
 
 (** A program is itself with no mark put in. *)
 Lemma marked_refl {A : Type} (p : prog A) : marked p p.
@@ -50,8 +50,8 @@ Qed.
 
 (** What a traced call runs, and then marked code, is what the plain call runs and then the plain code,
     with marks put in. *)
-Lemma marked_called {A : Type} (f : string) (p : prog val) (kT k : val -> prog A) :
-  (forall v, marked (kT v) (k v)) -> marked (and_then (and_then p (ended f)) kT) (and_then p k).
+Lemma marked_called {A : Type} (c : nat) (f : string) (p : prog val) (kT k : val -> prog A) :
+  (forall v, marked (kT v) (k v)) -> marked (and_then (and_then p (ended c f)) kT) (and_then p k).
 Proof.
   intros Hk. rewrite and_then_assoc. apply marked_and_then; [apply marked_refl |].
   intros v. cbn. apply marked_mark. apply Hk.
@@ -85,21 +85,22 @@ Definition related {I : interpreter} (cT : config (tracing I)) (c : config I) : 
 Lemma traced_step (I : interpreter) (Skips : skips_marks I) (eT e eT' : thread) (σ σ' : state I)
     (past past' : history) (new : list thread) :
   related_thread eT e ->
-  step (tracing I) eT (σ, past) = Some (eT', (σ', past'), new) ->
+  step (tracing I) eT (σ, past) eT' (σ', past') new ->
   (related_thread eT' e /\ σ' = σ /\ new = []) \/
-  (exists e', step I e σ = Some (e', σ', new) /\ related_thread eT' e').
+  (exists e', step I e σ e' σ' new /\ related_thread eT' e').
 Proof.
-  intros Rel. destruct Rel as [t pT p M | t v]; [| discriminate].
-  destruct M; cbn.
-  - intros E. injection E as <- <- <- <-. right. eexists. split; [reflexivity | constructor].
-  - destruct (perform I t o σ) as [[x σ1] |]; [| discriminate].
-    intros E. injection E as <- <- <- <-. right. eexists. split; [reflexivity |]. constructor. auto.
-  - intros E. injection E as <- <- <- <-. right. eexists. split; [reflexivity |].
+  intros Rel. destruct Rel as [t pT p M | t v]; [| intros []].
+  destruct M as [a | X o kT k Hk | S B body s kT k Hk | f args kT k Hk | c f v kT p M]; cbn.
+  - intros (-> & E & ->). injection E as -> ->. right. eexists. split; [cbn; auto | constructor].
+  - intros (x & [Does _] & -> & ->). cbn in Does. right. exists (Running t (k x)).
+    split; [cbn; eauto | constructor; auto].
+  - intros (-> & E & ->). injection E as -> ->. right. eexists. split; [cbn; auto |].
     constructor. apply marked_turn. assumption.
   - destruct (call I t f args σ) as [q σ1]. cbn.
-    intros E. injection E as <- <- <- <-. right. eexists. split; [reflexivity |].
+    intros (-> & E & ->). injection E as -> ->. right. eexists. split; [cbn; auto |].
     constructor. apply marked_called. assumption.
-  - rewrite Skips. intros E. injection E as <- <- <- <-. left. repeat split. constructor. assumption.
+  - intros ([] & [Does _] & -> & ->). cbn in Does. apply Skips in Does. left.
+    repeat split; [constructor; assumption | assumption].
 Qed.
 
 (** A move of the traced machine is no move or one move of the plain machine it matches. *)
@@ -142,28 +143,29 @@ Lemma past_marks (I : interpreter) (Skips : skips_marks I) (t : tid) (pT p : pro
   exists pT' past',
     reaches (tracing I) (before ++ Running t pT :: after, (σ, past))
                         (before ++ Running t pT' :: after, (σ, past')) /\
-    forall e' σ' new, step I (Running t p) σ = Some (e', σ', new) ->
-      exists eT' past'', step (tracing I) (Running t pT') (σ, past') = Some (eT', (σ', past''), new) /\
+    forall e' σ' new, step I (Running t p) σ e' σ' new ->
+      exists eT' past'', step (tracing I) (Running t pT') (σ, past') eT' (σ', past'') new /\
                          related_thread eT' e'.
 Proof.
-  intros M. induction M; intros before after σ past.
+  intros M. induction M as [a | X o kT k Hk _ | S B body s kT k Hk _ | f args kT k Hk _ | c f v kT p M IH];
+    intros before after σ past.
   - exists (Done a), past. split; [apply reaches_refl |]. cbn.
-    intros e' σ' new E. injection E as <- <- <-. do 2 eexists. split; [reflexivity | constructor].
+    intros e' σ' new (-> & -> & ->). do 2 eexists. split; [auto | constructor].
   - exists (Perform o kT), past. split; [apply reaches_refl |]. cbn.
-    intros e' σ' new. destruct (perform I t o σ) as [[x σ1] |]; [| discriminate].
-    intros E. injection E as <- <- <-. do 2 eexists. split; [reflexivity |]. constructor. auto.
+    intros e' σ' new (x & Does & -> & ->). exists (Running t (kT x)), (past ++ seen t o x).
+    split; [exists x; auto | constructor; auto].
   - exists (Loop body s kT), past. split; [apply reaches_refl |]. cbn.
-    intros e' σ' new E. injection E as <- <- <-. do 2 eexists. split; [reflexivity |].
+    intros e' σ' new (-> & -> & ->). do 2 eexists. split; [auto |].
     constructor. apply marked_turn. assumption.
   - exists (Call f args kT), past. split; [apply reaches_refl |]. cbn.
     intros e' σ' new. destruct (call I t f args σ) as [q σ1]. cbn.
-    intros E. injection E as <- <- <-. do 2 eexists. split; [reflexivity |].
+    intros (-> & -> & ->). do 2 eexists. split; [auto |].
     constructor. apply marked_called. assumption.
-  - destruct (IHM before after σ (past ++ [(t, Ended f v)])) as (pT' & past' & R & Next).
+  - destruct (IH before after σ (past ++ [(t, Ended c f v)])) as (pT' & past' & R & Next).
     exists pT', past'. split; [| exact Next]. eapply reaches_first; [| exact R].
     replace (before ++ Running t (kT tt) :: after)
       with (before ++ Running t (kT tt) :: after ++ []) by (rewrite app_nil_r; reflexivity).
-    constructor. cbn. rewrite Skips. reflexivity.
+    constructor. cbn. exists tt. split; [| auto]. split; [apply Skips; reflexivity | reflexivity].
 Qed.
 
 (** A move of the plain machine is a run of the traced machine that matches it. *)
@@ -174,7 +176,7 @@ Proof.
   destruct cT as [lT [σ0 past]]. cbn in Threads, State. subst σ0.
   apply Forall2_app_inv_r in Threads. destruct Threads as (beforeT & restT & Hbefore & Hrest & ->).
   inversion Hrest as [| eT ? afterT ? He Hafter]; subst.
-  destruct He as [t pT p Hmarked | t v]; [| discriminate].
+  destruct He as [t pT p Hmarked | t v]; [| destruct Hstep].
   destruct (past_marks I Skips t pT p Hmarked beforeT afterT σ past) as (pT' & past' & R & Next).
   destruct (Next _ _ _ Hstep) as (eT' & past'' & HstepT & Rel).
   exists (beforeT ++ eT' :: afterT ++ new, (σ', past'')). split.

@@ -31,8 +31,10 @@ Inductive op : Type -> Type :=
   | WriteCell (r : nat) (v : val) : op unit
   (* a thread started, to call `f` with `args`: gives the thread *)
   | Spawn (f : string) (args : list val) : op tid
-  (* the end of a call of `f`, which gave `v`: a mark an interpreter may put in, with no effect *)
-  | CallEnded (f : string) (v : val) : op unit
+  (* the time: any whole number *)
+  | Clock : op Z
+  (* the end of the call numbered `c`, of `f`, which gave `v`: a mark an interpreter may put in, with no effect *)
+  | CallEnded (c : nat) (f : string) (v : val) : op unit
   (* code with no meaning: no interpreter gives it a step *)
   | Wrong (X : Type) (why : string) : op X.
 

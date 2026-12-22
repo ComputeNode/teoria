@@ -20,13 +20,14 @@ Inductive atom :=
 (** Arithmetic and comparison on whole numbers. *)
 Inductive prim := Add | Less.
 
-(** What a `Let` names: a primitive applied, a cell made, read or written, a function called, a thread
-    started. *)
+(** What a `Let` names: a primitive applied, a cell made, read or written, the time, a function called, a
+    thread started. *)
 Inductive bound :=
   | Prim (p : prim) (a b : atom)
   | Make (a : atom)
   | Read (a : atom)
   | Write (a b : atom)
+  | Now
   | CallOf (f : string) (args : list atom)
   | SpawnOf (f : string) (args : list atom).
 
@@ -94,6 +95,7 @@ Definition run_bound (e : env) (b : bound) : prog val :=
       | Some (VRef r), Some v => Perform (WriteCell r v) (fun _ => Done VUnit)
       | _, _ => wrong "a write to what is no cell"
       end
+  | Now => Perform Clock (fun n => Done (VInt n))
   | CallOf f args =>
       match values e args with
       | Some vs => Call f vs Done

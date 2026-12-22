@@ -4,5 +4,6 @@ Poc/Anf.v
 Poc/Interpreter.v
 Poc/Ends.v
 Poc/Same.v
+Poc/Laws.v
 Poc/Examples.v
 Poc/Axioms.v
