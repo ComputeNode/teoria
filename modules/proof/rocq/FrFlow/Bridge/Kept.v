@@ -112,7 +112,7 @@ Lemma oprun_started (t : tid) (nxt : nat) (X : Type) (o : op X) (σ σ' : state)
   oprun t nxt o σ = Did x σ' -> was_started σ u -> was_started σ' u.
 Proof.
   intros H Hu. destruct o; cbn in H; unfold waiting in H; crack H;
-    try exact Hu; try (apply started_clear; exact Hu);
+    try exact Hu; try (apply started_clear; exact Hu); try (apply started_terminate; exact Hu);
     try (destruct Hu as (thr & Hthr & Hs); unfold was_started, set_th, set_obj, set_ext; cbn [s_th]; unfold upd;
          match goal with |- context [Nat.eq_dec u ?k] => destruct (Nat.eq_dec u k) as [-> |] end;
          [| exists thr; auto]).
@@ -147,7 +147,7 @@ Lemma oprun_objects (t : tid) (nxt : nat) (X : Type) (o : op X) (σ σ' : state)
   oprun t nxt o σ = Did x σ' -> s_obj σ r = Some (cls, fs) -> exists fs', s_obj σ' r = Some (cls, fs').
 Proof.
   intros H Hr. destruct o; cbn in H; unfold waiting, clear_intr in H; crack H; cbn;
-    try (exists fs; exact Hr);
+    try (exists fs; exact Hr); try (exists fs; unfold terminate; destruct (s_th σ t); exact Hr);
     try (unfold upd; match goal with |- context [Nat.eq_dec r ?k] => destruct (Nat.eq_dec r k) as [-> |] end;
          [| exists fs; exact Hr]).
   all: try congruence.

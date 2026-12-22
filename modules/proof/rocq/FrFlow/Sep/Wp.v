@@ -238,7 +238,7 @@ Section logic.
 
   (** A step that touches no state: one turn of a loop, a call of a closure. Each gives a later. *)
   Lemma wp_pure_step t (p p' : program mres) E Ψ :
-    (∀ σ e' σ' started, Machine.step program_of named (Running t p) σ e' σ' started →
+    (∀ σ e' σ' started, Machine.step (Machine.plain program_of) named (Running t p) σ e' σ' started →
        e' = Running t p' ∧ σ' = σ ∧ started = []) →
     ▷ WP (Running t p' : thread) @ MaybeStuck; E {{ Ψ }} ⊢ WP (Running t p : thread) @ MaybeStuck; E {{ Ψ }}.
   Proof.
@@ -251,7 +251,7 @@ Section logic.
   (** Weakest precondition of a program, call: a call of a closure is one step, then the program of the closure. *)
   Lemma wpP_call t c arg E Φ : ▷ wpP t (program_of c arg) E Φ ⊢ wpP t (Call c arg Done) E Φ.
   Proof.
-    iIntros "H" (k Ψ) "K". simpl. iApply wp_pure_step; [by intros ???? (-> & -> & ->) |].
+    iIntros "H" (k Ψ) "K". simpl. iApply wp_pure_step; [intros ???? Hs; cbn in Hs; by destruct Hs as (-> & -> & ->) |].
     iNext. iApply "H". done.
   Qed.
 
@@ -268,7 +268,8 @@ Section logic.
   Lemma wpP_call_then {A} t c arg (k : mres → program A) E Φ :
     ▷ wpP t (and_then (program_of c arg) k) E Φ ⊢ wpP t (Call c arg k) E Φ.
   Proof.
-    iIntros "H" (k' Ψ) "K". simpl. iApply wp_pure_step; [by intros ???? (-> & -> & ->) |].
+    iIntros "H" (k' Ψ) "K". simpl.
+    iApply wp_pure_step; [intros ???? Hs; cbn in Hs; by destruct Hs as (-> & -> & ->) |].
     iNext. rewrite -and_then_assoc. by iApply "H".
   Qed.
 
@@ -290,7 +291,7 @@ Section logic.
 
   (** Such an operation runs no program the machine is told of for a label. *)
   Lemma unnamed_runs {X} t (o : Machine.op code obj X) (k : X → program mres) e' σ σ' started :
-    unnamed o → ¬ runs_named named t o k e' σ σ' started.
+    unnamed o → ¬ runs_named (Machine.plain program_of) named t o k e' σ σ' started.
   Proof. destruct o; simpl; try tauto. destruct r; simpl; tauto. Qed.
 
   (** An operation: whatever the machine lets it do, the logic's account of the state is made good again, each
@@ -298,7 +299,7 @@ Section logic.
       call named by its label alone may be shown from the state. *)
   Lemma wpP_op_in {X} t (o : Machine.op code obj X) E Φ :
     (∀ σ, jvm_interp σ ={E,∅}=∗ ⌜unnamed o⌝ ∗ ▷ ∀ x σ', ⌜opstep t o σ x σ'⌝ ={∅,E}=∗
-       jvm_interp σ' ∗ ([∗ list] e ∈ forked program_of σ o, WP (e : thread) @ MaybeStuck; ⊤ {{ _, True }}) ∗
+       jvm_interp σ' ∗ ([∗ list] e ∈ Machine.started o x, WP (e : thread) @ MaybeStuck; ⊤ {{ _, True }}) ∗
        Φ x)
     ⊢ wpP t (Perform o Done) E Φ.
   Proof.
@@ -314,7 +315,7 @@ Section logic.
   Lemma wpP_op {X} t (o : Machine.op code obj X) E Φ :
     unnamed o →
     (∀ σ, jvm_interp σ ={E,∅}=∗ ▷ ∀ x σ', ⌜opstep t o σ x σ'⌝ ={∅,E}=∗
-       jvm_interp σ' ∗ ([∗ list] e ∈ forked program_of σ o, WP (e : thread) @ MaybeStuck; ⊤ {{ _, True }}) ∗
+       jvm_interp σ' ∗ ([∗ list] e ∈ Machine.started o x, WP (e : thread) @ MaybeStuck; ⊤ {{ _, True }}) ∗
        Φ x)
     ⊢ wpP t (Perform o Done) E Φ.
   Proof.

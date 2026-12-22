@@ -1248,19 +1248,21 @@ a function from an interpreter to a result. There are two reasons.
 | Here | In `modules/proof/rocq/FrFlow` today |
 |---|---|
 | `prog`, `and_then` | `Jvm/Prog.v`, the same four forms |
-| `interpreter`, `plain`, `step` | `Jvm/Machine.v`: one fixed meaning of operations and of calls, in the machine |
-| `ends` | `Rules/Total.v` (`ends`, `total`), for that one machine |
-| `tracing`, `Same.v` | `Bridge/`: a second machine with a stack of calls per thread, and a proof about its events |
-| `event`, `history`, `Laws.v` | `Code/Conforms.v`: events and the laws of a history |
+| `interpreter`, `plain`, `step` | `Jvm/Machine.v`: the same record, the plain interpreter of the JVM, the machine over any interpreter |
+| `tracing` | `Jvm/Tracing.v`: made of any interpreter, as here |
+| `Same.v` | `Jvm/Same.v`: the same two theorems, of the library's machine |
+| `ends` | `Rules/Total.v` (`ends`, `total`), of the plain interpreter only |
+| `Laws.v` | `Jvm/Laws.v`: the same law, of the library's machine. The ten laws of `Code/Conforms.v` are not yet proven of these histories; `Bridge/` proves them of a second machine |
 
-In the library, the machine that the result proofs are about and the machine that produces events are two
-machines, written separately. Here they are one machine under two interpreters, and the second interpreter is made
-from the first.
+The library's machine now has the shape of this one: thread start and thread end are operations, so the machine
+reads and changes no state itself. What is left in the library from before is `Bridge/`, a second machine written
+separately, whose events the events rules use. It goes when the laws of `Code/Conforms.v` are proven of the
+histories of `tracing`.
 
 ## 12. What to decide next
 
-1. Whether the library's machine takes an interpreter record as here, with calls answered by the interpreter.
-2. Where the mark of a call's end lives: in the one type of operations, as here, or in a type of its own.
-3. How the laws about types are stated: with a premise that the code is well typed, or only of runs where every
+1. How the laws about types are stated: with a premise that the code is well typed, or only of runs where every
    check passes.
-4. Whether proofs about events are made with `ends` under `tracing I`, as `twice_trace`, or from the laws.
+2. Whether proofs about events are made with `ends` under `tracing I`, as `twice_trace`, or from the laws.
+3. Where the mark of a call's end lives: in the one type of operations, as here and in the library, or in a type
+   of its own.

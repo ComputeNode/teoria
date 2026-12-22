@@ -272,7 +272,7 @@ FrFlow's Rocq library (`modules/proof/rocq/FrFlow`), by what each directory is a
 | directory | what it holds |
 |---|---|
 | `Scala/` | the trees read from TASTy, the table of what they define, the values of a run, and what the JDK and Scala's library do |
-| `Jvm/` | the program a call runs (`Prog.v`), the machine that runs programs (`Machine.v`), a data race (`Races.v`) |
+| `Jvm/` | the program a call runs (`Prog.v`), the machine that runs programs with an interpreter (`Machine.v`), the interpreter that keeps a history (`Tracing.v`, `Same.v`, `Laws.v`), a data race (`Races.v`) |
 | `Code/` | what an execution of code is (`Naming.v`, `Conforms.v`, `Outside.v`), what its classes have (`Classes.v`), code as statements and the program each is (`Anf.v`), what each operation of a statement does (`Prims.v`), and an execution written out and shown to be one (`WitnessWritten.v`, `WitnessGoes.v`, `Witness.v`) |
 | `Rules/` | the rules a proof of a claim uses: the facts about executions they start from (`WalkBasics.v`), a call from one moment to a later one (`WalkCalls.v`), the step of the code (`Walk.v`), what holds at each event of a call (`Meets.v`) and the tactics that apply its rules (`Logic.v`), what a call does in time (`Live.v`), the execution in which nothing happens (`Rest.v`) |
 | `Bridge/` | that a run of the machine is an execution of the code (`Executed.v`: `machine_conforms`) |

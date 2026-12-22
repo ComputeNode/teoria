@@ -491,7 +491,7 @@ Section rules.
       thread must (`wp_thread`); the starter learns it was started. *)
   Lemma wp_thread_start t u c E Φ :
     thread_is u c TNew -∗
-    ▷ (thread_is u c TStarted -∗ WP (Running u (program_of c VUnit) : thread) @ MaybeStuck; ⊤ {{ _, True }}) -∗
+    ▷ (thread_is u c TStarted -∗ WP (Running u thread_main : thread) @ MaybeStuck; ⊤ {{ _, True }}) -∗
     ▷ (started u -∗ Φ (inr tt)) -∗
     wpp t (Perform (ThreadStart u) Done) E Φ.
   Proof.
@@ -500,7 +500,7 @@ Section rules.
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' Hop).
     simpl in Hop. rewrite Hu in Hop. destruct Hop as [-> ->].
     iMod (interp_thread_start _ u c i with "Hσ Hth") as "($ & Hth & #Hstarted)"; [done |].
-    iMod "Hclose" as "_". iModIntro. simpl. rewrite Hu. simpl.
+    iMod "Hclose" as "_". iModIntro. simpl.
     iSplitL "Hfork Hth"; [iSplit; [by iApply "Hfork" | done] | by iApply "HΦ"].
   Qed.
 
@@ -532,19 +532,57 @@ Section rules.
     - iSplitL "Hσ"; [by iApply interp_clear |]. iSplit; [done |]. by iDestruct "HΦ" as "[_ $]".
   Qed.
 
-  (** A thread: it holds itself, runs its program, and at its end gives itself up; that it has ended is then
-      a fact. *)
-  Lemma wp_thread t c (p : program mres) (Ψ : final → iProp Σ) :
-    wpp t p ⊤ (λ r, thread_is t c TStarted ∗ (ended t ={⊤}=∗ Ψ (t, r)))
-    ⊢ WP (Running t p : thread) @ MaybeStuck; ⊤ {{ Ψ }}.
+  (** Weakest precondition, thread body: a started thread that holds itself reads what it was made to run. *)
+  Lemma wp_thread_body t c E Φ :
+    thread_is t c TStarted -∗ ▷ (thread_is t c TStarted -∗ Φ c) -∗ wpp t (Perform ThreadBody Done) E Φ.
   Proof.
-    iIntros "H". rewrite -{2}(and_then_done p). iApply "H". iIntros (r) "[Hth HΨ]".
-    iApply wp_lift_step; [done |]. iIntros (σ ns κs nt) "Hσ".
+    iIntros "Hth HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
+    iDestruct (interp_thread with "Hσ Hth") as %(i & Hu).
+    iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' Hop).
+    simpl in Hop. rewrite Hu in Hop. destruct Hop as [-> ->].
+    iMod "Hclose" as "_". iModIntro. simpl. iFrame "Hσ". iSplit; [done |]. by iApply "HΦ".
+  Qed.
+
+  (** Weakest precondition, thread exit: a started thread, given up by who holds it, ends; that it has ended is
+      a fact from then on. *)
+  Lemma wp_thread_exit t c E Φ :
+    thread_is t c TStarted -∗ ▷ (ended t -∗ Φ tt) -∗ wpp t (Perform ThreadExit Done) E Φ.
+  Proof.
+    iIntros "Hth HΦ". iApply wpP_op; [done |]. iIntros (σ) "Hσ".
+    iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose !>" (x σ' Hop). simpl in Hop. subst σ'.
+    iMod (interp_thread_exit with "Hσ Hth") as "[$ #He]". iMod "Hclose" as "_". iModIntro. simpl.
+    iSplit; [done |]. destruct x. by iApply "HΦ".
+  Qed.
+
+  (** A thread whose program is done has ended with what the program gave. *)
+  Lemma wp_done t r (Ψ : final → iProp Σ) :
+    Ψ (t, r) ⊢ WP (Running t (Done r) : thread) @ MaybeStuck; ⊤ {{ Ψ }}.
+  Proof.
+    iIntros "HΨ". iApply wp_lift_step; [done |]. iIntros (σ ns κs nt) "Hσ".
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose".
     iSplit; [done |]. iIntros "!>" (e2 σ2 efs κ κs' -> [_ (-> & -> & ->)]) "_".
-    iMod (interp_thread_exit with "Hσ Hth") as "[$ #He]". iMod "Hclose" as "_".
-    iMod ("HΨ" with "He") as "HΨ". iModIntro. simpl. iSplit; [| done].
+    iMod "Hclose" as "_". iModIntro. simpl. iFrame "Hσ". iSplit; [| done].
     by iApply (wp_value _ _ _ (Ended t r) (t, r)).
+  Qed.
+
+  (** A started thread: it holds itself, calls what it was made to run, and at the end of that gives itself up;
+      that it has ended is then a fact. *)
+  Lemma wp_thread t c (Ψ : final → iProp Σ) :
+    thread_is t c TStarted -∗
+    ▷ (thread_is t c TStarted -∗
+       wpp t (program_of c VUnit) ⊤ (λ r, thread_is t c TStarted ∗ (ended t ={⊤}=∗ Ψ (t, r)))) -∗
+    WP (Running t thread_main : thread) @ MaybeStuck; ⊤ {{ Ψ }}.
+  Proof.
+    iIntros "Hth H".
+    iAssert (wpp t thread_main ⊤ (λ r, |={⊤}=> Ψ (t, r)))%I with "[Hth H]" as "W".
+    { unfold thread_main.
+      iApply (wpP_then _ _ t (Perform ThreadBody Done)
+                (λ c0, Call c0 VUnit (λ r, Perform ThreadExit (λ _, Done r)))).
+      iApply (wp_thread_body with "Hth"). iIntros "!> Hth".
+      iApply wpP_call_then. iNext. iApply wpP_then. iApply (wpP_wand with "(H Hth)"). iIntros (r) "[Hth HΨ]".
+      iApply (wpP_then _ _ t (Perform ThreadExit Done) (λ _, Done r)).
+      iApply (wp_thread_exit with "Hth"). iIntros "!> He". iApply wpP_done. by iApply "HΨ". }
+    rewrite -(and_then_done thread_main). iApply "W". iIntros (r) ">HΨ". by iApply wp_done.
   Qed.
 
 End rules.

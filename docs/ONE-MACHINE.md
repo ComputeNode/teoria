@@ -1,9 +1,12 @@
 # Proposal: one machine that records what it does
 
-**Status: a proposal. Nothing in it is implemented.** It is step 6 of the restructuring ("design D, then
-decide"). It describes what the library has today, what would replace it, what that would cost, and what is not
-known yet. No part of it was prototyped; the sizes are line counts of today's files, and every estimate of
-work is an estimate.
+**Status: a proposal, written before the machine took an interpreter.** Since then the first part of it is in
+the library in another form: the machine **A** of section 1 runs with an interpreter (`Jvm/Machine.v`), the
+tracing interpreter made of any interpreter records operations and the beginning and end of calls
+(`Jvm/Tracing.v`), and the two have the same runs (`Jvm/Same.v`). `docs/SEMANTICS.md`, section 1.4, describes
+it. The machine **B** and `Bridge/` are as this document describes them; the laws of **C** are not yet proven of
+the tracing interpreter's histories. The sizes below are line counts of the files as they were, and every
+estimate of work is an estimate.
 
 `docs/SEMANTICS.md` describes the library as it is. This document uses its words: **code**, **statement**,
 **program**, and **the machine**.

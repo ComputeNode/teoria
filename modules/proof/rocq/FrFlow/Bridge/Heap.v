@@ -91,6 +91,7 @@ Lemma oprun_effect (t : tid) (nxt : nat) (X : Type) (o : op X) (σ σ' : state) 
 Proof.
   intros H. destruct o; cbn [op_effect].
   all: try (cbn in H; unfold waiting, clear_intr in H; crack H; intros r0; reflexivity).
+  all: try (cbn in H; injection H as _ <-; intros r0; unfold terminate; destruct (s_th σ t); reflexivity).
   - cbn in H. destruct (s_obj σ nxt) eqn:E; [discriminate H |]. injection H as <- <-.
     split; [exact E | apply changed_set].
   - cbn in H. destruct (s_obj σ r) as [[cls fields] |] eqn:E; [| discriminate H].

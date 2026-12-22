@@ -18,6 +18,11 @@
       know it, a field read that the object has not: the state is marked (`s_wrong`), and nothing more is said
       of it. A proof shows the mark is never set.
 
+    The machine runs programs with an `interpreter`: what it keeps between steps, what each operation may do,
+    and what each call runs. The machine reads and changes no state itself. `plain` is the interpreter of the
+    JVM as described above. `FrFlow.Jvm.Tracing` makes, of any interpreter, one that also keeps the history of
+    what the threads did.
+
     Not modelled: a thread ended from outside (`Thread.stop`), errors of the JVM itself (`OutOfMemoryError`,
     `StackOverflowError`), an exception's message, stack and suppressed exceptions. *)
 
@@ -220,6 +225,8 @@ Section Machine.
     | CurrentThread : op (exn + tid)                         (* Thread.currentThread() *)
     | NewThread (c : code) : op (exn + tid)                  (* ThreadFactory.newThread(runnable) *)
     | ThreadStart (u : tid) : op (exn + unit)                (* thread.start() *)
+    | ThreadBody : op code                                   (* Thread.run(): what this thread was made to run *)
+    | ThreadExit : op unit                                   (* this thread ends *)
     | ThreadInterrupt (u : tid) : op (exn + unit)            (* thread.interrupt() *)
     | ThreadJoin (u : tid) : op (exn + unit)                 (* thread.join() *)
     | ThreadSleep : op (exn + unit)                          (* Thread.sleep(millis) *)
@@ -237,6 +244,8 @@ Section Machine.
     (* an object of a class from outside *)
     | ExtNew (p : protocol) (args : list val) : op (exn + nat)
     | ExtCall (r : nat) (method : string) (args : list val) : op (exn + val)
+    (* the mark an interpreter may put after what a call runs: the call numbered `c`, of `f`, gave `r` *)
+    | CallEnded (c : nat) (f : code) (r : exn + val) : op unit
     (* a program with no meaning *)
     | Chaos (X : Type) (what : string) : op X.
 
@@ -257,6 +266,16 @@ Section Machine.
         | Some (Thread c TNew i) => x = inr tt /\ σ' = set_th σ u (Thread c TStarted i)
         | _ => x = inl IllegalThreadStateException /\ σ' = σ
         end
+
+    (* What a thread runs is what it was made with. *)
+    | ThreadBody => fun σ x σ' =>
+        match s_th σ t with
+        | Some th => x = t_code th /\ σ' = σ
+        | None => went_wrong σ'
+        end
+
+    (* The thread is not alive from here on. *)
+    | ThreadExit => fun σ x σ' => σ' = terminate σ t
 
     (* The status of a started thread is set. Of a thread not alive the documentation says it "need not have any
        effect": it is set or left. *)
@@ -371,34 +390,58 @@ Section Machine.
         | None => r <> 0 /\ went_wrong σ'
         end
 
+    (* A mark changes nothing. *)
+    | CallEnded _ _ _ => fun σ x σ' => σ' = σ
+
     | Chaos _ _ => fun σ x σ' => went_wrong σ'
     end.
 
-  (** ** Threads' steps *)
+  (** ** Interpreters *)
 
   (** Result: what a call of a closure or a thread gives: an exception or a value. *)
   Definition res : Type := (exn + val)%type.
   (** A program of the machine: over its operations, with closures called with a value and giving a result. *)
   Definition program (A : Type) : Type := prog op code val res A.
 
-  (** What each closure runs. *)
-  Variable program_of : code -> val -> program res.
+  (** An interpreter: what it keeps between steps (`states`); what an operation performed by a thread in a
+      state may give, and the state it leaves (`perform`); and the program a call of a closure by a thread
+      runs, with the state once the call has begun (`call`). *)
+  Record interpreter := Interpreter {
+    states : Type;
+    perform : forall X : Type, tid -> op X -> states -> X -> states -> Prop;
+    call : tid -> code -> val -> states -> program res * states }.
+  Arguments perform _ {X} _ _ _ _ _.
+
+  (** The plain interpreter of code whose closures run what `program_of` says: an operation does what `opstep`
+      says, and a call runs the closure's program and changes nothing. *)
+  Definition plain (program_of : code -> val -> program res) : interpreter := {|
+    states := state;
+    perform := fun X t o σ x σ' => opstep t o σ x σ';
+    call := fun _ c arg σ => (program_of c arg, σ) |}.
+
+  (** ** Threads' steps *)
 
   (** A thread: running what is left of its program, or ended with what it gave. *)
   Inductive running :=
     | Running (t : tid) (p : program res)
     | Ended (t : tid) (r : res).
 
-  (** The thread an operation starts. *)
-  Definition forked (σ : state) (X : Type) (o : op X) : list running :=
-    match o with
-    | ThreadStart u =>
-        match s_th σ u with
-        | Some (Thread c TNew _) => [Running u (program_of c VUnit)]
-        | _ => []
-        end
-    | _ => []
+  (** What a started thread runs (`Thread.run`): it calls what it was made to run, and then is not alive. *)
+  Definition thread_main : program res :=
+    Perform ThreadBody (fun c => Call c VUnit (fun r => Perform ThreadExit (fun _ => Done r))).
+
+  (** The thread an operation starts, given what the operation gave: `thread.start()` that returned starts the
+      thread. *)
+  Definition started {X : Type} (o : op X) : X -> list running :=
+    match o in op X return X -> list running with
+    | ThreadStart u => fun x => match x with inr _ => [Running u thread_main] | inl _ => [] end
+    | _ => fun _ => []
     end.
+
+  Section Steps.
+
+  (** The interpreter the machine runs with. *)
+  Variable I : interpreter.
 
   (** What a call named by its label alone runs (`ExtCall 0 label args`): a program, where one is known for the
       label. So a program can leave what a definition from outside does unsaid, as one operation, and the
@@ -408,42 +451,79 @@ Section Machine.
   (** A call named by its label alone, begun by thread `t`: the thread goes on with the program known for the
       label and then with what follows the call; the state is as it was, and no thread is started. *)
   Definition runs_named {X : Type} (t : tid) (o : op X)
-      : (X -> program res) -> running -> state -> state -> list running -> Prop :=
-    match o in op X return (X -> program res) -> running -> state -> state -> list running -> Prop with
-    | ExtCall 0 label args => fun k e' σ σ' started =>
-        exists p, named label args = Some p /\ e' = Running t (and_then p k) /\ σ' = σ /\ started = []
+      : (X -> program res) -> running -> states I -> states I -> list running -> Prop :=
+    match o in op X return (X -> program res) -> running -> states I -> states I -> list running -> Prop with
+    | ExtCall 0 label args => fun k e' σ σ' new =>
+        exists p, named label args = Some p /\ e' = Running t (and_then p k) /\ σ' = σ /\ new = []
     | _ => fun _ _ _ _ _ => False
     end.
 
-  (** One step of one thread: an operation by `opstep`, a call named by its label begun, a turn of a loop, a call
-      of a closure, or its end. *)
-  Definition step (e : running) (σ : state) (e' : running) (σ' : state) (started : list running) : Prop :=
+  (** One step of one thread: an operation as the interpreter performs it, a call named by its label begun, a
+      turn of a loop, a call of a closure begun as the interpreter says, or the thread's end. The machine reads
+      and changes no state itself. *)
+  Definition step (e : running) (σ : states I) (e' : running) (σ' : states I) (new : list running) : Prop :=
     match e with
     | Ended _ _ => False
     | Running t p =>
         match p with
-        | Done r => e' = Ended t r /\ σ' = terminate σ t /\ started = []
+        | Done r => e' = Ended t r /\ σ' = σ /\ new = []
         | Perform o k =>
-            (exists x, opstep t o σ x σ' /\ e' = Running t (k x) /\ started = forked σ o) \/
-            runs_named t o k e' σ σ' started
-        | Loop body s k => e' = Running t (unfold_loop body s k) /\ σ' = σ /\ started = []
-        | Call c arg k => e' = Running t (and_then (program_of c arg) k) /\ σ' = σ /\ started = []
+            (exists x, perform I t o σ x σ' /\ e' = Running t (k x) /\ new = started o x) \/
+            runs_named t o k e' σ σ' new
+        | Loop body s k => e' = Running t (unfold_loop body s k) /\ σ' = σ /\ new = []
+        | Call c arg k =>
+            e' = Running t (and_then (fst (call I t c arg σ)) k) /\ σ' = snd (call I t c arg σ) /\ new = []
         end
     end.
 
   (** The threads there are, and the state. Any thread that can step may; no order is assumed. *)
-  Definition config : Type := list running * state.
+  Definition config : Type := list running * states I.
 
   (** One step of the machine: one of the threads steps, and the threads it starts come after the others. *)
   Inductive moves : config -> config -> Prop :=
-    | move before e after σ e' σ' started :
-        step e σ e' σ' started ->
-        moves (before ++ e :: after, σ) (before ++ e' :: after ++ started, σ').
+    | move before e after σ e' σ' new :
+        step e σ e' σ' new ->
+        moves (before ++ e :: after, σ) (before ++ e' :: after ++ new, σ').
 
   (** What the machine comes to from a configuration, in any number of steps. *)
   Inductive reaches : config -> config -> Prop :=
     | reaches_refl c : reaches c c
     | reaches_step c c' c'' : reaches c c' -> moves c' c'' -> reaches c c''.
+
+  (** A move, then a run from where it leads, is a run. *)
+  Lemma reaches_first (c c' c'' : config) : moves c c' -> reaches c' c'' -> reaches c c''.
+  Proof.
+    intros M R. induction R.
+    - eapply reaches_step; [apply reaches_refl | exact M].
+    - eapply reaches_step; [apply IHR; exact M | eassumption].
+  Qed.
+
+  (** A run, then a run from where it leads, is a run. *)
+  Lemma reaches_then (a b c : config) : reaches a b -> reaches b c -> reaches a c.
+  Proof.
+    intros Hab Hbc. induction Hbc as [c | c c1 c2 Hbc IH M]; [exact Hab |].
+    eapply reaches_step; [exact (IH Hab) | exact M].
+  Qed.
+
+  (** A run stays where it is, or is a first move and a run from where it leads. *)
+  Lemma reaches_from (c c'' : config) : reaches c c'' -> c = c'' \/ exists c', moves c c' /\ reaches c' c''.
+  Proof.
+    intros R. induction R.
+    - left. reflexivity.
+    - right. destruct IHR as [-> | (c1 & M & R1)].
+      + exists c''. split; [assumption | apply reaches_refl].
+      + exists c1. split; [assumption |]. eapply reaches_step; eassumption.
+  Qed.
+
+  End Steps.
+
+  Arguments runs_named I named {X} t o _ _ _ _ _.
+  Arguments step : clear implicits.
+  Arguments moves : clear implicits.
+  Arguments move : clear implicits.
+  Arguments reaches : clear implicits.
+  Arguments reaches_refl : clear implicits.
+  Arguments reaches_step : clear implicits.
 
   (** ** Races
 
@@ -451,6 +531,15 @@ Section Machine.
       thread has marked (`writing`): that thread's write overlaps this one's read or write. The threads race
       then, and the next step of this thread goes wrong. So a program of which no run goes wrong has no run
       with a race (`no_race`). *)
+  Section Races.
+
+  (** What each closure runs, and what each call named by its label alone runs. *)
+  Variable program_of : code -> val -> program res.
+  Variable named : string -> list val -> option (program res).
+
+  (** The configurations of the plain interpreter. *)
+  Let config : Type := config (plain program_of).
+
   (** The operation `o` of thread `t` reads or writes a field that another thread has marked as being written. *)
   Definition at_written {X : Type} (t : tid) (o : op X) (σ : state) : Prop :=
     match o with
@@ -464,7 +553,8 @@ Section Machine.
     exists t X (o : op X) (k : X -> program res), In (Running t (Perform o k)) (fst c) /\ at_written t o (snd c).
 
   (** A configuration with a race has a step to a state gone wrong. *)
-  Lemma race_goes_wrong (c : config) : races c -> exists c', moves c c' /\ s_wrong (snd c') <> None.
+  Lemma race_goes_wrong (c : config) :
+    races c -> exists c', moves (plain program_of) named c c' /\ s_wrong (snd c') <> None.
   Proof.
     destruct c as [pool σ]. intros (t & X & o & k & Hin & Hat). cbn in Hin, Hat.
     apply in_split in Hin as (before & after & ->).
@@ -476,17 +566,21 @@ Section Machine.
       - exists (inr tt). cbn. rewrite Ho, Hw. exact Hwrong.
       - exists (inr tt). cbn. rewrite Ho, Hw.
         destruct (Nat.eqb u t) eqn:E; [apply Nat.eqb_eq in E; contradiction | exact Hwrong]. }
-    exists (before ++ Running t (k x) :: after ++ forked σ o, σ'). split; [| exact Hwrong].
-    apply move. cbn. left. exists x. auto.
+    exists (before ++ Running t (k x) :: after ++ started o x, σ'). split; [| exact Hwrong].
+    apply (move (plain program_of) named before (Running t (Perform o k)) after σ (Running t (k x)) σ' (started o x)).
+    cbn. left. exists x. auto.
   Qed.
 
   (** Where no state reached from a configuration has gone wrong, no configuration reached from it has a race. *)
   Lemma no_race (c0 : config) :
-    (forall c, reaches c0 c -> s_wrong (snd c) = None) -> forall c, reaches c0 c -> ~ races c.
+    (forall c, reaches (plain program_of) named c0 c -> s_wrong (snd c) = None) ->
+    forall c, reaches (plain program_of) named c0 c -> ~ races c.
   Proof.
     intros Hright c Hc Hrace. destruct (race_goes_wrong Hrace) as (c' & Hm & Hw).
     apply Hw, Hright. eapply reaches_step; eassumption.
   Qed.
+
+  End Races.
 
 End Machine.
 
@@ -505,6 +599,20 @@ Arguments Interrupted {code obj S}.
 Arguments Unknown {code obj S}.
 Arguments CurrentThread {code obj}.
 Arguments ThreadStart {code obj} u.
+Arguments ThreadBody {code obj}.
+Arguments ThreadExit {code obj}.
+Arguments CallEnded {code obj} c f r.
+Arguments thread_main {code obj}.
+Arguments perform {code obj} _ {X} _ _ _ _ _.
+Arguments runs_named {code obj} I named {X} t o _ _ _ _ _.
+Arguments step {code obj} I named e σ e' σ' new.
+Arguments config {code obj} I.
+Arguments moves {code obj} I named _ _.
+Arguments move {code obj} I named before e after σ e' σ' new _.
+Arguments reaches {code obj} I named _ _.
+Arguments reaches_refl {code obj} I named c.
+Arguments reaches_step {code obj} I named c c' c'' _ _.
+Arguments race_goes_wrong {code obj} program_of named {c} _.
 Arguments ThreadInterrupt {code obj} u.
 Arguments ThreadJoin {code obj} u.
 Arguments ThreadSleep {code obj}.

@@ -38,8 +38,11 @@ Section adequacy.
   Local Instance adequacy_irisGS `{!jvmGS code obj Σ} : irisGS (jvm program_of named) Σ :=
     jvm_irisGS program_of named.
 
+  (** The machine runs with the plain interpreter of the code. *)
+  Let I := Machine.plain program_of.
+
   (** The machine's runs are the language's. *)
-  Lemma reaches_rtc c c' : Machine.reaches program_of named c c' → rtc (@erased_step (jvm program_of named)) c c'.
+  Lemma reaches_rtc c c' : Machine.reaches I named c c' → rtc (@erased_step (jvm program_of named)) c c'.
   Proof.
     induction 1 as [| c c' c'' _ IH M]; [done |]. eapply rtc_r; [exact IH |].
     destruct M as [before e after σ e' σ' started Hstep]. exists [].
@@ -59,7 +62,7 @@ Section adequacy.
        ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ thread_is t c TStarted -∗ started t -∗ made t ={⊤}=∗
          WP (Running t p : thread) @ MaybeStuck; ⊤ {{ _, True }} ∗
          (∀ σ, jvm_interp σ ={⊤,∅}=∗ ⌜φ σ⌝)) →
-    ∀ pool σ, Machine.reaches program_of named ([Running t p], σ0) (pool, σ) → s_wrong σ = None ∧ φ σ.
+    ∀ pool σ, Machine.reaches I named ([Running t p], σ0) (pool, σ) → s_wrong σ = None ∧ φ σ.
   Proof.
     intros Hobj Hext Hth Hwrong Hwp pool σ Hreach%reaches_rtc.
     eapply (wp_invariance Σ (jvm program_of named) MaybeStuck (Running t p) σ0 pool σ); [| exact Hreach].
@@ -108,7 +111,7 @@ Section adequacy.
        ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ thread_is t c TStarted -∗ started t -∗ made t ={⊤}=∗
          WP (Running t p : thread) @ MaybeStuck; ⊤ {{ _, True }} ∗
          (∀ σ, jvm_interp σ ={⊤,∅}=∗ ⌜φ σ⌝)) →
-    ∀ pool σ, Machine.reaches program_of named ([Running t p], σ0) (pool, σ) → ¬ Machine.races (pool, σ).
+    ∀ pool σ, Machine.reaches I named ([Running t p], σ0) (pool, σ) → ¬ Machine.races (pool, σ).
   Proof.
     intros Hobj Hext Hth Hwrong Hwp pool σ Hreach.
     eapply Machine.no_race; [| exact Hreach].

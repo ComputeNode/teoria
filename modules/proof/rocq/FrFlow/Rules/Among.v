@@ -26,6 +26,9 @@ Section Among.
   Variable program_of : code -> val -> Machine.program code obj (Machine.res code obj).
   Variable t : tid.
 
+  (** The machine runs with the plain interpreter of the code. *)
+  Let I := Machine.plain program_of.
+
   (** The calls that are steps. *)
   Variable is_step : code -> bool.
 
@@ -48,7 +51,7 @@ Section Among.
   Inductive among : program res -> state -> res -> state -> list event -> Prop :=
     | among_end r σ : among (Done r) σ r σ []
     | among_move p σ p' σ' r σ'' es :
-        at_step p = false -> moves program_of unnamed ([Running t p], σ) ([Running t p'], σ') ->
+        at_step p = false -> moves I unnamed ([Running t p], σ) ([Running t p'], σ') ->
         among p' σ' r σ'' es -> among p σ r σ'' es
     | among_step c arg k σ σ1 v σ2 r σ'' es :
         is_step c = true -> returns program_of t c arg σ1 v σ2 -> among (k v) σ2 r σ'' es ->
@@ -68,7 +71,7 @@ Section Among.
                    es = Step σ σ1 σ2 :: es'
              | _ => False
              end
-        else exists p' σ', moves program_of unnamed ([Running t p], σ) ([Running t p'], σ') /\ among p' σ' r σ'' es
+        else exists p' σ', moves I unnamed ([Running t p], σ) ([Running t p'], σ') /\ among p' σ' r σ'' es
     end.
   Proof.
     intros H. destruct H as [r σ | p σ p' σ' r σ'' es Hc M H | c arg k σ σ1 v σ2 r σ'' es Hs Hr H].
@@ -81,18 +84,10 @@ Section Among.
 
   (** ** With the others idle, a run of the machine *)
 
-  (** A run of the machine, then a run from where it leads, is a run. *)
-  Lemma reaches_then (a b c : Machine.config code obj) :
-    reaches program_of unnamed a b -> reaches program_of unnamed b c -> reaches program_of unnamed a c.
-  Proof.
-    intros Hab Hbc. induction Hbc as [c | c c1 c2 Hbc IH M]; [exact Hab |].
-    eapply reaches_step; [exact (IH Hab) | exact M].
-  Qed.
-
   (** A move to one thread's program is a move of one thread's program. *)
-  Lemma moved_alone (c : Machine.config code obj) p' σ' :
-    moves program_of unnamed c ([Running t p'], σ') ->
-    exists p σ, c = ([Running t p], σ) /\ step program_of unnamed (Running t p) σ (Running t p') σ' [].
+  Lemma moved_alone (c : Machine.config I) p' σ' :
+    moves I unnamed c ([Running t p'], σ') ->
+    exists p σ, c = ([Running t p], σ) /\ step I unnamed (Running t p) σ (Running t p') σ' [].
   Proof.
     intros M. inversion M as [before e after σ e1 σ1 started Hstep Hc Hc']. subst.
     destruct before as [| b before]; [| destruct before; discriminate].
@@ -109,9 +104,9 @@ Section Among.
   Qed.
 
   (** What a program does is what it does first in a longer one. *)
-  Lemma reaches_and_then (p : program res) (k : res -> program res) σ (c : Machine.config code obj) :
-    reaches program_of unnamed ([Running t p], σ) c -> forall p' σ', c = ([Running t p'], σ') ->
-    reaches program_of unnamed ([Running t (and_then p k)], σ) ([Running t (and_then p' k)], σ').
+  Lemma reaches_and_then (p : program res) (k : res -> program res) σ (c : Machine.config I) :
+    reaches I unnamed ([Running t p], σ) c -> forall p' σ', c = ([Running t p'], σ') ->
+    reaches I unnamed ([Running t (and_then p k)], σ) ([Running t (and_then p' k)], σ').
   Proof.
     intros Hr. remember ([Running t p], σ) as c0 eqn:E0.
     induction Hr as [c | c c1 c2 Hr IH M]; intros p' σ' E; subst.
@@ -119,27 +114,27 @@ Section Among.
     - apply moved_alone in M as (q & σ1 & -> & Hstep). eapply reaches_step; [exact (IH eq_refl _ _ eq_refl) |].
       destruct q; cbn in Hstep.
       + destruct Hstep as (E & _). discriminate E.
-      + destruct Hstep as [(x & Hop & E & Hf) | Hn]; [| destruct (not_named _ _ _ _ _ _ _ _ Hn)].
+      + destruct Hstep as [(x & Hop & E & Hf) | Hn]; [| apply not_named in Hn; destruct Hn].
         injection E as ->.
-        apply (move program_of unnamed [] (Running t (Perform o (fun y => and_then (k0 y) k))) [] σ1
+        apply (move I unnamed [] (Running t (Perform o (fun y => and_then (k0 y) k))) [] σ1
           (Running t (and_then (k0 x) k)) σ' []). cbn. left. exists x. rewrite <- Hf. auto.
       + destruct Hstep as (E & -> & _). injection E as ->.
         replace (and_then (unfold_loop body s k0) k) with (unfold_loop body s (fun b => and_then (k0 b) k)).
-        * apply (move program_of unnamed [] (Running t (Loop body s (fun b => and_then (k0 b) k))) [] σ1 _ σ1 []).
+        * apply (move I unnamed [] (Running t (Loop body s (fun b => and_then (k0 b) k))) [] σ1 _ σ1 []).
           cbn. auto.
         * unfold unfold_loop. rewrite and_then_assoc. f_equal. extensionality x. destruct x; reflexivity.
       + destruct Hstep as (E & -> & _). injection E as ->. rewrite and_then_assoc.
-        apply (move program_of unnamed [] (Running t (Call c arg (fun r => and_then (k0 r) k))) [] σ1 _ σ1 []).
+        apply (move I unnamed [] (Running t (Call c arg (fun r => and_then (k0 r) k))) [] σ1 _ σ1 []).
         cbn. auto.
   Qed.
 
   (** A call that returns, in the program that makes it. *)
   Lemma returns_call c arg (k : res -> program res) σ v σ' :
     returns program_of t c arg σ v σ' ->
-    reaches program_of unnamed ([Running t (Call c arg k)], σ) ([Running t (k v)], σ').
+    reaches I unnamed ([Running t (Call c arg k)], σ) ([Running t (k v)], σ').
   Proof.
     intros Hr. eapply reaches_first; [| exact (reaches_and_then _ k _ _ Hr _ _ eq_refl)].
-    apply (move program_of unnamed [] (Running t (Call c arg k)) [] σ
+    apply (move I unnamed [] (Running t (Call c arg k)) [] σ
              (Running t (and_then (program_of c arg) k)) σ []).
     cbn. auto.
   Qed.
@@ -151,7 +146,7 @@ Section Among.
       program's result. *)
   Theorem among_alone p σ r σ' es :
     among p σ r σ' es -> Forall idle es ->
-    reaches program_of unnamed ([Running t p], σ) ([Running t (Done r)], σ').
+    reaches I unnamed ([Running t p], σ) ([Running t (Done r)], σ').
   Proof.
     intros H. induction H as [r σ | p σ p' σ' r σ'' es Hc M H IH
       | c arg k σ σ1 v σ2 r σ'' es Hs Hr H IH]; intros Hi.
@@ -186,7 +181,7 @@ Section Among.
     - destruct Hrun as (-> & -> & ->). auto.
     - destruct Hrun as (p' & σ1 & M & Hrun).
       apply moves_alone in M as (e' & σ2 & started & Hstep & E). cbn in Hstep.
-      destruct Hstep as [(x & Hop & -> & ->) | Hn]; [| destruct (not_named _ _ _ _ _ _ _ _ Hn)].
+      destruct Hstep as [(x & Hop & -> & ->) | Hn]; [| apply not_named in Hn; destruct Hn].
       rewrite Hf in E. injection E as -> ->. eauto.
     - destruct Hrun as (p' & σ1 & M & Hrun).
       apply moves_alone in M as (e' & σ2 & started & Hstep & E). cbn in Hstep.

@@ -159,7 +159,7 @@ Section Runs.
 
   (** A call by one thread, alone, that returned: from a state, what it gave and the state it left. *)
   Definition returned (t : tid) (s : sym) (on : val) (args : list val) (σ : state) (v : val) (σ' : state) : Prop :=
-    Machine.reaches program_of unnamed ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
+    Machine.reaches (Machine.plain program_of) unnamed ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
 
   (** A state a thread can call from: it holds finitely many threads and objects, nothing has gone wrong in it,
       and the caller is a thread that has been started. *)
@@ -222,10 +222,6 @@ Section Computes.
       total program_of t (program_of (Method s) (VList (on :: args))) σ
         (fun r σ' => exists v, r = inr v /\ gave σ' on v (fst (model st a)) (snd (model st a))).
 
-  (** A thread ended leaves the objects as they are. *)
-  Lemma terminate_objects (σ : state) t : s_obj (terminate σ t) = s_obj σ.
-  Proof. unfold terminate. destruct (s_th σ t); reflexivity. Qed.
-
   (** Where `models model` holds, a call of the method from a readable state ends (`Total.ends`), with what
       `model` gives. *)
   Lemma models_ends model t σ on args st a :
@@ -259,9 +255,9 @@ Section Computes.
   Lemma models_computed (model : S -> A -> R * S) : models model -> computed model.
   Proof.
     intros Hm st a r st' (t & σ & on & args & v & σ' & Hcalled & Hrun & _).
-    destruct (ends_all _ _ _ _ _ (models_ends _ _ _ _ _ _ _ Hm Hcalled) _ _ Hrun) as (σq & (v' & Ev & Hr & Hs) & ->).
-    injection Ev as <-. exists t, σ, on, args, v, (terminate σq t). split; [exact Hcalled |]. split; [exact Hrun |].
-    unfold gave. rewrite terminate_objects. split; assumption.
+    destruct (ends_all _ _ _ _ _ (models_ends _ _ _ _ _ _ _ Hm Hcalled) _ _ Hrun) as (v' & Ev & Hr & Hs).
+    injection Ev as <-. exists t, σ, on, args, v, σ'. split; [exact Hcalled |]. split; [exact Hrun |].
+    unfold gave. split; assumption.
   Qed.
 
   (** A function the method computes is the one named. *)
@@ -271,11 +267,11 @@ Section Computes.
     intros Hm Hc Hok st a. destruct (some_called st a Hok) as (t & σ & on & args & Hcalled).
     destruct (ends_some _ _ _ _ _ (models_ends _ _ _ _ _ _ _ Hm Hcalled)) as (r & σq & (v & -> & Hr & Hs) & Hrun).
     assert (calls st a (fst (model st a)) (snd (model st a))) as Hone.
-    { exists t, σ, on, args, v, (terminate σq t). unfold gave. rewrite terminate_objects. auto. }
+    { exists t, σ, on, args, v, σq. unfold gave. auto. }
     destruct (Hc _ _ _ _ Hone) as (t' & σ1 & on1 & args1 & v1 & σ1' & Hcalled1 & Hrun1 & Hr1 & Hs1).
     destruct (ends_all _ _ _ _ _ (models_ends _ _ _ _ _ _ _ Hm Hcalled1) _ _ Hrun1)
-      as (σq1 & (v' & Ev & Hr' & Hs') & ->).
-    injection Ev as <-. rewrite terminate_objects in Hr1, Hs1.
+      as (v' & Ev & Hr' & Hs').
+    injection Ev as <-.
     rewrite Hr1 in Hr'. rewrite Hs1 in Hs'. injection Hr' as Er. injection Hs' as Es.
     destruct (m st a), (model st a). cbn in Er, Es. congruence.
   Qed.
@@ -306,11 +302,11 @@ Section Computes.
       intros r σ' [_ H]. apply ends_done. exact H. }
     destruct (ends_some _ _ _ _ _ (Hends _ _ _ _ Hcalled)) as (r & σq & (v & x & st' & -> & [Hr Hs] & _) & Hrun).
     assert (calls st a x st') as Hone.
-    { exists t, σ, on, args, v, (terminate σq t). unfold gave. rewrite terminate_objects. auto. }
+    { exists t, σ, on, args, v, σq. unfold gave. auto. }
     destruct (Hc _ _ _ _ Hone) as (t' & σ1 & on1 & args1 & v1 & σ1' & Hcalled1 & Hrun1 & Hr1 & Hs1).
     destruct (ends_all _ _ _ _ _ (Hends _ _ _ _ Hcalled1) _ _ Hrun1)
-      as (σq1 & (v' & x' & st'' & Ev & [Hr' Hs'] & Hpost) & ->).
-    injection Ev as <-. rewrite terminate_objects in Hr1, Hs1.
+      as (v' & x' & st'' & Ev & [Hr' Hs'] & Hpost).
+    injection Ev as <-.
     rewrite Hr1 in Hr'. rewrite Hs1 in Hs'. injection Hr' as <-. injection Hs' as <-. exact Hpost.
   Qed.
 

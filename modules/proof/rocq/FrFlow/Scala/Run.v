@@ -47,6 +47,12 @@ Definition oprun (t : tid) (next : nat) (X : Type) (o : op X) : state -> answer 
       | Some (Thread c TNew i) => Did (inr tt) (set_th σ u (Thread c TStarted i))
       | _ => Did (inl IllegalThreadStateException) σ
       end
+  | ThreadBody => fun σ =>
+      match s_th σ t with
+      | Some th => Did (t_code th) σ
+      | None => Cannot "no such thread"
+      end
+  | ThreadExit => fun σ => Did tt (terminate σ t)
   | ThreadInterrupt u => fun σ =>
       match s_th σ u with
       | Some (Thread c s i) => Did (inr tt) (set_th σ u (Thread c s true))
@@ -137,6 +143,7 @@ Definition oprun (t : tid) (next : nat) (X : Type) (o : op X) : state -> answer 
           end
       | None => Cannot "no such object of a class from outside"
       end
+  | CallEnded _ _ _ => fun σ => Did tt σ
   | Chaos _ why => fun σ => Cannot why
   end.
 
@@ -149,6 +156,8 @@ Proof.
   - injection H as <- <-. auto.
   - destruct (s_th σ next) eqn:E; [discriminate |]. injection H as <- <-. eauto.
   - destruct (s_th σ u) as [[c [] i] |]; injection H as <- <-; auto.
+  - destruct (s_th σ t); [injection H as <- <-; auto | discriminate].
+  - injection H as _ <-. reflexivity.
   - destruct (s_th σ u) as [[c [] i] |]; injection H as <- <-; auto.
   - destruct (interrupted σ t) eqn:I; [injection H as <- <-; auto |].
     left. destruct (s_th σ u) as [[c [] i] |]; try discriminate; injection H as <- <-; auto.
@@ -182,6 +191,7 @@ Proof.
     + unfold waiting in H. destruct (interrupted σ t) eqn:I; [| discriminate]. injection H as <- <-. auto.
     + injection H as <- <-. auto.
     + discriminate.
+  - injection H as _ <-. reflexivity.
   - discriminate.
 Qed.
 
