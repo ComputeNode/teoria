@@ -55,11 +55,11 @@ Section Total.
   Abbreviation res := (Machine.res code obj).
 
   (** The machine runs with the plain interpreter of the code. *)
-  Let I := Machine.plain program_of.
+  Let I := Machine.plain program_of unnamed.
 
   (** A call run to its end by this thread alone: from a state, what it gave and the state it left. *)
   Definition returns (c : code) (arg : val) (σ : state) (r : res) (σ' : state) : Prop :=
-    reaches I unnamed ([Running t (program_of c arg)], σ) ([Running t (Done r)], σ').
+    reaches I ([Running t (program_of c arg)], σ) ([Running t (Done r)], σ').
 
   Context {others : interference}.
 
@@ -112,8 +112,8 @@ Section Total.
 
   (** The one thread's step. *)
   Lemma moves_alone (e : running code obj) σ (c' : Machine.config I) :
-    moves I unnamed ([e], σ) c' ->
-    exists e' σ' started, step I unnamed e σ e' σ' started /\ c' = (e' :: started, σ').
+    moves I ([e], σ) c' ->
+    exists e' σ' started, step I e σ e' σ' started /\ c' = (e' :: started, σ').
   Proof.
     intros M. inversion M as [before e0 after σ0 e' σ' started Hstep Hc Hc']. subst.
     destruct before as [| b before]; cbn in *.
@@ -123,7 +123,7 @@ Section Total.
 
   (** No operation begins a call named by its label alone: no label is given a program here. *)
   Lemma not_named X (o : Machine.op code obj X) (k : X -> program res) e' σ σ' started :
-    runs_named I unnamed t o k e' σ σ' started -> False.
+    runs_named I t o k e' σ σ' started -> False.
   Proof.
     destruct o; cbn; try contradiction. destruct r; [| contradiction].
     intros (p & Hp & _). discriminate.
@@ -131,7 +131,7 @@ Section Total.
 
   (** A thread that has ended, alone, stays: a run from it to an ended thread keeps what it gave and the state. *)
   Lemma ended_stays r σ r' σ' :
-    reaches I unnamed ([Ended t r], σ) ([Ended t r'], σ') -> r' = r /\ σ' = σ.
+    reaches I ([Ended t r], σ) ([Ended t r'], σ') -> r' = r /\ σ' = σ.
   Proof.
     intros R. apply reaches_from in R as [E | (c & M & _)].
     - injection E as -> ->. auto.
@@ -207,11 +207,11 @@ Section NoOthers.
   Abbreviation total := (total program_of t (others := no_others)).
 
   (** The machine runs with the plain interpreter of the code. *)
-  Let I := Machine.plain program_of.
+  Let I := Machine.plain program_of unnamed.
 
   (** A thread that has ended, alone: the machine reaches nothing but where it is. *)
   Lemma ended_only r σ (c : Machine.config I) :
-    reaches I unnamed ([Ended t r], σ) c -> c = ([Ended t r], σ).
+    reaches I ([Ended t r], σ) c -> c = ([Ended t r], σ).
   Proof.
     intros R. apply reaches_from in R as [E | (c1 & M & _)]; [auto |].
     apply moves_alone in M as (e' & σ1 & started & Hstep & _). contradiction.
@@ -219,7 +219,7 @@ Section NoOthers.
 
   (** Every run of the machine to the thread's end meets `Q`: what the thread gave, with the state it left. *)
   Lemma ends_all (p : program res) σ (Q : res -> state -> Prop) :
-    ends p σ Q -> forall r σ', reaches I unnamed ([Running t p], σ) ([Ended t r], σ') -> Q r σ'.
+    ends p σ Q -> forall r σ', reaches I ([Running t p], σ) ([Ended t r], σ') -> Q r σ'.
   Proof.
     intros H. induction H as [| | | | c arg k σ Q Hs]; [| | | | discriminate Hs];
       intros r σ1 R; apply reaches_from in R as [E | (cfg & M & R)]; try discriminate;
@@ -233,22 +233,22 @@ Section NoOthers.
 
   (** There is a run of the machine to the thread's end that meets `Q`. *)
   Lemma ends_some (p : program res) σ (Q : res -> state -> Prop) :
-    ends p σ Q -> exists r σq, Q r σq /\ reaches I unnamed ([Running t p], σ) ([Ended t r], σq).
+    ends p σ Q -> exists r σq, Q r σq /\ reaches I ([Running t p], σ) ([Ended t r], σq).
   Proof.
     intros H. induction H as [| | | | c arg k σ Q Hs]; [| | | | discriminate Hs].
     - exists a, σ. split; [assumption |]. eapply reaches_first; [| apply reaches_refl].
-      apply (move I unnamed [] (Running t (Done a)) [] σ (Ended t a) σ []). cbn. auto.
+      apply (move I [] (Running t (Done a)) [] σ (Ended t a) σ []). cbn. auto.
     - destruct H as (x & σ' & Hop). destruct (H2 x σ' Hop) as (r & σq & HQ & R).
       exists r, σq. split; [assumption |]. eapply reaches_first; [| exact R].
-      apply (move I unnamed [] (Running t (Perform o k)) [] σ (Running t (k x)) σ' []). cbn.
+      apply (move I [] (Running t (Perform o k)) [] σ (Running t (k x)) σ' []). cbn.
       left. exists x. rewrite (H0 x). auto.
     - destruct IHends as (r & σq & HQ & R). exists r, σq. split; [assumption |].
       eapply reaches_first; [| exact R].
-      apply (move I unnamed [] (Running t (Loop body s k)) [] σ (Running t (unfold_loop body s k)) σ []).
+      apply (move I [] (Running t (Loop body s k)) [] σ (Running t (unfold_loop body s k)) σ []).
       cbn. auto.
     - destruct IHends as (r & σq & HQ & R). exists r, σq. split; [assumption |].
       eapply reaches_first; [| exact R].
-      apply (move I unnamed [] (Running t (Call c arg k)) [] σ
+      apply (move I [] (Running t (Call c arg k)) [] σ
                (Running t (and_then (program_of c arg) k)) σ []).
       cbn. auto.
   Qed.
@@ -256,7 +256,7 @@ Section NoOthers.
   (** What the program is left to give, with the state: every run to there meets `Q`. *)
   Lemma ends_returns (p : program res) σ (Q : res -> state -> Prop) :
     ends p σ Q -> forall r σ',
-    reaches I unnamed ([Running t p], σ) ([Running t (Done r)], σ') -> Q r σ'.
+    reaches I ([Running t p], σ) ([Running t (Done r)], σ') -> Q r σ'.
   Proof.
     intros H. induction H as [| | | | c arg k σ Q Hs]; [| | | | discriminate Hs];
       intros r σ1 R; apply reaches_from in R as [E | (cfg & M & R)]; try discriminate;

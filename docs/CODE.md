@@ -269,11 +269,12 @@ functions` (`FrFlow/Code/Conforms.v`). Every statement of a model about the code
    class, a function, a constructor, a member that is a value), that an object is made once and a call
    answered once, what a variable touched by one thread holds, and that only calls of the code touch the
    objects of the code (`fields_private`, 9.1).
-4. `FrFlow/Bridge/Frames.v` defines a machine that keeps calls apart and writes its run as a list of events.
-   `machine_conforms` (`FrFlow/Bridge/Executed.v`) proves that the events of any run of it, for any table,
-   class facts, library, order of turns and length, satisfy `Conforms.runs`. The proof uses the axioms `classic`
-   and `constructive_definite_description`.
-5. That machine takes a step only where an execution of the code has one, and stops otherwise
+4. `FrFlow/Bridge/Observed.v` runs the machine (`FrFlow/Jvm/Machine.v`) with the tracing interpreter
+   (`FrFlow/Jvm/Tracing.v`), a thread a turn, and writes each turn as an event. `generated_conforms`
+   (`FrFlow/Bridge/Generated.v`) proves that the events of any such run of generated code, for any table, order
+   of turns and length, satisfy `Conforms.runs`. The proof uses the axioms `classic` and
+   `constructive_definite_description`.
+5. A turn is taken only where an execution of the code has a step, and the run stops otherwise
    (`FrFlow/Bridge/Checks.v`).
 
 ### 9.1 What only the code touches
@@ -290,7 +291,7 @@ Basis: the JVM gives access to a private field only to the class that declares i
 compiles each field as private, with methods to read and write it. A variable captured by a function is a
 private reference of the code written where it is declared.
 
-1. The machine checks the rule at each operation and at each call it keeps as the code's
+1. The run checks the rule at each operation and at each call it keeps as the code's
    (`Frames.op_inside`, `Checks.coded`). `machine_conforms` proves the rule of every run.
 2. A call of a method declared in a trait, on a Scala `object`, does not name the object. The label then does
    not say whether the call is on an object of the code. Such a call counts as a call of the code if some

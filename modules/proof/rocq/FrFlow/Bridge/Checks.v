@@ -1,9 +1,9 @@
-(** What the machine checks of a step before it takes it.
+(** What is checked of a step before it is taken.
 
     An execution of the code (`Conforms`) says more of a call than the machine's step does: that the arguments
     of a method of the code are of its parameters' types, that what a call gives is of the type its signature
-    says, and, from the label of a call and what it is made on alone, which program the call runs. The machine
-    (`Frames`) has the values, so it can check each: here is each check as a computation, and that it gives what
+    says, and, from the label of a call and what it is made on alone, which program the call runs. A run
+    (`Observed`) has the values, so it can check each: here is each check as a computation, and that it gives what
     `Conforms` asks (`…_sound`, `agreed_…`). A step that fails a check is refused: the run stops there, and says
     why.
 

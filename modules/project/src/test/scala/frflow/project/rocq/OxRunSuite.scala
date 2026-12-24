@@ -51,13 +51,14 @@ class OxRunSuite extends munit.FunSuite:
     (OxSource.trees.sortBy(_._1) ++ OxSource.beside.filter(_._1 == "All.v")).map((name, text) =>
       s"Ox/Tree/$name" -> text)
 
-  private val library = List("Base", "Executions", "Jvm/Prog", "Jvm/Machine", "Jvm/Races", "Scala/Tree",
-    "Scala/Program", "Scala/Table", "Scala/Equal", "Scala/Value", "Scala/Meaning", "Scala/Jdk", "Scala/LibraryData",
-    "Scala/LibraryCollections", "Scala/LibraryJdk", "Scala/LibraryValues", "Scala/Library", "Scala/Run",
-    "Code/Outside", "Code/Naming", "Code/Conforms", "Code/Classes", "Code/Prims", "Code/Anf", "Rules/WalkBasics",
-    "Rules/WalkCalls", "Rules/Walk", "Code/WitnessWritten", "Code/WitnessGoes", "Code/Witness", "Bridge/Names",
-    "Bridge/Checks", "Bridge/Frames", "Bridge/Steps", "Bridge/Kept", "Bridge/Stages", "Bridge/Heap", "Bridge/Bridge",
-    "Bridge/Executed")
+  private val library = List("Base", "Executions", "Jvm/Prog", "Jvm/Machine", "Jvm/Races", "Jvm/Tracing", "Jvm/Laws",
+    "Scala/Tree", "Scala/Program", "Scala/Table", "Scala/Equal", "Scala/Value", "Scala/Meaning", "Scala/Jdk",
+    "Scala/LibraryData", "Scala/LibraryCollections", "Scala/LibraryJdk", "Scala/LibraryValues", "Scala/Library",
+    "Scala/Run", "Code/Outside", "Code/Naming", "Code/Conforms", "Code/Classes", "Code/Prims", "Code/Anf",
+    "Code/UnmarkedLibrary", "Code/Unmarked", "Rules/WalkBasics", "Rules/WalkCalls", "Rules/Walk",
+    "Code/WitnessWritten", "Code/WitnessGoes", "Code/Witness", "Bridge/Names", "Bridge/Checks", "Bridge/Frames",
+    "Bridge/Steps", "Bridge/Kept", "Bridge/Stages", "Bridge/Heap", "Bridge/Bridge", "Bridge/Observed", "Bridge/Woven",
+    "Bridge/Turns", "Bridge/Executed", "Bridge/Generated")
 
   test("Rocq runs each program, and it gives what the JVM gave".tag(Rocq)) {
     val (lemmas, before) = files.partition((name, _) => OxClients.together(name))

@@ -34,7 +34,7 @@ Section lang.
   (** One step of a thread, as the language has it: the machine's step, with nothing observed. *)
   Definition thread_step (e : running code obj) (σ : Machine.state code obj) (κ : list Empty_set)
       (e' : running code obj) (σ' : Machine.state code obj) (started : list (running code obj)) : Prop :=
-    κ = [] ∧ Machine.step (Machine.plain program_of) named e σ e' σ' started.
+    κ = [] ∧ Machine.step (Machine.plain program_of named) e σ e' σ' started.
 
   (** JVM mixin: the threads, with those ended as values and this step, are a language of Iris. *)
   Lemma jvm_mixin : LanguageMixin of_final to_final thread_step.

@@ -21,9 +21,6 @@ Section Same.
   (** What is the program's: the closures it makes, and its data. *)
   Variables code obj : Type.
 
-  (** What each call named by its label alone runs. *)
-  Variable named : string -> list (val code obj) -> option (program code obj (res code obj)).
-
   (** The machine's programs, results, threads and interpreters, over this code and data. *)
   Let program := program code obj.
   Let res := res code obj.
@@ -42,8 +39,8 @@ Section Same.
         (forall b, marked (kT b) (k b)) -> marked (Loop body s kT) (Loop body s k)
     | marked_call f arg kT k :
         (forall r, marked (kT r) (k r)) -> marked (Call f arg kT) (Call f arg k)
-    | marked_mark c f r kT p :
-        marked (kT tt) p -> marked (Perform (CallEnded c f r) kT) p.
+    | marked_mark c r kT p :
+        marked (kT tt) p -> marked (Perform (CallEnded c r) kT) p.
 
   (** A program is itself with no mark put in. *)
   Lemma marked_refl {A : Type} (p : program A) : marked p p.
@@ -64,8 +61,8 @@ Section Same.
 
   (** What a traced call runs, and then marked code, is what the plain call runs and then the plain code,
       with marks put in. *)
-  Lemma marked_called {A : Type} (c : nat) (f : code) (p : program res) (kT k : res -> program A) :
-    (forall r, marked (kT r) (k r)) -> marked (and_then (and_then p (ended c f)) kT) (and_then p k).
+  Lemma marked_called {A : Type} (c : nat) (p : program res) (kT k : res -> program A) :
+    (forall r, marked (kT r) (k r)) -> marked (and_then (and_then p (ended c)) kT) (and_then p k).
   Proof.
     intros Hk. rewrite and_then_assoc. apply marked_and_then; [apply marked_refl |].
     intros r. cbn. apply marked_mark. apply Hk.
@@ -92,27 +89,28 @@ Section Same.
   Definition related (I : interpreter) (cT : config (tracing I)) (c : config I) : Prop :=
     Forall2 related_thread (fst cT) (fst c) /\ fst (snd cT) = snd c.
 
-  (** A call named by its label alone that begins with a history begins without one, and adds nothing to the
-      history. *)
+  (** A call named by its label alone that begins with a history begins without one. *)
   Lemma named_traced (I : interpreter) (t : tid) (X : Type) (o : op code obj X) (kT k : X -> program res)
       (eT : running) (s s' : states (tracing I)) (new : list running) :
-    (forall x, marked (kT x) (k x)) -> runs_named (tracing I) named t o kT eT s s' new ->
-    exists e, runs_named I named t o k e (fst s) (fst s') new /\ related_thread eT e.
+    (forall x, marked (kT x) (k x)) -> runs_named (tracing I) t o kT eT s s' new ->
+    exists e, runs_named I t o k e (fst s) (fst s') new /\ related_thread eT e.
   Proof.
     intros Hk. destruct o; cbn; try tauto. destruct r as [| r]; [| tauto].
-    intros (p & Hp & -> & -> & ->). eexists. split; [eauto |].
-    constructor. apply marked_and_then; [apply marked_refl | assumption].
+    intros (pT & Hp & -> & ->). destruct (labelled I t method args (fst s)) as [[p σ] |]; [| discriminate].
+    injection Hp as <- <-. exists (Running t (and_then p k)). split; [exists p; auto |].
+    constructor. apply marked_called. assumption.
   Qed.
 
-  (** A call named by its label alone that begins without a history begins with one, and adds nothing to it. *)
+  (** A call named by its label alone that begins without a history begins with one, which has its beginning
+      more. *)
   Lemma named_plain (I : interpreter) (t : tid) (X : Type) (o : op code obj X) (kT k : X -> program res)
       (e : running) (σ σ' : states I) (new : list running) (past : history code obj) :
-    (forall x, marked (kT x) (k x)) -> runs_named I named t o k e σ σ' new ->
-    exists eT, runs_named (tracing I) named t o kT eT (σ, past) (σ', past) new /\ related_thread eT e.
+    (forall x, marked (kT x) (k x)) -> runs_named I t o k e σ σ' new ->
+    exists eT past', runs_named (tracing I) t o kT eT (σ, past) (σ', past') new /\ related_thread eT e.
   Proof.
     intros Hk. destruct o; cbn; try tauto. destruct r as [| r]; [| tauto].
-    intros (p & Hp & -> & -> & ->). eexists. split; [eauto |].
-    constructor. apply marked_and_then; [apply marked_refl | assumption].
+    intros (p & Hp & -> & ->). do 2 eexists. cbn. rewrite Hp. split; [eexists; split; [reflexivity | auto] |].
+    constructor. apply marked_called. assumption.
   Qed.
 
   (** ** Every traced run is a plain run *)
@@ -122,12 +120,12 @@ Section Same.
   Lemma traced_step (I : interpreter) (Skips : skips_marks I) (eT e eT' : running) (s s' : states (tracing I))
       (new : list running) :
     related_thread eT e ->
-    step (tracing I) named eT s eT' s' new ->
+    step (tracing I) eT s eT' s' new ->
     (related_thread eT' e /\ fst s' = fst s /\ new = []) \/
-    (exists e', step I named e (fst s) e' (fst s') new /\ related_thread eT' e').
+    (exists e', step I e (fst s) e' (fst s') new /\ related_thread eT' e').
   Proof.
     intros Rel. destruct Rel as [t pT p M | t r]; [| intros []].
-    destruct M as [a | X o kT k Hk | S B body b kT k Hk | f arg kT k Hk | c f r kT p M]; cbn.
+    destruct M as [a | X o kT k Hk | S B body b kT k Hk | f arg kT k Hk | c r kT p M]; cbn.
     - intros (-> & -> & ->). right. eexists. split; [cbn; auto | constructor].
     - intros [(x & [Does _] & -> & ->) | Named].
       + right. exists (Running t (k x)). split; [cbn; eauto | constructor; auto].
@@ -143,8 +141,8 @@ Section Same.
 
   (** A move of the traced machine is no move or one move of the plain machine it matches. *)
   Lemma traced_move (I : interpreter) (Skips : skips_marks I) (cT cT' : config (tracing I)) (c : config I) :
-    related cT c -> moves (tracing I) named cT cT' ->
-    exists c', (c' = c \/ moves I named c c') /\ related cT' c'.
+    related cT c -> moves (tracing I) cT cT' ->
+    exists c', (c' = c \/ moves I c c') /\ related cT' c'.
   Proof.
     intros [Threads State] M. destruct M as [beforeT eT afterT s eT' s' new Hstep].
     destruct c as [l σ0]. cbn in Threads, State. subst σ0.
@@ -161,7 +159,7 @@ Section Same.
   (** Every run of the traced machine is a run of the plain machine it matches. *)
   Theorem traced_run_is_run (I : interpreter) (Skips : skips_marks I) (cT cT' : config (tracing I))
       (c : config I) :
-    related cT c -> reaches (tracing I) named cT cT' -> exists c', reaches I named c c' /\ related cT' c'.
+    related cT c -> reaches (tracing I) cT cT' -> exists c', reaches I c c' /\ related cT' c'.
   Proof.
     intros Rel R. induction R as [cT | cT cT1 cT2 R IH M].
     - exists c. split; [apply reaches_refl | assumption].
@@ -179,28 +177,28 @@ Section Same.
     marked pT p ->
     forall (before after : list running) (σ : states I) (past : history code obj),
     exists pT' past',
-      reaches (tracing I) named (before ++ Running t pT :: after, (σ, past))
+      reaches (tracing I) (before ++ Running t pT :: after, (σ, past))
                                 (before ++ Running t pT' :: after, (σ, past')) /\
-      forall e' σ' new, step I named (Running t p) σ e' σ' new ->
-        exists eT' past'', step (tracing I) named (Running t pT') (σ, past') eT' (σ', past'') new /\
+      forall e' σ' new, step I (Running t p) σ e' σ' new ->
+        exists eT' past'', step (tracing I) (Running t pT') (σ, past') eT' (σ', past'') new /\
                            related_thread eT' e'.
   Proof.
-    intros M. induction M as [a | X o kT k Hk _ | S B body b kT k Hk _ | f arg kT k Hk _ | c f r kT p M IH];
+    intros M. induction M as [a | X o kT k Hk _ | S B body b kT k Hk _ | f arg kT k Hk _ | c r kT p M IH];
       intros before after σ past.
     - exists (Done a), past. split; [apply reaches_refl |]. cbn.
       intros e' σ' new (-> & -> & ->). do 2 eexists. split; [auto | constructor].
     - exists (Perform o kT), past. split; [apply reaches_refl |]. cbn.
       intros e' σ' new [(x & Does & -> & ->) | Named].
       + exists (Running t (kT x)), (past ++ seen t o x). split; [left; exists x; auto | constructor; auto].
-      + destruct (@named_plain I t X o kT k e' σ σ' new past Hk Named) as (eT & NamedT & Rel).
-        exists eT, past. split; [right; exact NamedT | exact Rel].
+      + destruct (@named_plain I t X o kT k e' σ σ' new past Hk Named) as (eT & past' & NamedT & Rel).
+        exists eT, past'. split; [right; exact NamedT | exact Rel].
     - exists (Loop body b kT), past. split; [apply reaches_refl |]. cbn.
       intros e' σ' new (-> & -> & ->). do 2 eexists. split; [auto |].
       constructor. apply marked_turn. assumption.
     - exists (Call f arg kT), past. split; [apply reaches_refl |]. cbn.
       intros e' σ' new (-> & -> & ->). do 2 eexists. split; [auto |].
       constructor. apply marked_called. assumption.
-    - destruct (IH before after σ (past ++ [(t, Returned c f r)])) as (pT' & past' & R & Next).
+    - destruct (IH before after σ (past ++ [(t, Returned c r)])) as (pT' & past' & R & Next).
       exists pT', past'. split; [| exact Next]. eapply reaches_first; [| exact R].
       replace (before ++ Running t (kT tt) :: after)
         with (before ++ Running t (kT tt) :: after ++ []) by (rewrite app_nil_r; reflexivity).
@@ -209,7 +207,7 @@ Section Same.
 
   (** A move of the plain machine is a run of the traced machine that matches it. *)
   Lemma move_traced (I : interpreter) (Skips : skips_marks I) (c c' : config I) (cT : config (tracing I)) :
-    related cT c -> moves I named c c' -> exists cT', reaches (tracing I) named cT cT' /\ related cT' c'.
+    related cT c -> moves I c c' -> exists cT', reaches (tracing I) cT cT' /\ related cT' c'.
   Proof.
     intros [Threads State] M. destruct M as [before e after σ e' σ' new Hstep].
     destruct cT as [lT [σ0 past]]. cbn in Threads, State. subst σ0.
@@ -226,7 +224,7 @@ Section Same.
 
   (** Every run of the plain machine is a run of the traced machine that matches it. *)
   Theorem run_has_trace (I : interpreter) (Skips : skips_marks I) (c c' : config I) (cT : config (tracing I)) :
-    related cT c -> reaches I named c c' -> exists cT', reaches (tracing I) named cT cT' /\ related cT' c'.
+    related cT c -> reaches I c c' -> exists cT', reaches (tracing I) cT cT' /\ related cT' c'.
   Proof.
     intros Rel R. induction R as [c | c c1 c2 R IH M].
     - exists cT. split; [apply reaches_refl | assumption].
@@ -263,8 +261,8 @@ Section Same.
   (** What a thread gives when traced, it gives when not, from the same state to the same state. *)
   Corollary traced_result_is_plain_result (I : interpreter) (Skips : skips_marks I) (t : tid)
       (p : program res) (σ : states I) (r : res) (s : states (tracing I)) :
-    reaches (tracing I) named ([Running t p], (σ, [])) ([Ended t r], s) ->
-    reaches I named ([Running t p], σ) ([Ended t r], fst s).
+    reaches (tracing I) ([Running t p], (σ, [])) ([Ended t r], s) ->
+    reaches I ([Running t p], σ) ([Ended t r], fst s).
   Proof.
     intros R. destruct (@traced_run_is_run I Skips _ _ _ (@related_start I [Running t p] σ) R) as (c' & R' & Rel).
     apply related_end in Rel. subst c'. exact R'.
@@ -273,8 +271,8 @@ Section Same.
   (** What a thread gives, it gives when traced, from the same state to the same state, with some history. *)
   Corollary plain_result_has_trace (I : interpreter) (Skips : skips_marks I) (t : tid)
       (p : program res) (σ σ' : states I) (r : res) :
-    reaches I named ([Running t p], σ) ([Ended t r], σ') ->
-    exists past, reaches (tracing I) named ([Running t p], (σ, [])) ([Ended t r], (σ', past)).
+    reaches I ([Running t p], σ) ([Ended t r], σ') ->
+    exists past, reaches (tracing I) ([Running t p], (σ, [])) ([Ended t r], (σ', past)).
   Proof.
     intros R. destruct (@run_has_trace I Skips _ _ _ (@related_start I [Running t p] σ) R) as (cT' & RT & Rel).
     apply related_ended_by in Rel. destruct Rel as (past & ->). exists past. exact RT.

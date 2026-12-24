@@ -175,7 +175,7 @@ Inductive op : Type -> Type :=
   | ObjSet (r : nat) (name : string) (v : val) : op (exn + unit)
   ...
   | ExtCall (r : nat) (method : string) (args : list val) : op (exn + val)
-  | CallEnded (c : nat) (f : code) (r : exn + val) : op unit
+  | CallEnded (c : nat) (r : exn + val) : op unit
   | Chaos (X : Type) (what : string) : op X.
 ```
 
@@ -190,8 +190,9 @@ Each operation is typed by what it gives: for most, an exception or a result (`e
   `ObjSet r name v` stores the value and takes the mark off. A read or a write of a field another thread has
   marked goes wrong. So a run in which nothing goes wrong has no data race on a field (JLS 17.4.5).
 - `ExtCall r method args` calls the method named `method` of the object from outside the code at the place `r`,
-  with the arguments `args`.
-- `CallEnded c f r` is a mark, which code does not write. An interpreter may put it after what a call runs
+  with the arguments `args`. No object is at the place 0: `ExtCall 0 label args` is a call of a definition from
+  outside the code that is named by its label alone (a method of the JDK, of Scala's library).
+- `CallEnded c r` is a mark, which code does not write. An interpreter may put it after what a call runs
   (the tracing interpreter does, below). It changes nothing.
 - `Chaos X what` is code with no meaning: it may give anything, and it marks the state as gone wrong.
 
@@ -216,7 +217,8 @@ does is an operation or a call, and the interpreter says what each does.
 Record interpreter := Interpreter {
   states : Type;
   perform : forall X : Type, tid -> op X -> states -> X -> states -> Prop;
-  call : tid -> code -> val -> states -> program res * states }.
+  call : tid -> code -> val -> states -> program res * states;
+  labelled : tid -> string -> list val -> states -> option (program res * states) }.
 ```
 
 - `states I` is the type of what the interpreter `I` keeps between steps.
@@ -224,16 +226,22 @@ Record interpreter := Interpreter {
   leave the state `σ'`.
 - `call I t c arg σ` is the program a call of the closure `c` with `arg` by the thread `t` runs, with the state
   once the call has begun.
+- `labelled I t label args σ` is the same for a call of a definition from outside the code named by its label
+  alone (`ExtCall 0 label args`), where the interpreter has a program for the label. So code leaves what such
+  a definition does unsaid, as one operation, and the interpreter says what it is.
 
 The plain interpreter is the JVM of sections 1.2 and 1.3. Its states are `state`, an operation does what
-`opstep` says, and a call runs the closure's program and changes nothing. `program_of : code -> val -> program
-res` is the program each closure runs; section 6 says what it is for code.
+`opstep` says, and a call runs its program and changes nothing. `program_of : code -> val -> program res` is
+the program each closure runs; section 6 says what it is for code. `library` is the program of each
+definition from outside that has one (`Scala/Library.v`, `of_label`).
 
 ```coq
-Definition plain (program_of : code -> val -> program res) : interpreter := {|
+Definition plain (program_of : code -> val -> program res)
+    (library : string -> list val -> option (program res)) : interpreter := {|
   states := state;
   perform := fun X t o σ x σ' => opstep t o σ x σ';
-  call := fun _ c arg σ => (program_of c arg, σ) |}.
+  call := fun _ c arg σ => (program_of c arg, σ);
+  labelled := fun _ label args σ => option_map (fun p => (p, σ)) (library label args) |}.
 ```
 
 The tracing interpreter (`Jvm/Tracing.v`) is made of any interpreter `I`. It keeps `I`'s state and a history.
@@ -242,7 +250,8 @@ The tracing interpreter (`Jvm/Tracing.v`) is made of any interpreter `I`. It kee
 Inductive event :=
   | Performed (X : Type) (o : op code obj X) (x : X)
   | Began (c : nat) (f : code) (arg : val code obj)
-  | Returned (c : nat) (f : code) (r : res code obj).
+  | BeganLabelled (c : nat) (label : string) (args : list (val code obj))
+  | Returned (c : nat) (r : res code obj).
 
 Definition history : Type := list (tid * event).
 
@@ -251,17 +260,24 @@ Definition tracing (I : interpreter code obj) : interpreter code obj := {|
   perform := fun X t o s x s' => perform I t o (fst s) x (fst s') /\ snd s' = snd s ++ seen t o x;
   call := fun t f arg s =>
     let c := List.length (begun (snd s)) in
-    (and_then (fst (call I t f arg (fst s))) (ended c f),
-     (snd (call I t f arg (fst s)), snd s ++ [(t, Began c f arg)])) |}.
+    (and_then (fst (call I t f arg (fst s))) (ended c),
+     (snd (call I t f arg (fst s)), snd s ++ [(t, Began c f arg)]));
+  labelled := fun t label args s =>
+    let c := List.length (begun (snd s)) in
+    match labelled I t label args (fst s) with
+    | Some (p, σ) => Some (and_then p (ended c), (σ, snd s ++ [(t, BeganLabelled c label args)]))
+    | None => None
+    end |}.
 ```
 
-- An `event` is one thing a thread did: an operation with what it gave, the beginning of a call, or its end. A
-  `history` is the events in the order they happened, each with the thread that did it.
-- `seen t o x` is what the operation `o`, which gave `x`, adds to a history: `Returned c f r` for the mark
-  `CallEnded c f r`, and `Performed o x` for any other operation.
+- An `event` is one thing a thread did: an operation with what it gave, the beginning of a call (of a closure,
+  or of a definition from outside by its label), or the end of a call. A `history` is the events in the order
+  they happened, each with the thread that did it.
+- `seen t o x` is what the operation `o`, which gave `x`, adds to a history: `Returned c r` for the mark
+  `CallEnded c r`, and `Performed o x` for any other operation.
 - `begun past` is the numbers of the calls the history `past` has the beginning of. A call's number is how many
   calls had begun before it.
-- `ended c f` is the mark as a program: `fun r => Perform (CallEnded c f r) (fun _ => Done r)`.
+- `ended c` is the mark as a program: `fun r => Perform (CallEnded c r) (fun _ => Done r)`.
 - An operation does under `tracing I` what it does under `I`, and its event is added in the same step.
 - A call runs what it runs under `I`, and then its mark. The mark is needed because the end of a call is no
   step of the machine: `and_then (Done r) k` is `k r`. Performing the mark is a step, recorded as the call's end
@@ -274,10 +290,10 @@ and any order of their steps:
 ```coq
 Theorem traced_run_is_run (I : interpreter) (Skips : skips_marks I) (cT cT' : config (tracing I))
     (c : config I) :
-  related cT c -> reaches (tracing I) named cT cT' -> exists c', reaches I named c c' /\ related cT' c'.
+  related cT c -> reaches (tracing I) cT cT' -> exists c', reaches I c c' /\ related cT' c'.
 
 Theorem run_has_trace (I : interpreter) (Skips : skips_marks I) (c c' : config I) (cT : config (tracing I)) :
-  related cT c -> reaches I named c c' -> exists cT', reaches (tracing I) named cT cT' /\ related cT' c'.
+  related cT c -> reaches I c c' -> exists cT', reaches (tracing I) cT cT' /\ related cT' c'.
 ```
 
 `related cT c` says the two machines match: their threads run the same programs but for marks put in, and the
@@ -285,28 +301,63 @@ state of the first is the state of the second with a history. `config` and `reac
 
 `Jvm/Laws.v` proves one law of the history of every run with `tracing I`, for any number of threads in any
 order: no number is given to two calls, no call ends two times, and a call that ends was begun earlier, by the
-same thread, of the same closure.
+same thread.
 
 ```coq
+Definition begins (e : event) : option nat :=
+  match e with Began c _ _ | BeganLabelled c _ _ => Some c | _ => None end.
+
+Definition began_by (t : tid) (c : nat) (past : history) : Prop :=
+  exists e, In (t, e) past /\ begins e = Some c.
+
 Definition calls_answered_once (past : history) : Prop :=
   NoDup (begun past) /\
   NoDup (answered past) /\
-  forall before t c f v after,
-    past = before ++ (t, Returned c f v) :: after -> exists arg, In (t, Began c f arg) before.
+  forall before t c v after, past = before ++ (t, Returned c v) :: after -> began_by t c before.
 
-Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I) (Named : clean_named)
-    (l : list running) (σ : states I) (c' : config (tracing I)) :
+Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I) (l : list running)
+    (σ : states I) (c' : config (tracing I)) :
   Forall (fun e => owes e []) l ->
-  reaches (tracing I) named (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
+  reaches (tracing I) (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
 ```
 
+- `begins e` is the number of the call the event `e` is the beginning of. `began_by t c past` says the thread
+  `t` began the call numbered `c` in the history `past`.
 - `answered past` is the numbers of the calls the history has the end of.
-- `clean_calls I` and `clean_named` say that what a call runs under `I`, and what a call named by its label
-  runs, have no mark of their own.
+- `clean_calls I` says that what a call runs under `I`, of a closure or by a label, has no mark of its own.
 - `owes e []` says the thread `e` has no mark to perform: it runs a program with none, or has ended.
 
-The laws of `Code/Conforms.v` (`docs/EXECUTIONS.md`) are not yet proven of these histories; `Bridge/` proves them of a
-second machine.
+The laws of `Code/Conforms.v` (`docs/EXECUTIONS.md`) are proven of runs with the tracing interpreter, of generated
+code (`Bridge/Generated.v`):
+
+```coq
+Theorem generated_conforms (order : nat -> nat) (fuel : nat) (main : sym) v es R' :
+  no_variable_modules T = true ->
+  execute T known of_label order fuel main = (v, es, R') -> runs T known (history_of es).
+```
+
+- `T` is the table of the code, and `known` what is known of its classes with the functions generated for the
+  code (the theorem's premise, not shown: `Naming.bodies known = Anf.bodies T u`). `of_label` is the library
+  (section 1.4).
+- `execute` (`Bridge/Observed.v`) runs the machine with `tracing (plain (run known) of_label)` from the method
+  `main`: at most `fuel` turns, the thread that takes each turn chosen by `order`. A turn of a thread is its
+  steps up to the first that is an event of an execution: a call of a method, of a function or by a label, an
+  operation on an object of the code, or the mark of such a call's end. It gives how the run ended (`v`), the
+  events in order (`es`), and the names the events give to values (`R'`).
+- `no_variable_modules T` says no object of the code with state is of a class named as a variable's is. It is
+  decided by computing over the table.
+- `runs T known h` (`Code/Conforms.v`) says the history `h` is an execution of the code: it meets the ten laws.
+  `history_of es` is the events `es` as a history.
+
+`execute` takes a turn only where an execution has a step (`Bridge/Checks.v`): a turn that fails a check stops
+the run, and the events up to there are an execution all the same. The theorem does not say a run of real code
+passes every check; the Ox client programs are run to see that they do (`OxRunSuite`).
+
+`execute` is a function written to follow the machine, and `Bridge/Runs.v` proves that it does
+(`execute_runs`): the threads and the state a run of `execute` comes to are ones the machine reaches
+(`reaches (tracing (plain (run known) of_label))`, section 1.5) from the first thread in the state a program
+starts in, with an empty history. Not proven: that the events `es` can be computed from the history the
+tracing interpreter keeps. `execute` writes each event as it takes the turn.
 
 ### 1.5 Steps
 
@@ -316,7 +367,7 @@ Inductive running :=
   | Ended (t : tid) (r : res).
 
 Definition thread_main : program res :=
-  Perform ThreadBody (fun c => Call c VUnit (fun r => Perform ThreadExit (fun _ => Done r))).
+  Perform ThreadBody (fun c => Call c (VList []) (fun r => Perform ThreadExit (fun _ => Done r))).
 
 Definition started {X : Type} (o : op X) : X -> list running :=
   match o in op X return X -> list running with
@@ -350,13 +401,13 @@ Definition step (e : running) (σ : states I) (e' : running) (σ' : states I) (n
   end.
 ```
 
-`step I named e σ e' σ' new` says: the thread `e` in the state `σ` can take a step that leaves it as `e'`, the
+`step I e σ e' σ' new` says: the thread `e` in the state `σ` can take a step that leaves it as `e'`, the
 state as `σ'`, and starts the threads `new`.
 
 - `Done r`: the thread has ended with `r`. The state is as it was.
-- `Perform o k`: the interpreter performs the operation, and the thread goes on with `k x`. (`runs_named` is a
-  second way a call from outside can be run: `named` gives a program for a label. The logic of section 11 uses
-  it, and nothing else here does.)
+- `Perform o k`: the interpreter performs the operation, and the thread goes on with `k x`. Or the operation is
+  `ExtCall 0 label args` and the interpreter has a program `p` for the label (`labelled I t label args σ =
+  Some (p, σ')`): the thread goes on with `p` and then `k` (`runs_named`).
 - `Loop`: one turn is unfolded.
 - `Call c arg k`: the thread goes on with the program the interpreter gives for the call, then `k`.
 
@@ -375,7 +426,7 @@ Inductive reaches : config -> config -> Prop :=
 
 A `config` is the threads there are and the state. `moves` is one step of one of the threads, any of them.
 `reaches` is any number of such steps: a run of the machine. Outside `Jvm/Machine.v` these are written with the
-interpreter and `named`, as in `reaches (plain program_of) named c c'`.
+interpreter, as in `reaches (plain program_of library) c c'`.
 
 ---
 
@@ -1272,9 +1323,17 @@ own directory and of the directories before it. There are two exceptions, both i
 **`Sep/` — the separation logic** (section 11): `Lang.v`, `Wp.v`, `Rules.v`, `Adequacy.v`, `Code.v`,
 `Statements.v`.
 
-**`Bridge/` — a run of the machine is an execution of the code.** The laws of `Code/Conforms.v` hold of every
-run of the machine (`Bridge.v`, `Executed.v`), proven through the machine with its calls kept apart
-(`Frames.v`, `Stages.v`, `Steps.v`, `Kept.v`, `Heap.v`, `Names.v`, `Checks.v`).
+**`Bridge/` — a run of the machine is an execution of the code.**
+
+| file | what it has |
+|---|---|
+| `Observed.v` | `execute`: the machine with the tracing interpreter, run a turn at a time, each turn written as an event |
+| `Runs.v` | every turn of `execute` is steps of the machine (`execute_runs`) |
+| `Checks.v` | what a turn must pass for an execution to have its step |
+| `Frames.v`, `Steps.v` | a thread read as the calls it is in, and the three steps such a thread has; used only in the proof |
+| `Woven.v`, `Turns.v` | each turn of `execute` is one such step, with the same event |
+| `Kept.v`, `Stages.v`, `Heap.v`, `Names.v`, `Bridge.v` | the ten laws, of any sequence of such steps |
+| `Executed.v`, `Generated.v` | `machine_conforms`, and `generated_conforms` for generated code |
 
 `Base.v` is what generated files are written with. `Executions.v` is generated from a model's vocabulary.
 

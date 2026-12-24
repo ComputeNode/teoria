@@ -159,7 +159,7 @@ Section Runs.
 
   (** A call by one thread, alone, that returned: from a state, what it gave and the state it left. *)
   Definition returned (t : tid) (s : sym) (on : val) (args : list val) (σ : state) (v : val) (σ' : state) : Prop :=
-    Machine.reaches (Machine.plain program_of) unnamed ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
+    Machine.reaches (Machine.plain program_of unnamed) ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
 
   (** A state a thread can call from: it holds finitely many threads and objects, nothing has gone wrong in it,
       and the caller is a thread that has been started. *)

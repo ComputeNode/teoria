@@ -1,18 +1,24 @@
 (** What the machine runs is an execution of the code.
 
-    `machine_conforms`: the events `Frames.execute_frames` gives for a program, read as the event at each moment
-    from the first, are an execution of the code in the sense of `Conforms.runs`: the statement every claim of a
-    model about the code is proven from. It holds of every table of code, every library of what is outside it,
-    every order of the threads' turns and every length of run, and of a run that stops as of one that ends: what
-    was run up to there is an execution.
+    `machine_conforms`: the events `Observed.execute` gives for a run of the machine with the tracing
+    interpreter, read as the event at each moment from the first, are an execution of the code in the sense of
+    `Conforms.runs`: the statement every claim of a model about the code is proven from. It holds of every
+    table of code, every library of what is outside it, every order of the threads' turns and every length of
+    run, and of a run that stops as of one that ends: what was run up to there is an execution.
 
     What it rests on:
 
-    - the machine takes a step only where an execution has one (`Checks`, `Frames`): a run that would take
-      another stops there, saying why. That the runs of real programs do not stop so is seen where they are run
+    - a turn is taken only where an execution has a step (`Checks`, `Observed`): a run that would take another
+      stops there, saying why. That the runs of real programs do not stop so is seen where they are run
       (`OxRunSuite`: the programs give what they give on the JVM);
     - no class of an object of the code with state is named as a variable's is (`no_variable_modules`): decided
-      by computing over the table.
+      by computing over the table;
+    - five facts about the functions of the code and the library, stated as hypotheses here and proven of
+      generated code in `Generated`.
+
+    How it is proven: each thread of the machine is a thread of calls (`Woven.sees`), each turn is one step of
+    that thread with the same event (`Turns.turn_shape`), so the events are those of a sequence of such steps
+    (`observed_trace`), of which `Bridge` proves the laws of an execution.
 
     It does not say the machine is the JVM. *)
 
@@ -24,10 +30,14 @@ Require Import FrFlow.Scala.Meaning FrFlow.Scala.Library FrFlow.Scala.Run.
 Require Import FrFlow.Code.Outside FrFlow.Code.Conforms FrFlow.Code.Classes FrFlow.Rules.Walk FrFlow.Code.Witness.
 Require Import FrFlow.Bridge.Names FrFlow.Bridge.Checks FrFlow.Bridge.Frames FrFlow.Bridge.Steps FrFlow.Bridge.Kept.
 Require Import FrFlow.Bridge.Stages FrFlow.Bridge.Bridge.
+Require FrFlow.Jvm.Laws.
+Require Import FrFlow.Bridge.Observed FrFlow.Bridge.Woven FrFlow.Bridge.Turns.
 Import ListNotations.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
 Local Open Scope Z_scope.
+
+#[local] Arguments Laws.pending {code obj A} p cs.
 
 (** ** The naming a run's references give *)
 
@@ -88,7 +98,7 @@ Section Executed.
     - exact (run_fields_private T known named c0 log cs Hrun N Hall Hroots).
   Qed.
 
-  (** ** What `run_frames` gives is such steps *)
+  (** ** What a run of the machine gives is such steps *)
 
   Lemma trace_length w c log cs : trace T known named w c log cs -> List.length cs = S (List.length log).
   Proof. induction 1; cbn; [reflexivity | congruence]. Qed.
@@ -105,11 +115,85 @@ Section Executed.
       rewrite (trace_length _ _ _ _ Htr). lia.
   Qed.
 
-  (** What `run_frames` gives is steps one after another from where it starts: its references are those after
-      the last step, and its events are those so far, then each step written with those references. *)
-  Lemma run_trace (order : nat -> nat) (fuel : nat) :
-    forall ths σ rs nxt turn idle past v es R',
-      run_frames T known named order fuel ths σ rs nxt turn idle past = (v, es, R') ->
+  (** ** What is asked of the code and of the library *)
+
+  (** No function of the code and no definition of the library performs the mark of a call's end. *)
+  Hypothesis code_unmarked : forall c arg, Laws.pending (Conforms.run known c arg) [].
+  Hypothesis library_unmarked : forall label args p, named label args = Some p -> Laws.pending p [].
+
+  (** A method called on a function taken as an object calls the function. *)
+  Hypothesis function_object :
+    forall s f args,
+      Conforms.run known (Method s) (VList (VCode f :: args)) = Call f (VList args) (fun r => Done r).
+
+  (** A method of an object, taken as what a thread runs, runs the method on the object. *)
+  Hypothesis bound_method :
+    forall s on arg, Conforms.run known (Bound s on) arg = Conforms.run known (Method s) (VList [on]).
+
+  (** A function runs the same on what it is called with as on the list of its arguments. *)
+  Hypothesis arguments_only :
+    forall c arg, applied c arg -> Conforms.run known c arg = Conforms.run known c (VList (arguments arg)).
+
+  (** ** The threads of the machine stay the threads of calls *)
+
+  (** A step of a thread of calls leaves every thread made to run what it was. *)
+  Lemma shape_made_for w nxt σ t top p under act th' σ' new u c :
+    shape T known named w nxt σ t top p under act th' σ' new -> made_for σ u c -> made_for σ' u c.
+  Proof.
+    intros H Hu. destruct H as [x Hs Hans | kd m shown act' lp k Hc Hag | X o k x σ1 Hs Hsaid Hop Hok Hinside].
+    - destruct under; [apply made_for_terminate |]; exact Hu.
+    - exact Hu.
+    - exact (oprun_made_for _ _ _ _ _ _ _ u c Hop Hu).
+  Qed.
+
+  (** A thread of the machine that is a thread of calls is so still in a later state, with more calls begun. *)
+  Lemma sees_later σ σ' count count' s th :
+    sees known σ count s th -> (count <= count')%nat ->
+    (forall u c, made_for σ u c -> made_for σ' u c) -> sees known σ' count' s th.
+  Proof.
+    intros [t thr Hthr | t pT calls p q under K cs all Hrests Hsettles Hwoven Hdup Hbound | t r] Hle Hmade.
+    - destruct (Hmade t (t_code thr) (ex_intro _ thr (conj Hthr eq_refl))) as (thr' & Hthr' & <-).
+      apply sees_fresh. exact Hthr'.
+    - apply (sees_going known σ' count' t pT calls p q under K cs all); try assumption.
+      intros n Hn. apply Hbound in Hn. lia.
+    - apply sees_left.
+  Qed.
+
+  (** Lists related place by place have related entries at each place. *)
+  Lemma related_at {A B : Type} (R : A -> B -> Prop) (xs : list A) (ys : list B) (i : nat) (x : A) :
+    Forall2 R xs ys -> nth_error xs i = Some x -> exists y, nth_error ys i = Some y /\ R x y.
+  Proof.
+    intros H. revert i. induction H as [| x0 y0 xs ys Hxy H IH]; intros [| i] E; try discriminate E.
+    - injection E as <-. exists y0. auto.
+    - apply IH. exact E.
+  Qed.
+
+  (** Lists related place by place stay so with one place replaced by related entries, and related entries
+      added. *)
+  Lemma related_replaced {A B : Type} (R : A -> B -> Prop) (xs : list A) (ys : list B) (i : nat) (x : A) (y : B)
+      (more : list A) (more' : list B) :
+    Forall2 R xs ys -> R x y -> Forall2 R more more' ->
+    Forall2 R (firstn i xs ++ x :: skipn (S i) xs ++ more) (firstn i ys ++ y :: skipn (S i) ys ++ more').
+  Proof.
+    intros H Hxy Hmore. revert i. induction H as [| x0 y0 xs ys H0 H IH]; intros i.
+    - rewrite !firstn_nil, !skipn_nil. constructor; assumption.
+    - destruct i as [| i]; cbn [firstn skipn app].
+      + constructor; [exact Hxy |]. apply Forall2_app; assumption.
+      + constructor; [exact H0 | apply IH].
+  Qed.
+
+  (** ** What `run_observed` gives is such steps *)
+
+  (** How many steps a turn may take is not looked into: the lemmas hold of any number. *)
+  #[local] Opaque patience.
+
+  (** What `run_observed` gives is steps one after another of the threads of calls its threads are: its
+      references are those after the last step, and its events are those so far, then each step written with
+      those references. *)
+  Lemma observed_trace (order : nat -> nat) (fuel : nat) :
+    forall seats ths σ count rs nxt turn idle past v es R',
+      Forall2 (sees known σ count) seats ths ->
+      run_observed T known named order fuel seats σ count rs nxt turn idle past = (v, es, R') ->
       exists log cs,
         trace T known named (Z.of_nat (List.length past)) (Cfg ths σ rs nxt) log cs /\
         refs (nth (List.length log) cs (Cfg ths σ rs nxt)) = R' /\
@@ -123,28 +207,50 @@ Section Executed.
         es = rev past ++ map (fun na => render T R' (snd na)) log) as Hover.
     { intros ths σ rs nxt past v v' es R' E. injection E as _ <- <-. exists [], [Cfg ths σ rs nxt].
       split; [constructor | split; [reflexivity | cbn; rewrite app_nil_r; reflexivity]]. }
-    induction fuel as [| fuel IH]; intros ths σ rs nxt turn idle past v es R' H; cbn [run_frames] in H.
+    induction fuel as [| fuel IH]; intros seats ths σ count rs nxt turn idle past v es R' Hsees H;
+      cbn [run_observed] in H.
     { exact (Hover _ _ _ _ _ _ _ _ _ H). }
-    destruct (alive_at ths 0) as [| a alive] eqn:Ealive; [exact (Hover _ _ _ _ _ _ _ _ _ H) |].
+    destruct (alive_seats seats 0) as [| a alive] eqn:Ealive; [exact (Hover _ _ _ _ _ _ _ _ _ H) |].
     destruct (Nat.leb (List.length (a :: alive)) idle); [exact (Hover _ _ _ _ _ _ _ _ _ H) |].
     destruct (nth_error (a :: alive) (Nat.modulo (order turn + idle) (List.length (a :: alive)))) as [[i t] |];
       [| exact (Hover _ _ _ _ _ _ _ _ _ H)].
-    destruct (nth_error ths i) as [th |] eqn:Ei; [| exact (Hover _ _ _ _ _ _ _ _ _ H)].
-    destruct (step_thread T known named (Z.of_nat (List.length past)) nxt σ rs th) as [th' σ' rs' new e | |] eqn:St;
-      [| exact (IH _ _ _ _ _ _ _ _ _ _ H) | exact (Hover _ _ _ _ _ _ _ _ _ H)].
-    destruct th as [t0 top p under | t0 x]; [| discriminate St].
-    destruct (step_shape T known named _ _ _ _ _ _ _ _ _ _ _ _ _ St) as (act & Hshape & Hrs & Hplaced & He).
-    destruct (IH _ _ _ _ _ _ _ _ _ _ H) as (log & cs & Htr & Hlast & Hes).
-    set (c := Cfg ths σ rs nxt). set (c1 := Cfg (firstn i ths ++ th' :: skipn (S i) ths ++ new) σ' rs' (S nxt)) in *.
+    destruct (nth_error seats i) as [s |] eqn:Ei; [| exact (Hover _ _ _ _ _ _ _ _ _ H)].
+    destruct (turn_of T known named (Z.of_nat (List.length past)) nxt σ count rs s) as [s' σ' count' rs' new e | |]
+      eqn:St; [| exact (IH _ _ _ _ _ _ _ _ _ _ _ _ Hsees H) | exact (Hover _ _ _ _ _ _ _ _ _ H)].
+    destruct (related_at _ _ _ _ _ Hsees Ei) as (th & Eth & Hs).
+    assert (exists t0 top p under, th = Active t0 top p under /\
+              stepped_as T known named (Z.of_nat (List.length past)) nxt σ count rs t0 top p under
+                s' σ' count' rs' new e) as (t0 & top & p & under & -> & Hstep).
+    { destruct Hs as [t0 thr Hthr | t0 pT calls p q under K cs all Hrests Hsettles Hwoven Hdup Hbound | t0 r];
+        unfold turn_of in St; [| | discriminate St].
+      - destruct (first_turn_shape T known named code_unmarked library_unmarked function_object bound_method
+                    arguments_only
+                    _ _ _ _ _ _ _ _ _ _ _ _ _ Hthr St) as (p & E & Hstep).
+        exists t0, (CallOf (-1) Root), p, []. auto.
+      - exists t0, (top_of calls), p, under. split; [reflexivity |].
+        exact (turn_shape T known named code_unmarked library_unmarked function_object arguments_only
+                 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ Hrests Hsettles Hwoven Hdup Hbound St). }
+    destruct Hstep as (act & th' & new' & Hshape & Hrs & Hplaced & He & Hs' & Hnew & Hcount).
+    assert (Forall2 (sees known σ' count') (firstn i seats ++ s' :: skipn (S i) seats ++ new)
+              (firstn i ths ++ th' :: skipn (S i) ths ++ new')) as Hsees'.
+    { apply related_replaced; [| exact Hs' | exact Hnew].
+      eapply Forall2_impl; [| exact Hsees]. intros s0 th0 H0.
+      apply (sees_later σ σ' count count' _ _ H0 Hcount). intros u c.
+      exact (shape_made_for _ _ _ _ _ _ _ _ _ _ _ u c Hshape). }
+    destruct (IH _ _ _ _ _ _ _ _ _ _ _ _ Hsees' H) as (log & cs & Htr & Hlast & Hes).
+    set (c := Cfg ths σ rs nxt). set (c1 := Cfg (firstn i ths ++ th' :: skipn (S i) ths ++ new') σ' rs' (S nxt)) in *.
     exists ((i, act) :: log), (c :: cs). split; [| split].
     - apply (trace_step T known named _ c i act c1);
-        [exact (moved T known named _ i c act c1 _ _ _ _ _ _ Ei Hshape Hrs Hplaced eq_refl eq_refl) |].
+        [exact (moved T known named _ i c act c1 _ _ _ _ _ _ Eth Hshape Hrs Hplaced eq_refl eq_refl) |].
       replace (Z.of_nat (List.length past) + 1) with (Z.of_nat (List.length (e :: past))) by (cbn [List.length]; lia).
       exact Htr.
     - cbn [List.length nth]. rewrite <- Hlast. f_equal. apply nth_indep. rewrite (trace_length _ _ _ _ Htr). lia.
     - rewrite Hes. cbn [rev map snd]. rewrite <- app_assoc. cbn [app]. do 2 f_equal.
       destruct (trace_grows _ _ _ _ Htr) as [more Hmore]. rewrite Hlast in Hmore. cbn [refs c1] in Hmore.
-      rewrite He, Hmore. symmetry. apply render_more. intros u Hu. rewrite Hrs. apply extend_names. exact Hu.
+      rewrite He, Hmore.
+      symmetry. apply render_more.
+      intros u Hu. rewrite Hrs.
+      apply extend_names. exact Hu.
   Qed.
 
   (** ** A program run *)
@@ -152,14 +258,20 @@ Section Executed.
   (** No object of the code with state is of a class named as a variable's is. *)
   Definition no_variable_modules : bool := forallb (fun c => negb (is_var c)) (stateful_modules T).
 
-  (** The events of a program run on the machine, however long and in whatever order of turns, are an execution
-      of the code, where no object of the code with state is of a class named as a variable's is. *)
+  (** The events of a program run on the machine with the tracing interpreter (`Observed.execute`), however long
+      and in whatever order of turns, are an execution of the code, where no object of the code with state is
+      of a class named as a variable's is. *)
   Theorem machine_conforms (order : nat -> nat) (fuel : nat) (main : sym) v es R' :
-    no_variable_modules = true ->
-    execute_frames T known named order fuel main = (v, es, R') -> runs T known (history_of es).
+    no_variable_modules = true -> Laws.pending (Run.first_thread T main) [] ->
+    execute T known named order fuel main = (v, es, R') -> runs T known (history_of es).
   Proof.
-    intros Hmods H. unfold execute_frames in H.
-    destruct (run_trace order fuel _ _ _ _ _ _ _ _ _ _ H) as (log & cs & Htr & Hlast & Hes).
+    intros Hmods Hmain H. unfold execute in H.
+    assert (Forall2 (sees known (state0 T (Method main)) 0) [first_seat T main] [first_thread T main]) as Hsees.
+    { constructor; [| constructor].
+      apply (sees_going known _ 0 first _ [] (Run.first_thread T main) (Run.first_thread T main) [] leaves [] []
+               rests_root (settled _ _)); [| constructor | intros n []].
+      apply woven_then; [exact Hmain |]. intros r. apply woven_done. }
+    destruct (observed_trace order fuel _ _ _ _ _ _ _ _ _ _ _ _ Hsees H) as (log & cs & Htr & Hlast & Hes).
     set (c0 := Cfg [first_thread T main] (state0 T (Method main)) [] (S (List.length (stateful_modules T)))) in *.
     cbn [List.length rev app] in Htr, Hes.
     assert (R c0 log cs = R') as ER.

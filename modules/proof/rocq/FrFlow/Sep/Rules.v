@@ -570,14 +570,14 @@ Section rules.
   Lemma wp_thread t c (Ψ : final → iProp Σ) :
     thread_is t c TStarted -∗
     ▷ (thread_is t c TStarted -∗
-       wpp t (program_of c VUnit) ⊤ (λ r, thread_is t c TStarted ∗ (ended t ={⊤}=∗ Ψ (t, r)))) -∗
+       wpp t (program_of c (VList [])) ⊤ (λ r, thread_is t c TStarted ∗ (ended t ={⊤}=∗ Ψ (t, r)))) -∗
     WP (Running t thread_main : thread) @ MaybeStuck; ⊤ {{ Ψ }}.
   Proof.
     iIntros "Hth H".
     iAssert (wpp t thread_main ⊤ (λ r, |={⊤}=> Ψ (t, r)))%I with "[Hth H]" as "W".
     { unfold thread_main.
       iApply (wpP_then _ _ t (Perform ThreadBody Done)
-                (λ c0, Call c0 VUnit (λ r, Perform ThreadExit (λ _, Done r)))).
+                (λ c0, Call c0 (VList []) (λ r, Perform ThreadExit (λ _, Done r)))).
       iApply (wp_thread_body with "Hth"). iIntros "!> Hth".
       iApply wpP_call_then. iNext. iApply wpP_then. iApply (wpP_wand with "(H Hth)"). iIntros (r) "[Hth HΨ]".
       iApply (wpP_then _ _ t (Perform ThreadExit Done) (λ _, Done r)).

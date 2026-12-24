@@ -4,9 +4,13 @@
 the library in another form: the machine **A** of section 1 runs with an interpreter (`Jvm/Machine.v`), the
 tracing interpreter made of any interpreter records operations and the beginning and end of calls
 (`Jvm/Tracing.v`), and the two have the same runs (`Jvm/Same.v`). `docs/SEMANTICS.md`, section 1.4, describes
-it. The machine **B** and `Bridge/` are as this document describes them; the laws of **C** are not yet proven of
-the tracing interpreter's histories. The sizes below are line counts of the files as they were, and every
-estimate of work is an estimate.
+it. Steps 2 and 3 of section 5 are done too, in this form: the machine **B** is removed; `Bridge/Observed.v` is
+a function that runs **A** with the tracing interpreter and writes each turn as an event, `Bridge/Runs.v` proves
+that it takes only steps of **A**, and `machine_conforms` is proven of its events (`Bridge/Executed.v`,
+`Bridge/Generated.v`). `Bridge/`'s proof of the laws remains, as section 5 says of step 3: in it a thread is
+read as the calls it is in (`Frames.v`, `Steps.v`), which is not run. D2 is not done. The sections below
+describe the library as it was before these steps. The sizes are line counts of the files as they were, and
+every estimate of work is an estimate.
 
 `docs/SEMANTICS.md` describes the library as it is. This document uses its words: **code**, **statement**,
 **program**, and **the machine**.

@@ -1,11 +1,10 @@
-(** A step of the machine, as what it did.
+(** A step of a thread of calls, as what it did.
 
-    `Frames.step_thread` computes a step: it names values as it goes and gives an event. Here the same step is
-    said by what was done, with the values themselves (`action`): a call responded, a call made, an operation
-    on an object. The event is the action written with the references known (`render`), and it stays the same
-    however the references grow afterwards (`render_more`). `step_shape` says every step the machine takes is
-    one of the three (`shape`), with what the machine checked of it. The laws of an execution are proven from
-    that (`Bridge`). *)
+    A step is said by what was done, with the values themselves (`action`): a call responded, a call made, an
+    operation on an object. The event is the action written with the references known (`render`), and it stays
+    the same however the references grow afterwards (`render_more`). `shape` is the three steps a thread of
+    calls has, each with what is checked of it. `Turns.turn_shape` says every turn the machine takes is one of
+    the three; the laws of an execution are proven from that (`Bridge`). *)
 
 From FrFlow Require Import Executions.
 From Stdlib Require Import String List ZArith Bool Lia.
@@ -124,11 +123,6 @@ Section Steps.
         oprun t nxt o σ = Did x σ' -> op_ok T known top σ o x = true -> op_inside T top σ' o = true ->
         shape w nxt σ t top p under (Does t (made top) o x σ') (Active t top (k x) under) σ' (started σ o).
 
-  (** A guarded step that was taken passed its check, and is the step guarded. *)
-  Lemma guard_stepped (ok : bool) (why : string) (s : stepped) th σ refs new e :
-    guard ok why s = Stepped th σ refs new e -> ok = true /\ s = Stepped th σ refs new e.
-  Proof. destruct ok; cbn; [auto | discriminate]. Qed.
-
   (** The thread that steps, once named, is written the same when the values of its event are named too. *)
   Lemma own_named (refs : list (Z * val)) (t : tid) (vs : list val) :
     name_of (extend (extend refs [VTid t]) vs) (VTid t) = name_of (extend refs [VTid t]) (VTid t).
@@ -144,74 +138,6 @@ Section Steps.
   (** The objects named are objects of the heap after a thread ends as they were before. *)
   Lemma placed_terminate (σ : state) (t : tid) (vs : list val) : placed_in (terminate σ t) vs = placed_in σ vs.
   Proof. unfold placed_in. rewrite objects_terminate. reflexivity. Qed.
-
-  (** The references after a step, the objects named, and the event, as `step_thread` builds them. *)
-  Ltac built Hp :=
-    split; [reflexivity | split; [exact Hp | cbn [render mentions]; rewrite own_named; reflexivity]].
-
-  (** A call made that was a step: the thread has it on top, the state is as it was, no thread is started, the
-      references grow by the values the event names, each an object of the heap, and the event is the call written. *)
-  Lemma push_stepped w σ refs0 t top under kd lp k m shown th' σ' refs' new e :
-    push w σ (extend refs0 [VTid t]) t (name_of (extend refs0 [VTid t]) (VTid t)) top under kd lp k m shown
-      = Stepped th' σ' refs' new e ->
-    th' = Active t (CallOf w kd) lp ((top, k) :: under) /\ σ' = σ /\ new = [] /\
-    refs' = extend refs0 (mentions (Calls t (made top) m shown)) /\
-    placed_in σ' (mentions (Calls t (made top) m shown)) = true /\
-    e = render refs' (Calls t (made top) m shown).
-  Proof.
-    unfold push. set (refs := extend refs0 [VTid t]). intros H. apply guard_stepped in H as [Hp H].
-    injection H as <- <- <- <- <-. subst refs. do 3 (split; [reflexivity |]). built Hp.
-  Qed.
-
-  (** Every step the machine takes is one of the three; the references grow by the values its event names,
-      each of them an object of the heap of its class; and the event is the action written with them. *)
-  Lemma step_shape w nxt σ refs0 t top p under th' σ' refs' new e :
-    step_thread T known named w nxt σ refs0 (Active t top p under) = Stepped th' σ' refs' new e ->
-    exists act, shape w nxt σ t top p under act th' σ' new /\ refs' = extend refs0 (mentions act) /\
-      placed_in σ' (mentions act) = true /\ e = render refs' act.
-  Proof.
-    cbn [step_thread]. pose proof (settle_settles known 1000 p) as Hs. set (refs := extend refs0 [VTid t]).
-    destruct (settle known 1000 p) as [x | X o k | S B body s0 k | c arg k]; intros H.
-    - apply guard_stepped in H as [Hans H]. apply guard_stepped in H as [Hp H].
-      exists (Responds t (made top) x).
-      destruct under as [| [c k] rest]; injection H as <- <- <- <- <-; subst refs;
-        [rewrite <- (placed_terminate σ t) in Hp |];
-        (split; [exact (shape_respond w nxt σ t top p _ x Hs Hans) | built Hp]).
-    - destruct (labelled_call o k) as [[[lbl shown] k1] |] eqn:L.
-      + destruct o; try discriminate L. destruct r; [| discriminate L]. cbn in L. injection L as <- <- <-.
-        destruct (named method args) as [lp |] eqn:Hn; [| discriminate H].
-        apply guard_stepped in H as [Hag H]. subst refs. apply push_stepped in H as (-> & -> & -> & H).
-        exists (Calls t (made top) method args).
-        split; [exact (shape_call w nxt σ t top p under _ _ _ _ _ _ (calls_outside p _ _ _ _ Hs Hn) Hag) | exact H].
-      + destruct (outside_ top || is_said o) eqn:Hsaid; [| discriminate H].
-        destruct (oprun t nxt o σ) as [x σ1 | |] eqn:Hop; try discriminate H.
-        apply guard_stepped in H as [Hok H]. apply guard_stepped in H as [Hin H].
-        apply guard_stepped in H as [Hp H]. injection H as <- <- <- <- <-.
-        subst refs. exists (Does t (made top) o x σ1).
-        split; [exact (shape_op w nxt σ t top p under X o k x σ1 Hs Hsaid Hop Hok Hin) | built Hp].
-    - discriminate H.
-    - subst refs. destruct c as [d sc group | b sc | s | s on | cls].
-      + apply guard_stepped in H as [Hag H]. apply push_stepped in H as (-> & -> & -> & H).
-        exists (Calls t (made top) function_apply (VCode (Fn d sc group) :: arguments arg)).
-        split; [| exact H]. refine (shape_call w nxt σ t top p under _ _ _ _ _ _ _ Hag).
-        refine (calls_function p _ _ _ _ Hs _ _); [exact I | destruct arg; reflexivity].
-      + destruct arg as [| | | | | | vs].
-        1-6: apply guard_stepped in H as [Hag H]; apply push_stepped in H as (-> & -> & -> & H);
-          eexists (Calls t (made top) _ (VCode (Thunk b sc) :: arguments _));
-          (split; [| exact H]); refine (shape_call w nxt σ t top p under _ _ _ _ _ _ _ Hag);
-          refine (calls_function p _ _ _ _ Hs _ _); [exact I | reflexivity].
-        destruct vs as [| v vs]; [discriminate H |].
-        apply guard_stepped in H as [Hag H]. apply push_stepped in H as (-> & -> & -> & H).
-        eexists (Calls t (made top) _ (VCode (Thunk b sc) :: arguments _)).
-        split; [| exact H]. refine (shape_call w nxt σ t top p under _ _ _ _ _ _ _ Hag).
-        refine (calls_function p _ _ _ _ Hs _ _); [exact I | reflexivity].
-      + destruct arg as [| | | | | | vs]; try discriminate H. destruct vs as [| on args]; [discriminate H |].
-        apply guard_stepped in H as [Hag H]. apply push_stepped in H as (-> & -> & -> & H).
-        exists (Calls t (made top) (label_of s) (receiver on ++ args)).
-        split; [exact (shape_call w nxt σ t top p under _ _ _ _ _ _ (calls_method p s on args k Hs) Hag) | exact H].
-      + destruct arg as [| | | | | | vs]; discriminate H.
-      + destruct arg as [| | | | | | vs]; discriminate H.
-  Qed.
 
   (** A call the laws are asked of runs what they are asked: not the library's program. *)
   Lemma calls_does (p : program res) kd m shown x lp k : calls p kd m shown (Some x) lp k -> lp = does known x.

@@ -238,7 +238,7 @@ Section logic.
 
   (** A step that touches no state: one turn of a loop, a call of a closure. Each gives a later. *)
   Lemma wp_pure_step t (p p' : program mres) E Ψ :
-    (∀ σ e' σ' started, Machine.step (Machine.plain program_of) named (Running t p) σ e' σ' started →
+    (∀ σ e' σ' started, Machine.step (Machine.plain program_of named) (Running t p) σ e' σ' started →
        e' = Running t p' ∧ σ' = σ ∧ started = []) →
     ▷ WP (Running t p' : thread) @ MaybeStuck; E {{ Ψ }} ⊢ WP (Running t p : thread) @ MaybeStuck; E {{ Ψ }}.
   Proof.
@@ -289,9 +289,9 @@ Section logic.
   Definition unnamed {X} (o : Machine.op code obj X) : Prop :=
     match o with ExtCall 0 _ _ => False | _ => True end.
 
-  (** Such an operation runs no program the machine is told of for a label. *)
+  (** Such an operation runs no program the interpreter has for a label. *)
   Lemma unnamed_runs {X} t (o : Machine.op code obj X) (k : X → program mres) e' σ σ' started :
-    unnamed o → ¬ runs_named (Machine.plain program_of) named t o k e' σ σ' started.
+    unnamed o → ¬ runs_named (Machine.plain program_of named) t o k e' σ σ' started.
   Proof. destruct o; simpl; try tauto. destruct r; simpl; tauto. Qed.
 
   (** An operation: whatever the machine lets it do, the logic's account of the state is made good again, each
@@ -323,7 +323,7 @@ Section logic.
     iSplit; [done |]. done.
   Qed.
 
-  (** A call named by its label alone: the program the machine is told it runs. *)
+  (** A call named by its label alone: the program the interpreter has for the label. *)
   Lemma wpP_named t label args (p : program mres) E Φ :
     named label args = Some p → ▷ wpP t p E Φ ⊢ wpP t (Perform (ExtCall 0 label args) Done) E Φ.
   Proof.
@@ -332,9 +332,9 @@ Section logic.
     { iDestruct "Hσ" as (mo me mt ms mz mn) "(_ & _ & _ & _ & _ & _ & _ & %H)". iPureIntro. tauto. }
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose".
     iSplit; [done |]. iIntros "!>" (e2 σ2 efs κ κs' -> [_ Hstep]) "_".
-    destruct Hstep as [(x & Hop & -> & ->) | (p' & Hp' & -> & -> & ->)].
+    destruct Hstep as [(x & Hop & -> & ->) | (p' & Hp' & -> & ->)].
     - simpl in Hop. rewrite Hfree in Hop. by destruct Hop as [[] _].
-    - rewrite Hp in Hp'. injection Hp' as <-. iMod "Hclose" as "_". iModIntro. simpl. iFrame.
+    - simpl in Hp'. rewrite Hp in Hp'. injection Hp' as <- <-. iMod "Hclose" as "_". iModIntro. simpl. iFrame.
       iSplitL; [iApply ("H" with "K") | done].
   Qed.
 

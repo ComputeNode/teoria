@@ -156,8 +156,9 @@ another (`FrFlow.Code.WitnessGoes`: `goes`, with `own_at`, `answer_at` and `rest
 found by its label (`impl_labelled`, `module_labelled`, `constructor_labelled`), and what a statement says of the
 execution is taken apart down to the events written (`FrFlow.Code.Witness`: `reveal`, `absent`, `scan`);
 `conforms_written` then shows the execution to be one of the code, law by law, following each call to where it
-rests (`go`). The events need not be written by hand either: the machine writes its run out as an execution,
-with a theorem that it is one of the code (`FrFlow.Bridge.Frames`, `FrFlow.Bridge.Executed`). Ox's model shows
+rests (`go`). The events need not be written by hand either: a run of the machine with the tracing interpreter
+is written out as an execution, with a theorem that it is one of the code (`FrFlow.Bridge.Observed`,
+`FrFlow.Bridge.Generated`). Ox's model shows
 what it states at the bottom of one such execution, in which a herd is made and closed
 (`examples/ox/rocq/Proofs/OxThreads/Whole.v`). A proof so made writes the program left at each step into its
 term: one of 27 events is light, one of 80 (a fork still running when its herd is closed) outgrows the memory
@@ -275,7 +276,7 @@ FrFlow's Rocq library (`modules/proof/rocq/FrFlow`), by what each directory is a
 | `Jvm/` | the program a call runs (`Prog.v`), the machine that runs programs with an interpreter (`Machine.v`), the interpreter that keeps a history (`Tracing.v`, `Same.v`, `Laws.v`), a data race (`Races.v`) |
 | `Code/` | what an execution of code is (`Naming.v`, `Conforms.v`, `Outside.v`), what its classes have (`Classes.v`), code as statements and the program each is (`Anf.v`), what each operation of a statement does (`Prims.v`), and an execution written out and shown to be one (`WitnessWritten.v`, `WitnessGoes.v`, `Witness.v`) |
 | `Rules/` | the rules a proof of a claim uses: the facts about executions they start from (`WalkBasics.v`), a call from one moment to a later one (`WalkCalls.v`), the step of the code (`Walk.v`), what holds at each event of a call (`Meets.v`) and the tactics that apply its rules (`Logic.v`), what a call does in time (`Live.v`), the execution in which nothing happens (`Rest.v`) |
-| `Bridge/` | that a run of the machine is an execution of the code (`Executed.v`: `machine_conforms`) |
+| `Bridge/` | the machine run a turn at a time, each turn written as an event (`Observed.v`), and that such a run is an execution of the code (`Executed.v`: `machine_conforms`; `Generated.v`: `generated_conforms`) |
 | `Sep/` | a separation logic over the machine, in Iris: its rules, and that what it proves has no data race ([CODE.md](CODE.md), 14.2). No model's proof imports it |
 
 A proof file imports from `Scala/`, `Code/` and `Rules/`, and `Jvm/Prog.v` and `Jvm/Machine.v`.

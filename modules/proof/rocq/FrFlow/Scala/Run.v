@@ -3,8 +3,8 @@
     The machine (`FrFlow.Jvm.Machine`) says what a step may do; here each operation is given one thing it does
     (`oprun`), so that a program can be run: a new object takes the next free number, a call that waits is not
     taken until it can return, a class does the first of the things its protocol lets it do. What it does is
-    something the machine allows (`oprun_sound`). The machine that runs code with it, thread after thread, is
-    `FrFlow.Bridge.Frames`. Here also: how a run ends, and how a program is started. *)
+    something the machine allows (`oprun_sound`). What runs code with it, thread after thread, is
+    `FrFlow.Bridge.Observed`. Here also: how a run ends, and how a program is started. *)
 
 From Stdlib Require Import String List ZArith NArith Bool Lia.
 Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
@@ -143,7 +143,7 @@ Definition oprun (t : tid) (next : nat) (X : Type) (o : op X) : state -> answer 
           end
       | None => Cannot "no such object of a class from outside"
       end
-  | CallEnded _ _ _ => fun σ => Did tt σ
+  | CallEnded _ _ => fun σ => Did tt σ
   | Chaos _ why => fun σ => Cannot why
   end.
 

@@ -19,9 +19,9 @@
       of it. A proof shows the mark is never set.
 
     The machine runs programs with an `interpreter`: what it keeps between steps, what each operation may do,
-    and what each call runs. The machine reads and changes no state itself. `plain` is the interpreter of the
-    JVM as described above. `FrFlow.Jvm.Tracing` makes, of any interpreter, one that also keeps the history of
-    what the threads did.
+    and what each call runs: of a closure, and of a definition from outside named by its label. The machine
+    reads and changes no state itself. `plain` is the interpreter of the JVM as described above.
+    `FrFlow.Jvm.Tracing` makes, of any interpreter, one that also keeps the history of what the threads did.
 
     Not modelled: a thread ended from outside (`Thread.stop`), errors of the JVM itself (`OutOfMemoryError`,
     `StackOverflowError`), an exception's message, stack and suppressed exceptions. *)
@@ -244,8 +244,8 @@ Section Machine.
     (* an object of a class from outside *)
     | ExtNew (p : protocol) (args : list val) : op (exn + nat)
     | ExtCall (r : nat) (method : string) (args : list val) : op (exn + val)
-    (* the mark an interpreter may put after what a call runs: the call numbered `c`, of `f`, gave `r` *)
-    | CallEnded (c : nat) (f : code) (r : exn + val) : op unit
+    (* the mark an interpreter may put after what a call runs: the call numbered `c` gave `r` *)
+    | CallEnded (c : nat) (r : exn + val) : op unit
     (* a program with no meaning *)
     | Chaos (X : Type) (what : string) : op X.
 
@@ -391,7 +391,7 @@ Section Machine.
         end
 
     (* A mark changes nothing. *)
-    | CallEnded _ _ _ => fun σ x σ' => σ' = σ
+    | CallEnded _ _ => fun σ x σ' => σ' = σ
 
     | Chaos _ _ => fun σ x σ' => went_wrong σ'
     end.
@@ -404,20 +404,27 @@ Section Machine.
   Definition program (A : Type) : Type := prog op code val res A.
 
   (** An interpreter: what it keeps between steps (`states`); what an operation performed by a thread in a
-      state may give, and the state it leaves (`perform`); and the program a call of a closure by a thread
-      runs, with the state once the call has begun (`call`). *)
+      state may give, and the state it leaves (`perform`); the program a call of a closure by a thread runs,
+      with the state once the call has begun (`call`); and the same for a call of a definition from outside
+      the code, named by its label alone (`ExtCall 0 label args`), where it has a program for the label
+      (`labelled`). So code can leave what a definition from outside does unsaid, as one operation, and the
+      interpreter say what it is. *)
   Record interpreter := Interpreter {
     states : Type;
     perform : forall X : Type, tid -> op X -> states -> X -> states -> Prop;
-    call : tid -> code -> val -> states -> program res * states }.
+    call : tid -> code -> val -> states -> program res * states;
+    labelled : tid -> string -> list val -> states -> option (program res * states) }.
   Arguments perform _ {X} _ _ _ _ _.
 
-  (** The plain interpreter of code whose closures run what `program_of` says: an operation does what `opstep`
-      says, and a call runs the closure's program and changes nothing. *)
-  Definition plain (program_of : code -> val -> program res) : interpreter := {|
+  (** The plain interpreter of code whose closures run what `program_of` says, with the programs `library` has
+      for the definitions from outside: an operation does what `opstep` says, and a call runs its program and
+      changes nothing. *)
+  Definition plain (program_of : code -> val -> program res)
+      (library : string -> list val -> option (program res)) : interpreter := {|
     states := state;
     perform := fun X t o σ x σ' => opstep t o σ x σ';
-    call := fun _ c arg σ => (program_of c arg, σ) |}.
+    call := fun _ c arg σ => (program_of c arg, σ);
+    labelled := fun _ label args σ => option_map (fun p => (p, σ)) (library label args) |}.
 
   (** ** Threads' steps *)
 
@@ -428,7 +435,7 @@ Section Machine.
 
   (** What a started thread runs (`Thread.run`): it calls what it was made to run, and then is not alive. *)
   Definition thread_main : program res :=
-    Perform ThreadBody (fun c => Call c VUnit (fun r => Perform ThreadExit (fun _ => Done r))).
+    Perform ThreadBody (fun c => Call c (VList []) (fun r => Perform ThreadExit (fun _ => Done r))).
 
   (** The thread an operation starts, given what the operation gave: `thread.start()` that returned starts the
       thread. *)
@@ -443,18 +450,14 @@ Section Machine.
   (** The interpreter the machine runs with. *)
   Variable I : interpreter.
 
-  (** What a call named by its label alone runs (`ExtCall 0 label args`): a program, where one is known for the
-      label. So a program can leave what a definition from outside does unsaid, as one operation, and the
-      machine be told what it is. *)
-  Variable named : string -> list val -> option (program res).
-
-  (** A call named by its label alone, begun by thread `t`: the thread goes on with the program known for the
-      label and then with what follows the call; the state is as it was, and no thread is started. *)
+  (** A call named by its label alone, begun by thread `t`: the thread goes on with the program the interpreter
+      has for the label and then with what follows the call, in the state the interpreter gives; no thread is
+      started. *)
   Definition runs_named {X : Type} (t : tid) (o : op X)
       : (X -> program res) -> running -> states I -> states I -> list running -> Prop :=
     match o in op X return (X -> program res) -> running -> states I -> states I -> list running -> Prop with
     | ExtCall 0 label args => fun k e' σ σ' new =>
-        exists p, named label args = Some p /\ e' = Running t (and_then p k) /\ σ' = σ /\ new = []
+        exists p, labelled I t label args σ = Some (p, σ') /\ e' = Running t (and_then p k) /\ new = []
     | _ => fun _ _ _ _ _ => False
     end.
 
@@ -517,7 +520,7 @@ Section Machine.
 
   End Steps.
 
-  Arguments runs_named I named {X} t o _ _ _ _ _.
+  Arguments runs_named I {X} t o _ _ _ _ _.
   Arguments step : clear implicits.
   Arguments moves : clear implicits.
   Arguments move : clear implicits.
@@ -533,12 +536,13 @@ Section Machine.
       with a race (`no_race`). *)
   Section Races.
 
-  (** What each closure runs, and what each call named by its label alone runs. *)
+  (** What each closure runs, and what each definition from outside named by its label alone runs. *)
   Variable program_of : code -> val -> program res.
-  Variable named : string -> list val -> option (program res).
+  Variable library : string -> list val -> option (program res).
 
-  (** The configurations of the plain interpreter. *)
-  Let config : Type := config (plain program_of).
+  (** The plain interpreter of them, and its configurations. *)
+  Let I : interpreter := plain program_of library.
+  Let config : Type := config I.
 
   (** The operation `o` of thread `t` reads or writes a field that another thread has marked as being written. *)
   Definition at_written {X : Type} (t : tid) (o : op X) (σ : state) : Prop :=
@@ -554,7 +558,7 @@ Section Machine.
 
   (** A configuration with a race has a step to a state gone wrong. *)
   Lemma race_goes_wrong (c : config) :
-    races c -> exists c', moves (plain program_of) named c c' /\ s_wrong (snd c') <> None.
+    races c -> exists c', moves I c c' /\ s_wrong (snd c') <> None.
   Proof.
     destruct c as [pool σ]. intros (t & X & o & k & Hin & Hat). cbn in Hin, Hat.
     apply in_split in Hin as (before & after & ->).
@@ -567,14 +571,14 @@ Section Machine.
       - exists (inr tt). cbn. rewrite Ho, Hw.
         destruct (Nat.eqb u t) eqn:E; [apply Nat.eqb_eq in E; contradiction | exact Hwrong]. }
     exists (before ++ Running t (k x) :: after ++ started o x, σ'). split; [| exact Hwrong].
-    apply (move (plain program_of) named before (Running t (Perform o k)) after σ (Running t (k x)) σ' (started o x)).
+    apply (move I before (Running t (Perform o k)) after σ (Running t (k x)) σ' (started o x)).
     cbn. left. exists x. auto.
   Qed.
 
   (** Where no state reached from a configuration has gone wrong, no configuration reached from it has a race. *)
   Lemma no_race (c0 : config) :
-    (forall c, reaches (plain program_of) named c0 c -> s_wrong (snd c) = None) ->
-    forall c, reaches (plain program_of) named c0 c -> ~ races c.
+    (forall c, reaches I c0 c -> s_wrong (snd c) = None) ->
+    forall c, reaches I c0 c -> ~ races c.
   Proof.
     intros Hright c Hc Hrace. destruct (race_goes_wrong Hrace) as (c' & Hm & Hw).
     apply Hw, Hright. eapply reaches_step; eassumption.
@@ -601,18 +605,18 @@ Arguments CurrentThread {code obj}.
 Arguments ThreadStart {code obj} u.
 Arguments ThreadBody {code obj}.
 Arguments ThreadExit {code obj}.
-Arguments CallEnded {code obj} c f r.
+Arguments CallEnded {code obj} c r.
 Arguments thread_main {code obj}.
 Arguments perform {code obj} _ {X} _ _ _ _ _.
-Arguments runs_named {code obj} I named {X} t o _ _ _ _ _.
-Arguments step {code obj} I named e σ e' σ' new.
+Arguments runs_named {code obj} I {X} t o _ _ _ _ _.
+Arguments step {code obj} I e σ e' σ' new.
 Arguments config {code obj} I.
-Arguments moves {code obj} I named _ _.
-Arguments move {code obj} I named before e after σ e' σ' new _.
-Arguments reaches {code obj} I named _ _.
-Arguments reaches_refl {code obj} I named c.
-Arguments reaches_step {code obj} I named c c' c'' _ _.
-Arguments race_goes_wrong {code obj} program_of named {c} _.
+Arguments moves {code obj} I _ _.
+Arguments move {code obj} I before e after σ e' σ' new _.
+Arguments reaches {code obj} I _ _.
+Arguments reaches_refl {code obj} I c.
+Arguments reaches_step {code obj} I c c' c'' _ _.
+Arguments race_goes_wrong {code obj} program_of library {c} _.
 Arguments ThreadInterrupt {code obj} u.
 Arguments ThreadJoin {code obj} u.
 Arguments ThreadSleep {code obj}.

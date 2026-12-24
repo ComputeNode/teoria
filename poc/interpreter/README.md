@@ -1248,16 +1248,16 @@ a function from an interpreter to a result. There are two reasons.
 | Here | In `modules/proof/rocq/FrFlow` today |
 |---|---|
 | `prog`, `and_then` | `Jvm/Prog.v`, the same four forms |
-| `interpreter`, `plain`, `step` | `Jvm/Machine.v`: the same record, the plain interpreter of the JVM, the machine over any interpreter |
+| `interpreter`, `plain`, `step` | `Jvm/Machine.v`: the same record with one field more (`labelled`: what a call of a definition from outside the code, named by its label, runs), the plain interpreter of the JVM, the machine over any interpreter |
 | `tracing` | `Jvm/Tracing.v`: made of any interpreter, as here |
 | `Same.v` | `Jvm/Same.v`: the same two theorems, of the library's machine |
 | `ends` | `Rules/Total.v` (`ends`, `total`), of the plain interpreter only |
-| `Laws.v` | `Jvm/Laws.v`: the same law, of the library's machine. The ten laws of `Code/Conforms.v` are not yet proven of these histories; `Bridge/` proves them of a second machine |
+| `Laws.v` | `Jvm/Laws.v`: the same law, of the library's machine. The ten laws of `Code/Conforms.v` are proven of runs with `tracing`, of generated code (`Bridge/Generated.v`) |
 
 The library's machine now has the shape of this one: thread start and thread end are operations, so the machine
-reads and changes no state itself. What is left in the library from before is `Bridge/`, a second machine written
-separately, whose events the events rules use. It goes when the laws of `Code/Conforms.v` are proven of the
-histories of `tracing`.
+reads and changes no state itself. The library has no second machine: `Bridge/Observed.v` runs this one with
+`tracing`, and `Bridge/` proves that what such a run does meets the laws of `Code/Conforms.v`. In that proof a
+thread is read as the calls it is in (`Bridge/Frames.v`, `Bridge/Steps.v`); that reading is not run.
 
 ## 12. What to decide next
 

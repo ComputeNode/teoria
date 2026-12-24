@@ -1,10 +1,10 @@
 (** A run of the machine is an execution of the code.
 
-    The machine of `Frames` runs the code's statements, one thread's step after another, and writes
-    each step as an event. `Conforms` says what it is for the events at each moment to be an execution of the
-    code: the laws the model's statements are proven from. Here the two are joined: the events of a run of the
-    machine (`history`), from any configuration it keeps well (`Kept.inv`), meet each law of `Conforms.conforms`
-    under the naming the run's references give: the laws of calls (`run_method_calls`, `run_module_calls`,
+    A run of the machine, its threads read as the calls they are in (`Frames`), is one thread's step after
+    another (`Steps.shape`), each step an event. `Conforms` says what it is for the events at each moment to be
+    an execution of the code: the laws the model's statements are proven from. Here the two are joined: the
+    events of a run of the machine (`history`), from any configuration it keeps well (`Kept.inv`), meet each
+    law of `Conforms.conforms` under the naming the run's references give: the laws of calls (`run_method_calls`, `run_module_calls`,
     `run_function_calls`, `run_never_atomic`, `run_constructor_calls`, `run_value_calls`), of objects made and of
     responses (`run_made_once`, `run_answered_once`), of what a variable holds (`run_variables_hold`, of a run
     that begins with no variable in the heap, by what each operation leaves of the objects, `Heap`), and of what

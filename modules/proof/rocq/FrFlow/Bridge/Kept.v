@@ -1,7 +1,8 @@
 (** What every step of the machine keeps.
 
-    A run of the machine (`Frames.run_frames`) is a sequence of steps, each of one thread (`move`), from one
-    configuration to the next (`trace`). Here is what holds of every configuration a run reaches (`inv`):
+    A run of the machine, its threads read as the calls they are in (`Frames.thread`), is a sequence of steps,
+    each of one thread (`move`), from one configuration to the next (`trace`). Here is what holds of every
+    configuration a run reaches (`inv`):
 
     - the calls of a thread were made at moments before now, each after the one that waits under it;
     - no two threads are the same thread, and each has been started;
