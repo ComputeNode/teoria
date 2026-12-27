@@ -178,6 +178,11 @@ sketched earlier.
 11) and `docs/SEP-TUTORIAL.md`. The proofs of payments and links keep the `alone_*` rules; moving them is
 optional, since both logics end in the same `total`.
 
+- Status: done. `Rules/Triple.v` and its sample `Triples.v` are removed. In `docs/SEMANTICS.md`, sections 8 and
+  9 are now the triples of the separation logic, with the two proofs redone in the total judgment (`Ends.v`);
+  section 11 has the rule for a call, the partial judgment, and the rules without ownership that payments and
+  links use.
+
 ## Part E. Size (findings 4 and 5): no design yet
 
 **E1. The table of classes.** Built by one `vm_compute`, it needs 11.4 GB for cats-kernel. Direction to try:

@@ -7,10 +7,9 @@ import java.nio.file.{Files, Path}
   * a step of a statement and for a call of the code, and the theorem that takes a proof in the logic to every run
   * of the machine, of which none goes wrong or has a data race. Then proofs in it of statements read from code:
   * `Account.deposit` of the sample classes (`Deposit.v`), `Bank.transfer` from the triples of the two methods it
-  * calls (`Transfer.v`), that `Numbers.countUp` ends (`Ends.v`) and the proofs of `docs/SEP-TUTORIAL.md`
-  * (`Tutorial.v`), over the statements `AnfSuite` keeps; and the proofs with triples of `docs/SEMANTICS.md`
-  * (`Triples.v`), which need no Iris. The suite needs Iris (`bin/setup-iris.sh`), and is left out where Rocq does
-  * not find it.
+  * calls (`Transfer.v`), the two proofs of `docs/SEMANTICS.md` in the total judgment (`Ends.v`) and the proofs of
+  * `docs/SEP-TUTORIAL.md` (`Tutorial.v`), over the statements `AnfSuite` keeps. The suite needs Iris
+  * (`bin/setup-iris.sh`), and is left out where Rocq does not find it.
   */
 class SepLogicSuite extends munit.FunSuite:
   override val munitTimeout = scala.concurrent.duration.Duration(30, "min")
@@ -23,7 +22,7 @@ class SepLogicSuite extends munit.FunSuite:
     assume(ThreadsRocq.hasIris, "Iris is not installed: bin/setup-iris.sh")
     val proven = List("Samples/Functions.v" -> kept("Samples.v"), "Samples/Deposit.v" -> kept("Deposit.v"),
       "Samples/Transfer.v" -> kept("Transfer.v"), "Samples/Ends.v" -> kept("Ends.v"),
-      "Samples/Tutorial.v" -> kept("Tutorial.v"), "Samples/Triples.v" -> kept("Triples.v"))
+      "Samples/Tutorial.v" -> kept("Tutorial.v"))
     assertEquals(ThreadsRocq.failing(proven, SepLogicSuite.library), None)
   }
 
@@ -34,6 +33,6 @@ object SepLogicSuite:
     "Scala/LibraryCollections", "Scala/LibraryJdk", "Scala/LibraryValues", "Scala/Library", "Code/Outside",
     "Code/Naming", "Code/Conforms", "Code/Classes", "Code/Prims", "Code/Anf", "Code/Entry", "Rules/WalkBasics",
     "Rules/WalkCalls", "Rules/Walk", "Sep/Lang", "Sep/Wp", "Sep/Rules", "Sep/Adequacy", "Sep/Code", "Sep/Statements",
-    "Sep/Calls", "Rules/Total", "Sep/Total", "Sep/TotalCode", "Sep/TotalStatements", "Rules/Triple", "Code/Reading",
+    "Sep/Calls", "Rules/Total", "Sep/Total", "Sep/TotalCode", "Sep/TotalStatements", "Code/Reading",
     "Code/ReadingFacts", "Code/ReadingEnums", "Code/ReadingTactics", "Rules/Among", "Code/Computes", "Rules/Functions",
     "Rules/AloneRules", "Rules/Alone")

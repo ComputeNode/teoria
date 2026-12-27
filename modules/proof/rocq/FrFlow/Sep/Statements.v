@@ -3,10 +3,10 @@
     `wpc t p E Φ` (`Wp.wpP`): the thread `t` may run the program `p`, and what `p` gives meets the
     postcondition `Φ`. A triple with the precondition `P` is the entailment `P ⊢ wpc t p E Φ`.
 
-    Each rule is of the program a statement is (`Anf.run`), and has the name and the premises of the rule of
-    the same statement in `Rules/Triple.v`: `wpc_enter`, `wpc_return`, `wpc_bind`, `wpc_operation`, `wpc_if`,
-    `wpc_unapply`, `wpc_join`, `wpc_jump`, `wpc_try_catch`, `wpc_try_finally`, `wpc_try_catch_finally`,
-    `wpc_while`. The logic is of partial correctness: `wpc_while` asks for an invariant and no bound. *)
+    Each rule is of the program a statement is (`Anf.run`): `wpc_enter`, `wpc_return`, `wpc_bind`,
+    `wpc_operation`, `wpc_if`, `wpc_unapply`, `wpc_join`, `wpc_jump`, `wpc_try_catch`, `wpc_try_finally`,
+    `wpc_try_catch_finally`, `wpc_while`. The logic is of partial correctness: `wpc_while` asks for an
+    invariant and no bound. *)
 
 From iris.proofmode Require Import proofmode.
 From Stdlib Require Import List.

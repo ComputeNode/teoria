@@ -15,10 +15,10 @@ Everything shown here is real. The proofs are in `modules/project/src/test/resou
 `Deposit.v`, and the test `SepLogicSuite` checks them. What Rocq prints is copied from an actual run, with
 long parts cut and marked `…`.
 
-The proofs here go through a method step by step with tactics. The same methods can be proven with one rule per
-form of statement, as triples: [SEMANTICS.md](SEMANTICS.md), sections 8 and 9, with the proofs in `Triples.v`
-beside `Tutorial.v`. The rules of the same names for the logic of this tutorial are in
-`FrFlow/Sep/Statements.v`.
+The proofs here go through a method step by step with tactics, and say what the method gives if it ends.
+[SEMANTICS.md](SEMANTICS.md), sections 8 and 9, has the judgment that also says the method ends, with two of
+these methods proven in it (`Ends.v`, beside `Tutorial.v`). Both judgments have one rule per form of
+statement (`FrFlow/Sep/Statements.v`, `FrFlow/Sep/TotalStatements.v`).
 
 ## The idea, before any Rocq
 

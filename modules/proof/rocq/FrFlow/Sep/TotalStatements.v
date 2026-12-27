@@ -7,7 +7,7 @@
     Each rule is of the program a statement is (`Anf.run`), with the name of its rule in `Sep/Statements.v`
     after `t`: `twpc_enter`, `twpc_return`, `twpc_bind`, `twpc_operation`, `twpc_if`, `twpc_unapply`,
     `twpc_join`, `twpc_jump`, `twpc_try_catch`, `twpc_try_finally`, `twpc_try_catch_finally`, `twpc_while`.
-    `twpc_while` asks for an invariant and a bound on the turns that are left, as `Triple.triple_while` does.
+    `twpc_while` asks for an invariant and a bound on the turns that are left.
 
     A function has one statement, of its call: `P ⊢ twpc t (Conforms.run known c arg) Ψ`. It is proven by
     entering the function (`twpc_method`, `twpc_function`, `twpc_init`, `twpc_thunk`, `twpc_value`, by the

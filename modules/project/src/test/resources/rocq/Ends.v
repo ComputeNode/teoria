@@ -1,15 +1,7 @@
-(** A proof in the total judgment of `FrFlow/Sep/Total.v`, of a statement read from code: `Numbers.countUp` of the
-    sample classes (`Samples.v`).
+(** Two proofs in the total judgment of `FrFlow/Sep/Total.v`, of statements read from code: `Numbers.larger` and
+    `Numbers.countUp` of the sample classes (`Samples.v`). They are the proofs of `docs/SEMANTICS.md`, section 9.
 
-    ```scala
-    def countUp(n: Int): Int =
-      var i = 0
-      while i < n do i = i + 1
-      i
-    ```
-
-    `Tutorial.v` proves that the function gives `n` if it ends. This proof says that it ends: at the head of the
-    loop the variable holds some `i` from 0 to `n`, and `n - i` turns are left, one fewer after each turn. *)
+    `Tutorial.v` proves of each what it gives if it ends. These proofs say that it ends, too. *)
 
 From iris.proofmode Require Import proofmode.
 From Stdlib Require Import String List ZArith Lia Wf_nat.
@@ -27,6 +19,34 @@ Section ends.
   Context (T : table) (known : classes).
   Notation twpc := (twpP (Conforms.run known)).
 
+  (** ** 1. Code that only computes
+
+      ```scala
+      def larger(a: Int, b: Int): Int = if a > b then a else b
+      ``` *)
+  Lemma larger_is_max t (a b : Z) :
+    ⊢ twpc t (Anf.enter T None [] [vint a; vint b] m_Numbers_larger_34) (λ o, ⌜o = Ok (vint (Z.max a b))⌝).
+  Proof.
+    iStartProof.
+    twpc_steps. twpc_op.
+    destruct (a >? b)%Z eqn:Hgt.
+    - twpc_steps. iApply twpP_done. iPureIntro.
+      apply Z.gtb_lt in Hgt. rewrite Z.max_l; [reflexivity | lia].
+    - twpc_steps. iApply twpP_done. iPureIntro.
+      rewrite Z.gtb_ltb in Hgt. apply Z.ltb_ge in Hgt. rewrite Z.max_r; [reflexivity | lia].
+  Qed.
+
+  (** ** 2. A loop
+
+      ```scala
+      def countUp(n: Int): Int =
+        var i = 0
+        while i < n do i = i + 1
+        i
+      ```
+
+      At the head of the loop the variable holds some `i` from 0 to `n`, and `n - i` turns are left, one fewer
+      after each turn. *)
   Lemma countUp_ends t (n : Z) :
     (0 <= n < 2147483648)%Z →
     ⊢ twpc t (Anf.enter T None [] [vint n] m_Numbers_countUp_35) (λ o, ⌜o = Ok (vint n)⌝).

@@ -418,7 +418,7 @@ Implemented (`FrFlow/Sep`, checked by `SepLogicSuite`; needs Iris, `bin/setup-ir
 | `Wp.v` | What the logic owns of the machine's state: each object of the code, each object from outside, each thread. `wpP t p E Φ`: the thread `t` running the program `p` does not go wrong, and if `p` ends with `a` then `Φ a` holds. |
 | `Rules.v` | One rule per operation of the machine, proven from what the machine says the operation does. |
 | `Code.v` | The rules for a statement: a turn of a `while` loop (`wpc_turn`), a call of the code (`wpc_call`). The tactics that go through a statement: `wpc_steps`, `wpc_op`, `wpc_var`, `wpc_perform`. |
-| `Statements.v` | One rule per form of statement, with the name and the premises of the rule of that statement in `FrFlow/Rules/Triple.v`: `wpc_enter`, `wpc_return`, `wpc_bind`, `wpc_operation`, `wpc_if`, `wpc_unapply`, `wpc_join`, `wpc_jump`, `wpc_try_catch`, `wpc_try_finally`, `wpc_try_catch_finally`, `wpc_while`. |
+| `Statements.v` | One rule per form of statement: `wpc_enter`, `wpc_return`, `wpc_bind`, `wpc_operation`, `wpc_if`, `wpc_unapply`, `wpc_join`, `wpc_jump`, `wpc_try_catch`, `wpc_try_finally`, `wpc_try_catch_finally`, `wpc_while`. |
 | `Adequacy.v` | `jvm_adequacy`: if the logic proves the first thread of a program, no run of the machine from its start goes wrong. `jvm_race_free`: and no such run has a data race (section 8). Both are proven without axioms. |
 
 The logic is over runs of the machine of section 8. It is not connected to executions:

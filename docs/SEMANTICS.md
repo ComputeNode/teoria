@@ -60,7 +60,7 @@ Contents:
 8. [Triples](#8-triples)
 9. [Two proofs with triples](#9-two-proofs-with-triples)
 10. [How a step of the code is checked](#10-how-a-step-of-the-code-is-checked)
-11. [The same rules in separation logic](#11-the-same-rules-in-separation-logic)
+11. [Calls, several threads, and the rules without ownership](#11-calls-several-threads-and-the-rules-without-ownership)
 12. [The files, by layer](#12-the-files-by-layer)
 13. [What the meaning does not cover](#13-what-the-meaning-does-not-cover)
 
@@ -892,179 +892,261 @@ postcondition) are the rules of `ends` for `total`.
 
 ## 8. Triples
 
-File: `Rules/Triple.v`.
+Files: `Sep/Wp.v` (what a proof owns), `Sep/Total.v`, `Sep/TotalCode.v`, `Sep/TotalStatements.v`.
+
+A statement of section 7 speaks of whole states: its `Q` takes the state. A triple speaks only of the objects it
+names. It is written in a separation logic built on Iris (https://iris-project.org).
+`docs/SEP-TUTORIAL.md` teaches the logic from the start; this section says what it is and lists its rules.
+
+### 8.1 Assertions
+
+An assertion says what a proof owns. Its type is `iProp Σ`; `Σ` is a parameter of Iris that lists the kinds of
+ownership in use, the same everywhere here.
 
 ```coq
-Definition assertion : Type := Machine.state code obj -> Prop.
+Definition obj_at `{!jvmGS code obj Σ} (r : nat) (dq : dfrac) (o : Machine.object code obj) : iProp Σ :=
+  ghost_map_elem jvm_obj r dq o.
 
-Definition triple {A : Type} (P : assertion) (p : program A) (Q : A -> assertion) : Prop :=
-  forall σ, P σ -> total program_of t p σ Q.
-
-Local Notation "{{ P }} p {{ Q }}" := (triple P p Q) (at level 20, P at level 200, p at level 200, Q at level 200).
+Notation "r ↦obj dq o" := (obj_at r dq o)
+  (at level 20, dq custom dfrac at level 1, format "r  ↦obj dq  o") : bi_scope.
 ```
 
-- An `assertion` is a property of states.
-- `{{ P }} p {{ Q }}`: from every state that meets the precondition `P`, the program `p` ends, and what it gives
-  with the state it leaves meets the postcondition `Q`. `Q` takes the result first, then the state.
-- `program_of` (the program of each call) and `t` (the thread) are variables of the section. The notation is
-  local to `Triple.v`; a proof file declares it once, with its own `program_of` and `t` (section 9).
+- `r ↦obj{dq} o` owns the share `dq` of the object `o` at the place `r`. `r ↦obj o`, with no share written, owns
+  it whole. An object is its class and its fields: `(cls, fields)` (section 1.2). Who owns an object whole may
+  write it; any share lets it be read.
+- `ghost_map_elem` is Iris's ownership of one entry of a map, and `jvm_obj` names the map of the machine's
+  objects. `` `{!jvmGS code obj Σ} `` says that this ownership is among those of `Σ`.
 
-A triple is a Hoare triple of total correctness. It is a definition over `total`, so nothing is assumed: every
+Assertions are put together with Iris's notation:
+
+| notation | meaning |
+|---|---|
+| `P ∗ Q` | `P` and `Q`, of separate things: no object is owned by both |
+| `P -∗ Q` | `Q`, once `P` is given too |
+| `⌜φ⌝` | the fact `φ` of Rocq; it owns nothing |
+| `∃ x, P`, `∀ x, P`, `λ x, e` | for some, for every, and `fun x => e`, as in Rocq |
+| `P ⊢ Q` | from `P`, `Q`. This is a statement of Rocq; `⊢ Q` is `Q` from nothing |
+| `□ P` | `P`, which owns nothing and so can be used any number of times |
+| `P ==∗ Q` | given `P`, `Q` holds after what is owned is updated |
+
+The fields of an object are a list of names and values. Four functions on it are used below (`Jvm/Machine.v`):
+`field fields name` is the value under `name`, if there is one. `writer fields name` is the thread that has
+marked the field as being written, if one has (section 1.3: a write is a mark, then a store).
+`with_field fields name v` is the fields with `v` under `name`, and `writing name` is the name the mark is
+kept under. `written fields name v` is the fields with `v` under `name` and no mark.
+
+### 8.2 The judgment
+
+```coq
+Definition twpP {A : Type} (t : tid) (p : program A) (Φ : A → iProp Σ) : iProp Σ :=
+  ∀ σ, jvm_interp σ ==∗
+    ∃ Q : A → state → Prop, ⌜ends t p σ Q⌝ ∗ ∀ a σ', ⌜Q a σ'⌝ ==∗ jvm_interp σ' ∗ Φ a.
+```
+
+- `jvm_interp σ` is the logic's account of the state `σ`: it ties what the assertions say is owned to the
+  objects and threads of `σ`.
+- `twpP t p Φ`: from any state `σ` the logic has an account of, the program `p`, run by the thread `t`, ends
+  (`ends`, section 7) in states that some `Q` describes; and from each of them the account holds again, with
+  the postcondition `Φ` of the result. `Φ` takes the result and gives an assertion.
+- `twpc` is `twpP` with the code's calls run by `Conforms.run known` (section 6.2). A proof file writes
+  `Notation twpc := (twpP (Conforms.run known))`.
+
+A **triple** with the precondition `P` is the entailment `P ⊢ twpc t p Φ`: from what `P` owns, `p` ends, and
+`Φ` holds of what it gives. It is of total correctness. Nothing is assumed: `twpP` is a definition, and every
 rule below is a lemma.
 
-**Rules of any program:**
+What a triple gives of the machine:
+
+```coq
+Theorem twp_total Σ `{!jvmGpreS code obj Σ} {A} (t : tid) (p : Machine.program code obj A)
+    (σ : Machine.state code obj) (Q : A → Machine.state code obj → Prop) :
+  s_wrong σ = None → s_ext σ 0 = None →
+  (∀ `{!jvmGS code obj Σ} (objects : gmap nat (Machine.object code obj))
+      (outside : gmap nat (Machine.held code obj)) (threads : gmap tid (code * tstatus)),
+     (∀ r, objects !! r = s_obj σ r) → (∀ r, outside !! r = s_ext σ r) →
+     (∀ u, threads !! u = status_of (s_th σ u)) →
+     ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ ([∗ map] r ↦ h ∈ outside, r ↦ext h) -∗
+       ([∗ map] u ↦ cs ∈ threads, thread_is u cs.1 cs.2) -∗
+       twpP program_of t p (λ a, ∀ σ', jvm_interp σ' -∗ ⌜Q a σ'⌝)) →
+  total program_of t p σ Q.
+```
+
+A proof of `twpP`, given ownership of every object (`r ↦obj o`), every object from outside (`r ↦ext h`) and
+every thread (`thread_is`) of the state `σ`, gives `total` of section 7: the program ends from `σ`, and `Q`
+holds of its result and the state it ends in. `gmap` is a finite map, `m !! r` its entry at `r`, and
+`[∗ map] r ↦ o ∈ m, P` is `P` of every entry, joined by `∗`. `jvmGpreS` says that `Σ` has room for the logic's
+ownership. The two first premises hold of every state the logic has an account of: the state has not gone
+wrong, and no object from outside is at the place 0. The theorem uses no axiom.
+
+### 8.3 The rules
+
+**Rules of any program** (`Sep/Total.v`):
 
 | rule | what it says |
 |---|---|
-| `triple_consequence` | a stronger precondition and a weaker postcondition |
-| `triple_given` | a fact in `fun σ => fact /\ P σ` that does not depend on the state is given to the proof |
-| `triple_fact` | the same, where the precondition is the fact alone |
-| `triple_exists` | a precondition that holds for some `x`: the triple is proven for every `x` |
-| `triple_done` | `Done a` meets `Q` where `P` implies `Q a` |
-| `triple_then` | `and_then p f`: the postcondition of `p` is the precondition of `f a` |
-| `triple_then_value` | `x <~ m ;; f x`: `f` runs where `m` gave a value; other outcomes must meet `Q` |
+| `twpP_done` | `Done a` meets `Φ` where `Φ a` holds |
+| `twpP_then` | `and_then p f`: `p`, with the triple of `f a` as its postcondition |
+| `twpP_wand` | a weaker postcondition |
+| `twpP_frame` | what the program is not given is still owned after it |
+| `twpP_loop`, `twpP_call` | one turn of a loop, unfolded; a call, as the program it runs and what follows |
 
-**Rules of statements**, one for each form, of the program `Anf.run T env s` (written `run env s` below):
+The frame rule in full:
+
+```coq
+Lemma twpP_frame {A} t (p : program A) Φ R : R -∗ twpP t p Φ -∗ twpP t p (λ a, R ∗ Φ a).
+```
+
+`R` is anything the proof owns and does not give to `p`. After `p` it is still owned, beside `Φ`. This is why a
+triple names only what its program touches.
+
+**Rules of statements**, one for each form, of the program `Anf.run T env s` (written `run env s` below;
+`Sep/TotalStatements.v`):
 
 | rule | statement | premises |
 |---|---|---|
-| `triple_enter` | `Anf.enter T this sc args f` | as many arguments as parameters; the triple of the body in `Anf.entry ...` |
-| `triple_return` | `Return a` | `a` is bound; `P` implies `Q` of the value |
-| `triple_bind` | `Bind x p next` | a triple of `p` with a postcondition `R`; a triple of `next` from `R (Ok v)` for every `v`; `escapes R Q` |
-| `triple_operation` | `Op p` | the atoms are bound; the triple of `Anf.exec_prim T env p` |
-| `triple_if` | `If a yes no` | `a` names `VBool b`; the triple of the branch `b` chooses |
-| `triple_unapply` | `Unapply ...` | a triple of the extractor; one of `found` for every list of parts; one of `missed` |
-| `triple_join` | `Join x shared next` | the triple of `next` with `x` naming the program of `shared` |
-| `triple_jump` | `Jump x` | the environment has a program under `x`; its triple |
-| `triple_try_catch`, `triple_try_finally`, `triple_try_catch_finally` | `Try ...` | a triple of the body; one of the handler for every exception; one of the finaliser for every outcome |
-| `triple_while` | `While condition body` | an invariant with a bound (below) |
+| `twpc_enter` | `Anf.enter T this sc args f` | as many arguments as parameters; the triple of the body in `Anf.entry ...` |
+| `twpc_return` | `Return a` | `a` is bound; `Φ` of the value |
+| `twpc_bind` | `Bind x p next` | the triple of `p`, with the triple of `next` as its postcondition (below) |
+| `twpc_operation` | `Op p` | the atoms are bound; the triple of `Anf.exec_prim T env p` |
+| `twpc_if` | `If a yes no` | `a` names `VBool b`; the triple of the branch `b` chooses |
+| `twpc_unapply` | `Unapply ...` | the triple of the extractor, with `found` or `missed` after it |
+| `twpc_join` | `Join x shared next` | the triple of `next` with `x` naming the program of `shared` |
+| `twpc_jump` | `Jump x` | the environment has a program under `x`; its triple |
+| `twpc_try_catch`, `twpc_try_finally`, `twpc_try_catch_finally` | `Try ...` | the triple of the body; one of the handler for every exception; one of the finaliser for every outcome |
+| `twpc_while` | `While condition body` | an invariant with a bound (below) |
 
 `Abort` has no rule: nothing is proven of code with no meaning.
 
 Two of them in full:
 
 ```coq
-Definition escapes {A B} (R : outcome A -> assertion) (Q : outcome B -> assertion) : Prop :=
-  forall σ, (forall e, R (Threw e) σ -> Q (Threw e) σ) /\
-            (forall v from, R (Returning v from) σ -> Q (Returning v from) σ).
+Definition on_value {A B} (Φv : A → iProp Σ) (Φ : outcome B → iProp Σ) (o : outcome A) : iProp Σ :=
+  match o with
+  | Ok a => Φv a
+  | Threw e => Φ (Threw e)
+  | Returning v from => Φ (Returning v from)
+  end.
 
-Lemma triple_bind (P : assertion) (R : outcome val -> assertion) env x p next (Q : outcome val -> assertion) :
-  {{ P }} run env p {{ R }} ->
-  (forall v, {{ R (Ok v) }} run (Anf.with_val env x v) next {{ Q }}) ->
-  escapes R Q ->
-  {{ P }} run env (Anf.Bind x p next) {{ Q }}.
+Lemma twpc_bind t env x p next Φ :
+  twpc t (run env p) (on_value (λ v, twpc t (run (Anf.with_val env x v) next) Φ) Φ)
+  ⊢ twpc t (run env (Anf.Bind x p next)) Φ.
 ```
 
-`R` is what holds after `p`. Where `p` gave a value `v`, `next` runs with `x` bound to it and must end meeting
-`Q`. Where `p` threw or returned, that outcome is the result of the whole statement, so it must meet `Q`
-itself: this is `escapes R Q`.
+`on_value Φv Φ o` is `Φv a` where the outcome `o` is a value `a`, and `Φ o` where it is an exception or a
+`return`. So the postcondition of `p` is: where `p` gave a value `v`, `next` runs with `x` bound to it and
+meets `Φ`; where `p` threw or returned, that outcome is the result of the whole statement, and meets `Φ`
+itself.
 
 ```coq
-Definition after_condition (Continue : assertion) (Q : outcome val -> assertion) (o : outcome val) : assertion :=
-  fun σ =>
-    match o with
-    | Ok (VBool true) => Continue σ
-    | Ok (VBool false) => Q (Ok VUnit) σ
-    | Ok _ => False
-    | _ => Q o σ
-    end.
+Definition after_condition (Continue : iProp Σ) (Φ : outcome val → iProp Σ) (o : outcome val) : iProp Σ :=
+  match o with
+  | Ok (VBool true) => Continue
+  | Ok (VBool false) => Φ (Ok VUnit)
+  | Ok _ => False
+  | _ => Φ o
+  end.
 
-Definition after_body (Again : assertion) (Q : outcome val -> assertion) (o : outcome val) : assertion :=
-  fun σ => match o with Ok _ => Again σ | _ => Q o σ end.
+Definition after_body (Again : iProp Σ) (Φ : outcome val → iProp Σ) (o : outcome val) : iProp Σ :=
+  match o with Ok _ => Again | _ => Φ o end.
 
-Lemma triple_while (Invariant Continue : nat -> assertion) env condition body (Q : outcome val -> assertion) :
-  (forall n, {{ Invariant n }} run env condition {{ after_condition (Continue n) Q }}) ->
-  (forall n, {{ Continue n }} run env body {{ after_body (fun σ => exists m, m < n /\ Invariant m σ) Q }}) ->
-  {{ fun σ => exists n, Invariant n σ }} run env (Anf.While condition body) {{ Q }}.
+Lemma twpc_while t env condition body (Invariant Continue : nat → iProp Σ) Φ (n : nat) :
+  □ (∀ n, Invariant n -∗ twpc t (run env condition) (after_condition (Continue n) Φ)) -∗
+  □ (∀ n, Continue n -∗
+       twpc t (run env body) (after_body (∃ m : nat, ⌜(m < n)%nat⌝ ∗ Invariant m) Φ)) -∗
+  Invariant n -∗ twpc t (run env (Anf.While condition body)) Φ.
 ```
 
 - `Invariant n` holds at the head of the loop; `n` bounds the turns that are left.
-- `after_condition (Continue n) Q` is what the condition must leave: `Continue n` where it gave `true`; `Q` of
-  the unit value where it gave `false` (the loop is over); `Q` of its own outcome where it threw or returned.
-- `after_body Again Q` is what the body must leave: `Again` where it gave a value, and the rule takes for
-  `Again` the invariant at a smaller bound `m < n`; `Q` of its own outcome where it threw or returned.
+- `after_condition (Continue n) Φ` is what the condition must leave: `Continue n` where it gave `true`; `Φ` of
+  the unit value where it gave `false` (the loop is over); `Φ` of its own outcome where it threw or returned.
+- `after_body Again Φ` is what the body must leave: `Again` where it gave a value, and the rule takes for
+  `Again` the invariant at a smaller bound `m < n`; `Φ` of its own outcome where it threw or returned.
+- The two premises are under `□`: each is used once for every turn.
 - Because the bound gets smaller at every turn, the loop ends.
 
-**Opening a triple.** By its definition, `{{ P }} p {{ Q }}` is `forall σ, P σ -> total ... p σ Q`. The tactic
-`intros σ H` names a state `σ` and the fact `H : P σ`; the goal is then a `total` of `p` from `σ`. The rules of
-the machine's operations are stated for `total` (`Rules/AloneRules.v`), and the tactics of `Rules/Alone.v`
-compute the code's own steps. Section 9 uses these:
+**Rules of the machine's operations** (`Sep/Total.v`), each proven from what the machine says the operation
+does (`opstep`, section 1.3). Those section 9 uses:
 
-| name | kind | what it does |
+| rule | operation | what it says |
 |---|---|---|
-| `alone_steps` | tactic | computes the program of the code as far as the operation it runs first (section 10) |
-| `alone_op` | tactic | computes that operation, followed by something, to the machine operations it is made of |
-| `alone_last` | tactic | the same for a function's last operation, which nothing follows |
-| `alone_var` | tactic | turns the read of a `var` into the read of its field: `Perform (ObjGet r "value") ...` |
-| `alone_read` | lemma | `ObjGet r name` gives `v`, where the state has the object at `r` and its field `name` holds `v` unmarked |
-| `alone_new` | lemma | `ObjNew cls fields`: for every free place `r`, the rest runs from `set_obj σ r (cls, fields)` |
-| `alone_mark` | lemma | `ObjMark r name`: the rest runs from the state with the field marked by this thread |
-| `alone_set` | lemma | `ObjSet r name v`: the rest runs from the state with `v` in the field and no mark |
-| `total_done` | lemma | `Done a` meets `Q` where `Q a σ` holds |
-| `set_obj_same` | lemma | `s_obj (set_obj σ r o) r = Some o`: the object just stored is there |
+| `twp_obj_new` | `ObjNew cls fields` | gives a place `r`, and `r ↦obj (cls, fields)`, owned whole |
+| `twp_obj_get` | `ObjGet r name` | given a share of the object whose field `name` holds `v` unmarked: gives `v`, and the share back |
+| `twp_obj_mark` | `ObjMark r name` | given the object whole, the field unmarked: the object with the field marked by this thread |
+| `twp_obj_set` | `ObjSet r name v` | given the object whole, the field marked by this thread or unmarked: the object with `v` in the field and no mark |
+
+```coq
+Lemma twp_obj_get t r name dq cls fields v Φ :
+  field fields name = Some v → writer fields name = None →
+  r ↦obj{dq} (cls, fields) -∗ (r ↦obj{dq} (cls, fields) -∗ Φ (inr v)) -∗
+  twpp t (Perform (ObjGet r name) Done) Φ.
+```
+
+`twpp` is `twpP`. The rule takes the share, and what must hold after the read: given the share back, `Φ` of
+the value read (`inr v`: the operation answered with a value and no exception).
+
+**Tactics** (`Sep/TotalCode.v`). A proof goes through a function as it runs, with four tactics:
+
+| tactic | what it does |
+|---|---|
+| `twpc_steps` | computes the program of the code as far as the operation it runs first (section 10) |
+| `twpc_op` | computes that operation to the machine operations it is made of |
+| `twpc_var` | turns the read of a `var` into the read of its field: `Perform (ObjGet r "value") ...` |
+| `twpc_perform` | splits off the machine operation the program begins with, for that operation's rule |
 
 ---
 
 ## 9. Two proofs with triples
 
-File: `modules/project/src/test/resources/rocq/Triples.v`, checked by `SepLogicSuite`. The file fixes the
-variables once:
+File: `modules/project/src/test/resources/rocq/Ends.v`, checked by `SepLogicSuite`. The file fixes the
+context once:
 
 ```coq
-Context (T : table) (known : classes) (t : tid).
-
-Notation "{{ P }} p {{ Q }}" := (triple (Conforms.run known) t P p Q)
-  (at level 20, P at level 200, p at level 200, Q at level 200).
+Context `{!jvmGS code obj Σ}.
+Context (T : table) (known : classes).
+Notation twpc := (twpP (Conforms.run known)).
 ```
 
-`T` is the table of the code's classes, `known` what is known of them, `t` the thread. The triple is that of the
-thread `t`, with the code's calls run by `Conforms.run known` (section 6.2).
+`T` is the table of the code's classes and `known` what is known of them. The thread `t` is an argument of
+each lemma.
 
 ### 9.1 Code that only computes
 
-```coq
-Lemma larger_is_max (a b : Z) :
-  {{ fun _ => True }}
-    Anf.enter T None [] [vint a; vint b] m_Numbers_larger_34
-  {{ fun o _ => o = Ok (vint (Z.max a b)) }}.
+```scala
+def larger(a: Int, b: Int): Int = if a > b then a else b
 ```
 
-From any state (`fun _ => True`), the program of `larger(a, b)` ends, and its outcome `o` is the value
-`Z.max a b`, whatever the state. `Z` is Rocq's type of whole numbers.
+```coq
+Lemma larger_is_max t (a b : Z) :
+  ⊢ twpc t (Anf.enter T None [] [vint a; vint b] m_Numbers_larger_34) (λ o, ⌜o = Ok (vint (Z.max a b))⌝).
+```
+
+Owning nothing (`⊢`), the program of `larger(a, b)` ends, and its outcome `o` is the value `Z.max a b`. `Z` is
+Rocq's type of whole numbers.
 
 ```coq
 Proof.
-  apply triple_enter; [reflexivity |].
-  unfold m_Numbers_larger_34. cbn [Anf.f_params Anf.f_body Anf.entry Anf.with_vals Anf.with_val].
-  eapply triple_bind with (R := fun o _ => o = Ok (VBool (a >? b)%Z)).
-  - apply triple_operation; [reflexivity |].
-    intros σ _. alone_last. apply total_done. reflexivity.
-  - intros v. apply triple_fact. intros [= ->].
-    eapply triple_if; [reflexivity | reflexivity |].
-    destruct (a >? b)%Z eqn:Hgt; (apply triple_return; [reflexivity |]); intros σ _; cbn.
-    + apply Z.gtb_lt in Hgt. rewrite Z.max_l; [reflexivity | lia].
-    + rewrite Z.gtb_ltb in Hgt. apply Z.ltb_ge in Hgt. rewrite Z.max_r; [reflexivity | lia].
-  - intros σ. split; intros; discriminate.
+  iStartProof.
+  twpc_steps. twpc_op.
+  destruct (a >? b)%Z eqn:Hgt.
+  - twpc_steps. iApply twpP_done. iPureIntro.
+    apply Z.gtb_lt in Hgt. rewrite Z.max_l; [reflexivity | lia].
+  - twpc_steps. iApply twpP_done. iPureIntro.
+    rewrite Z.gtb_ltb in Hgt. apply Z.ltb_ge in Hgt. rewrite Z.max_r; [reflexivity | lia].
 Qed.
 ```
 
 Line by line:
 
-1. `triple_enter`: the function begins. Its first premise, two arguments for two parameters, is `reflexivity`.
-   The second line writes out the body and the environment: `a_1` and `b_2` hold `vint a` and `vint b`.
-2. `triple_bind`, for `val test_3 = a_1 > b_2`. `R` says what holds after the comparison: its outcome is the
-   truth value of `a > b` (`a >? b` is the comparison of `Z` as a `bool`).
-3. First premise of `triple_bind`, the comparison. `triple_operation` leaves the program of the operation. The
-   triple is opened (`intros σ _`), `alone_last` computes the program to `Done (Ok (VBool (a >? b)))`, and
-   `total_done` ends it.
-4. Second premise, `if test_3 then a_1 else b_2`, for every value `v` the comparison gave. `triple_fact` gives
-   the fact `Ok v = Ok (VBool (a >? b))`, and `intros [= ->]` replaces `v` by it. `triple_if` asks that the atom
-   is bound and that it names a truth value; both are `reflexivity`. Then the two cases of `a >? b`: each branch
-   is a `Return`, and `Z.max` is the value returned. `destruct ... eqn:Hgt` takes the two cases and keeps which one
-   it is as the hypothesis `Hgt`. The rest is Rocq's library about `Z`: `Z.gtb_lt` and `Z.ltb_ge` turn a
-   comparison that is a `bool` into the statement `b < a` or `a <= b`, `Z.gtb_ltb` writes `a >? b` as `b <? a`,
-   `Z.max_l` and `Z.max_r` say which argument `Z.max` is, and `lia` decides the arithmetic.
-5. Third premise, `escapes`: `R` holds of no `Threw` and no `Returning`, so there is nothing to show.
+1. `iStartProof` begins a proof of an assertion. Iris's tactics begin with `i`; `iApply` uses a lemma or a
+   hypothesis whose conclusion is the goal, and `iPureIntro` turns a goal `⌜φ⌝` into the goal `φ` of Rocq.
+2. `twpc_steps. twpc_op.`: the function begins, and its first operation, the comparison `a_1 > b_2`, is
+   computed. The program now branches on `a >? b`, the comparison of `Z` as a `bool`.
+3. `destruct ... eqn:Hgt` takes the two cases and keeps which one it is as the hypothesis `Hgt`.
+4. In each case `twpc_steps` computes the branch to `Done (Ok (vint a))` or `Done (Ok (vint b))`, and
+   `twpP_done` ends it: what is left is that this value is `Z.max a b`. The rest is Rocq's library about `Z`:
+   `Z.gtb_lt` and `Z.ltb_ge` turn a comparison that is a `bool` into the statement `b < a` or `a <= b`,
+   `Z.gtb_ltb` writes `a >? b` as `b <? a`, `Z.max_l` and `Z.max_r` say which argument `Z.max` is, and `lia`
+   decides the arithmetic.
 
 ### 9.2 A loop
 
@@ -1095,83 +1177,87 @@ Definition m_Numbers_countUp_35 : func :=
       (Op (PGetVar (AVar "i_2"))))).
 ```
 
-The `var` is an object of the class `"<var>:scala.Int"` with the field `value`. An assertion says that the
-object at the place `r` is that variable and holds `i`:
-
 ```coq
-Definition holds (r : nat) (i : Z) : assertion :=
-  fun σ => s_obj σ r = Some ("<var>:scala.Int", [("value", vint i)]).
-
-Lemma countUp_counts (n : Z) :
-  (0 <= n < 2147483648)%Z ->
-  {{ fun _ => True }}
-    Anf.enter T None [] [vint n] m_Numbers_countUp_35
-  {{ fun o _ => o = Ok (vint n) }}.
+Lemma countUp_ends t (n : Z) :
+  (0 <= n < 2147483648)%Z →
+  ⊢ twpc t (Anf.enter T None [] [vint n] m_Numbers_countUp_35) (λ o, ⌜o = Ok (vint n)⌝).
 ```
 
 For `n` from 0 in the range of `Int`, the program of `countUp(n)` ends and gives `n`. The triple says both.
 
-The proof has the shape of the code. The steps that use a statement's rule:
+The `var` is an object of the class `"<var>:scala.Int"` with the field `value`. That the object at the place
+`ri` is that variable and holds `i`, owned whole, is the assertion
 
 ```coq
-  intros Hn. apply triple_enter; [reflexivity |].
-  ...
-  (* var i = 0 *)
-  eapply triple_bind with (R := fun o σ => exists r, o = Ok (vref "<var>:scala.Int" r) /\ holds r 0 σ).
-  - apply triple_operation; [reflexivity |].
-    intros σ _. alone_last.
-    eapply alone_new. intros r Hr. cbn [and_then]. apply total_done.
-    exists r. split; [reflexivity | apply set_obj_same].
-  - intros v. apply triple_exists. intros r. apply triple_given. intros [= ->].
-    (* the loop, then the read of i *)
-    eapply triple_bind with (R := fun o σ => o = Ok VUnit /\ holds r n σ).
-    + ...
-      eapply triple_while with
-        (Continue := fun turns σ => exists i, (0 <= i < n)%Z /\ turns = Z.to_nat (n - i) /\ holds r i σ).
-      * (* the condition *) ...
-      * (* the body *) ...
-    + (* the read of i *) ...
+ri ↦obj ("<var>:scala.Int", [("value", vint i)])
 ```
 
-- `var i = 0` is a `Bind` of the operation `PNewVar`. After it (`R`) the value is a reference to some place `r`,
-  and the variable at `r` holds 0. The operation's triple is opened; `alone_last` computes its program to
-  `Perform (ObjNew ...) ...`; `alone_new` gives a free place `r`; `set_obj_same` says the new object is at `r`.
-- `triple_exists` and `triple_given` take `R (Ok v)` apart: there is an `r`, and `v` is the reference to it.
-- The loop's invariant, given to `triple_while` through `triple_consequence`, is
-
-  ```coq
-  fun turns σ => exists i, (0 <= i <= n)%Z /\ turns = Z.to_nat (n - i) /\ holds r i σ
-  ```
-
-  The variable holds some `i` from 0 to `n`, and `n - i` turns are left (`Z.to_nat` turns a whole number into a
-  natural number). `Continue` is the same with `i < n`: what holds where the condition gave `true`.
-
-The condition and the body are straight code. Each is proven by opening its triple and going through the
-program, operation by operation. The body, `i = i + 1`:
+The proof, as far as the head of the loop:
 
 ```coq
-      * intros turns σ (i & Hi & Hturns & Hr).
-        alone_steps. alone_op. alone_var.
-        eapply alone_read; [exact Hr | reflexivity |]. cbn [and_then].
-        alone_steps. alone_op. rewrite (wrap_small (i + 1)); [| lia].
-        alone_steps. alone_last.
-        eapply alone_mark; [exact Hr | reflexivity |]. cbn [and_then].
-        eapply alone_set; [apply set_obj_same | left; reflexivity |]. cbn [and_then].
-        apply total_done. exists (Z.to_nat (n - (i + 1))). split; [lia |].
-        exists (i + 1)%Z. repeat split; [lia | lia | apply set_obj_same].
+Proof.
+  intros Hn. iStartProof.
+  (* var i = 0: an object with one field, owned *)
+  twpc_steps. twpc_op.
+  twpc_perform. iApply twp_obj_new. iIntros (ri) "Hi". cbn [and_then].
+  (* to the head of the loop, and what holds there: the turns left are `n - i` *)
+  twpc_steps.
+  iAssert (∃ i : Z, ⌜(0 <= i <= n)%Z⌝ ∗ ri ↦obj ("<var>:scala.Int", [("value", vint i)]))%I
+    with "[Hi]" as (i) "[%Hi Hi]".
+  { iExists 0%Z. iFrame "Hi". iPureIntro. lia. }
+  remember (Z.to_nat (n - i)) as left eqn:Hleft.
+  iInduction left as [left] "IH" using lt_wf_ind forall (i Hi Hleft).
 ```
 
-1. The triple is opened: a state `σ` in which the variable holds `i` (`Hr`), with `0 <= i < n`.
-2. `alone_steps. alone_op. alone_var.`: the code is computed to its first operation, the read of the variable.
-   `alone_read` takes it: by `Hr` the field holds `vint i`. (`cbn [and_then]` tidies the program that is left.)
-3. `alone_steps. alone_op.`: the next operation is `i + 1` on `Int`, which wraps around at 32 bits
-   (`wrap 32 (i + 1)`). `wrap_small` says that a number from 0 in the range of `Int` is itself.
-4. `alone_steps. alone_last.`: the last operation is the write of the variable: a mark (`alone_mark`), then a
-   store (`alone_set`).
-5. The body is done. What must hold is `after_body`: the invariant at a smaller bound. The bound is
-   `n - (i + 1)`, the variable holds `i + 1`, and `set_obj_same` says the state has it.
+- `var i = 0` is the operation `PNewVar`, computed to `Perform (ObjNew ...) ...`. `twp_obj_new` gives a place
+  `ri` and the ownership of the new object; `iIntros (ri) "Hi"` names them. (`cbn [and_then]` tidies the
+  program that is left.)
+- `iAssert` states what holds at the head of the loop, at every turn: the variable holds some `i` from 0 to
+  `n`. It holds now with `i` being 0.
+- The turns left are `n - i` (`Z.to_nat` turns a whole number into a natural number). `iInduction ... using
+  lt_wf_ind` is induction on that number: the hypothesis `"IH"` says the loop ends from any head with fewer
+  turns left. This is where the proof says that the loop ends; the rule `twpc_while` packages the same
+  induction.
 
-The condition is proven in the same way, and ends with the two cases of `i <? n`. The whole proof is 48 lines.
+One turn:
+
+```coq
+  (* a turn of the loop; the test: i < n *)
+  iApply twpc_turn.
+  twpc_steps. twpc_op. twpc_var.
+  twpc_perform. iApply (twp_obj_get with "Hi"); [done | done |]. iIntros "Hi". cbn [and_then].
+  twpc_steps. twpc_op.
+  destruct (i <? n)%Z eqn:Hlt.
+  - (* the body: i = i + 1, then the head again, with one turn fewer left *)
+    twpc_steps. twpc_op. twpc_var.
+    twpc_perform. iApply (twp_obj_get with "Hi"); [done | done |]. iIntros "Hi". cbn [and_then].
+    twpc_steps. twpc_op.
+    apply Z.ltb_lt in Hlt. rewrite (wrap_small (i + 1)); [| lia].
+    twpc_steps. twpc_op.
+    twpc_perform. iApply (twp_obj_mark with "Hi"); [done |]. iIntros "Hi". cbn [and_then].
+    twpc_perform. iApply (twp_obj_set with "Hi"); [done |]. iIntros "Hi". cbn [and_then].
+    iApply ("IH" $! (Z.to_nat (n - (i + 1))) with "[%] [%] [%] Hi"); [lia | lia | done].
+  - (* the loop is left: i is read and returned *)
+    apply Z.ltb_ge in Hlt. assert (i = n) as -> by lia.
+    twpc_steps. twpc_op. twpc_var.
+    twpc_perform. iApply (twp_obj_get with "Hi"); [done | done |]. iIntros "Hi". cbn [and_then].
+    iApply twpP_done. done.
+Qed.
+```
+
+1. `twpc_turn` unfolds one turn of the loop: the condition, then the body or the exit.
+2. The condition reads the variable: `twpc_var` turns the read into `ObjGet`, `twp_obj_get` takes the object
+   `"Hi"` and gives it back, and its two premises (the field holds `vint i`, and is unmarked) are `done`. The
+   comparison `i < n` is computed, and the two cases of `i <? n` follow.
+3. In the body, `i + 1` on `Int` wraps around at 32 bits (`wrap 32 (i + 1)`); `wrap_small` says that a number
+   from 0 in the range of `Int` is itself. The write of the variable is a mark (`twp_obj_mark`), then a store
+   (`twp_obj_set`).
+4. The body is done, and the program is at the head of the loop again. `"IH"` applies: the variable holds
+   `i + 1`, and `n - (i + 1)` turns are left, fewer than before. The three `[%]` are its three facts, which
+   `lia` and `done` prove.
+5. Where the condition gave `false`, `i` is `n`. The variable is read, and its value is the result.
+
+The whole proof is 32 lines.
 
 ---
 
@@ -1180,8 +1266,8 @@ The condition is proven in the same way, and ends with the two cases of `i <? n`
 File: `Rules/Walk.v`. This section is about the proofs' machinery; nothing in it changes the meaning.
 
 A goal about code holds a program such as `Anf.run T env (Bind x p next)`. To go on, a proof needs the program
-this is: the program of `p`, then the rest. The tactic `anf_step` (which `alone_steps` and the tactics of the
-other logics call) replaces the program in the goal by the program computed as far as the operation it runs
+this is: the program of `p`, then the rest. The tactic `anf_step` (which `twpc_steps`, `wpc_steps` and
+`alone_steps` call) replaces the program in the goal by the program computed as far as the operation it runs
 first.
 
 Rocq checks a whole proof again when it ends (`Qed`). If a step only claimed "this program computes to that
@@ -1223,46 +1309,7 @@ machine's operations).
 
 ---
 
-## 11. The same rules in separation logic
-
-Files: `Sep/`. `docs/SEP-TUTORIAL.md` teaches this logic from the start; this section only places it.
-
-A triple of section 8 speaks of whole states and one thread. The logic in `Sep/` is built on Iris
-(https://iris-project.org). Its assertions are about the parts of the heap a thread owns, so a proof says
-nothing of the rest of the heap, and threads that own different parts do not disturb each other.
-
-```
-wpc t p E Φ
-```
-
-`wpc t p E Φ` is the weakest precondition: the thread `t` may run the program `p`, and what `p` gives meets the
-postcondition `Φ`. (`E` is Iris's mask of invariants; it is `⊤`, all of them, in every statement here.) A
-triple with the precondition `P` is the entailment `P ⊢ wpc t p E Φ`. The program `p` is the same program as in
-section 8: `Anf.enter T ...` or `Anf.run T env s`.
-
-`Sep/Statements.v` has a rule for each form of statement, with the name and the premises of the rule in
-`Rules/Triple.v`: `wpc_enter`, `wpc_return`, `wpc_bind`, `wpc_operation`, `wpc_if`, `wpc_unapply`, `wpc_join`,
-`wpc_jump`, `wpc_try_catch`, `wpc_try_finally`, `wpc_try_catch_finally`, `wpc_while`. For example:
-
-```coq
-Lemma wpc_bind t env x p next E Φ :
-  wpc t (run env p) E (on_value (λ v, wpc t (run (Anf.with_val env x v) next) E Φ) Φ)
-  ⊢ wpc t (run env (Anf.Bind x p next)) E Φ.
-```
-
-`on_value Φv Φ o` is `Φv a` where the outcome `o` is a value `a`, and `Φ o` where it is an exception or a
-`return`: the two premises "`next` from the value" and `escapes` of `triple_bind`, in one postcondition.
-
-Two differences from section 8:
-
-- `wpc` is of partial correctness: it says what holds if the program ends. `wpc_while` asks for an
-  invariant and no bound. Section 11.2 has the judgment that says the program ends.
-- `Sep/Adequacy.v` proves what a proof in the logic gives of the machine: in every run, nothing goes wrong, and
-  so no run has a data race on a field.
-
-`Sep/Rules.v` has a rule for each operation of the machine (`wp_obj_get`, `wp_obj_new`, `wp_obj_mark`,
-`wp_obj_set`, the thread operations), each proven from `opstep`. `Sep/Code.v` has the tactics `wpc_steps`,
-`wpc_op` and `wpc_var`, which do what `alone_steps`, `alone_op` and `alone_var` do.
+## 11. Calls, several threads, and the rules without ownership
 
 ### 11.1 A call, by the triple of the function it runs
 
@@ -1281,65 +1328,77 @@ The call of the method `s` on the object `on`, of the class `cls`, is the functi
 `s` (`impl`, `Anf.fn_method`), begun on `on` with the arguments (`Anf.enter`, section 6.1), followed by
 `left k`: how a call ends (`leave`, section 6.2), where `k` is the method's name. `u` is the code's functions.
 The file has the same equation for a function value (`enter_function`), an initialiser (`enter_init`) and an
-argument passed by name (`enter_thunk`). The rules of section 8 for a call (`Rules/AloneRules.v`) and those
-of this section are proven from these equations.
+argument passed by name (`enter_thunk`). Every rule for a call is proven from these equations.
 
-`Sep/Calls.v` has the rule that uses a function's triple where the function is called:
+A function's triple is stated once, of its call, and used wherever the function is called
+(`Sep/TotalCode.v`):
 
 ```coq
-Lemma wpc_called_by {A} t (c : code) arg (k : Machine.res code obj → program A) E (P : iProp Σ) Ψ Φ :
-  (P ⊢ wpc t (Conforms.run known c arg) E Ψ) →
-  ▷ P -∗ ▷ (∀ r, Ψ r -∗ wpc t (k r) E Φ) -∗ wpc t (Call c arg k) E Φ.
+Lemma twpc_called_by {A} t (c : code) arg (k : Machine.res code obj → program A) (P : iProp Σ) Ψ Φ :
+  (P ⊢ twpc t (Conforms.run known c arg) Ψ) →
+  P -∗ (∀ r, Ψ r -∗ twpc t (k r) Φ) -∗ twpc t (Call c arg k) Φ.
 ```
 
 The first premise is the triple of the call: from `P`, the call of `c` with `arg` gives a result that meets
 `Ψ`. The caller gives `P`, and proves what follows the call (`k r`) from `Ψ r`. What the caller owns and does
-not give is still owned after the call. `▷ P` is `P` one step later: a call is a step. One sample uses the
-rule: `Bank.transfer` is proven from the triples of the two methods it calls
-(`modules/project/src/test/resources/rocq/Transfer.v`).
+not give is still owned after the call, by the frame rule. Two proofs use it:
 
-### 11.2 The total judgment
+- `examples/scodec`: the loop of `ByteVector.View.foreach` of scodec-bits calls two objects it knows only by
+  their triples, and ends having given a function each byte of a view.
+- `Transfer.v`, beside `Ends.v`: `Bank.transfer` is proven from the triples of the two methods it calls, with
+  the rule of the same name for the judgment of section 11.2 (`wpc_called_by`, `Sep/Calls.v`).
 
-`Sep/Total.v` defines a second judgment with the same assertions, for one thread alone:
+### 11.2 Several threads: the partial judgment
 
-```coq
-Definition twpP {A : Type} (t : tid) (p : program A) (Φ : A → iProp Σ) : iProp Σ :=
-  ∀ σ, jvm_interp σ ==∗
-    ∃ Q : A → state → Prop, ⌜ends t p σ Q⌝ ∗ ∀ a σ', ⌜Q a σ'⌝ ==∗ jvm_interp σ' ∗ Φ a.
+Files: `Sep/Wp.v`, `Sep/Rules.v`, `Sep/Code.v`, `Sep/Statements.v`, `Sep/Adequacy.v`.
+
+`twpc` is of one thread alone. For code that shares objects between threads the logic has a second judgment,
+with the same assertions:
+
+```
+wpc t p E Φ
 ```
 
-`jvm_interp σ` is the logic's account of the state `σ`: it ties what the assertions say is owned to the
-objects and threads of `σ`. `==∗` allows what is owned to be updated. `twpP t p Φ` says: from any state `σ`
-the logic has an account of, the program `p` ends (`ends`, section 7) in states that some `Q` describes, and
-from each of them the account holds again, with `Φ` of the result. Unlike `wpc`, it says that the program
-ends: its rule for `while` (`twpc_while`, `Sep/TotalStatements.v`) asks for a bound on the turns.
+`wpc t p E Φ`: the thread `t` may run the program `p`, and if `p` ends, what it gives meets the postcondition
+`Φ`. (`E` is Iris's mask of invariants; it is `⊤`, all of them, in every statement here.) An invariant is an
+assertion several threads share: each may use what it owns for one step, and must leave it holding.
 
-```coq
-Theorem twp_total Σ `{!jvmGpreS code obj Σ} {A} (t : tid) (p : Machine.program code obj A)
-    (σ : Machine.state code obj) (Q : A → Machine.state code obj → Prop) :
-  s_wrong σ = None → s_ext σ 0 = None →
-  (∀ `{!jvmGS code obj Σ} (objects : gmap nat (Machine.object code obj))
-      (outside : gmap nat (Machine.held code obj)) (threads : gmap tid (code * tstatus)),
-     (∀ r, objects !! r = s_obj σ r) → (∀ r, outside !! r = s_ext σ r) →
-     (∀ u, threads !! u = status_of (s_th σ u)) →
-     ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ ([∗ map] r ↦ h ∈ outside, r ↦ext h) -∗
-       ([∗ map] u ↦ cs ∈ threads, thread_is u cs.1 cs.2) -∗
-       twpP program_of t p (λ a, ∀ σ', jvm_interp σ' -∗ ⌜Q a σ'⌝)) →
-  total program_of t p σ Q.
-```
+Two differences from `twpc`:
 
-A proof of `twpP`, given ownership of every object (`r ↦obj o`), every object from outside (`r ↦ext h`) and
-every thread (`thread_is`) of the state `σ`, gives `total` of section 7: the program ends from `σ`, and `Q`
-holds of its result and the state it ends in. The two first premises hold of every state the logic has an
-account of: the state has not gone wrong, and no object from outside is at the place 0. The theorem uses no
-axiom.
+- It is of partial correctness: it says nothing of whether `p` ends. Its rule for a loop, `wpc_while`, asks
+  for an invariant and no bound.
+- `Sep/Adequacy.v` proves what a proof in it gives of the machine with all its threads: in every run, nothing
+  goes wrong (`jvm_adequacy`), and so no run has a data race on a field (`jvm_race_free`).
 
-`Sep/TotalCode.v` has the tactics (`twpc_steps`, `twpc_op`, `twpc_var`) and the rule for a call
-(`twpc_called_by`); `Sep/TotalStatements.v` has a rule for each form of statement and each kind of call, with
-the names of this section and `t` in front (`twpc_bind`, `twpc_method`). The judgment has no rule for starting
-a thread, for a thread's end, or for the mark of a call's end. Two proofs use it: `Numbers.countUp` of the
-samples ends (`Ends.v`, beside `Transfer.v`), and `ByteVector.View.foreach` of scodec-bits ends, having given a
-function each byte of a view (`examples/scodec`).
+Its rules have the names of section 8.3 without the `t`: `wpc_bind`, `wpc_while`, `wpc_called_by` for
+statements and calls (`Sep/Statements.v`, `Sep/Calls.v`); `wp_obj_get`, `wp_obj_new`, `wp_obj_mark`,
+`wp_obj_set` and the thread operations (`Sep/Rules.v`); the tactics `wpc_steps`, `wpc_op`, `wpc_var` and
+`wpc_perform` (`Sep/Code.v`). `docs/SEP-TUTORIAL.md` goes through proofs in it.
+
+A proof in `twpc` cannot be used inside a proof in `wpc`: the two judgments share assertions, not proofs.
+
+### 11.3 The rules without ownership
+
+Files: `Rules/AloneRules.v`, `Rules/Alone.v`. The proofs of the examples `payments` and `links` use them.
+
+These rules are stated of `total` (section 7) directly, over whole states, with no assertions of ownership.
+A goal is a `total` of a program from a state `σ`, and each rule takes a fact about `σ`:
+
+| name | kind | what it does |
+|---|---|---|
+| `alone_steps` | tactic | computes the program of the code as far as the operation it runs first (section 10) |
+| `alone_op` | tactic | computes that operation, followed by something, to the machine operations it is made of |
+| `alone_last` | tactic | the same for a function's last operation, which nothing follows |
+| `alone_var` | tactic | turns the read of a `var` into the read of its field: `Perform (ObjGet r "value") ...` |
+| `alone_read` | lemma | `ObjGet r name` gives `v`, where the state has the object at `r` and its field `name` holds `v` unmarked |
+| `alone_new` | lemma | `ObjNew cls fields`: for every free place `r`, the rest runs from `set_obj σ r (cls, fields)` |
+| `alone_mark` | lemma | `ObjMark r name`: the rest runs from the state with the field marked by this thread |
+| `alone_set` | lemma | `ObjSet r name v`: the rest runs from the state with `v` in the field and no mark |
+| `total_done` | lemma | `Done a` meets `Q` where `Q a σ` holds |
+
+They have no frame rule: a proof about one object says what holds of the state as a whole, and a statement
+about a function it calls must say what the function leaves unchanged. Both rule sets end in the same `total`:
+a triple of section 8 gives it by `twp_total`.
 
 ---
 
@@ -1390,8 +1449,7 @@ own directory and of the directories before it. There are two exceptions, both i
 | file | contents |
 |---|---|
 | `Total.v` | `ends`, `total`, and a thread among others (`interference`) |
-| `Triple.v` | triples and their rules (section 8) |
-| `AloneRules.v`, `Alone.v` | a rule for each machine operation and each kind of call; the tactics that apply them |
+| `AloneRules.v`, `Alone.v` | a rule for each machine operation and each kind of call, over whole states; the tactics that apply them (section 11.3) |
 | `Among.v` | a call among other threads' steps |
 | `Functions.v`, `Collections.v` | rules of the library's functions that are given functions |
 | `WalkBasics.v`, `WalkCalls.v`, `Walk.v` | facts about executions; the step of the code (section 10) |
@@ -1399,8 +1457,9 @@ own directory and of the directories before it. There are two exceptions, both i
 | `Live.v` | what a call does in time (liveness) |
 | `Rest.v`, `Sequential.v` | the execution in which nothing happens; one import for sequential proofs |
 
-**`Sep/` — the separation logic** (section 11): `Lang.v`, `Wp.v`, `Rules.v`, `Adequacy.v`, `Code.v`,
-`Statements.v`; `Calls.v` (section 11.1); `Total.v`, `TotalCode.v`, `TotalStatements.v` (section 11.2).
+**`Sep/` — the separation logic.** `Wp.v` (what is owned, section 8.1); `Total.v`, `TotalCode.v`,
+`TotalStatements.v` (the total judgment, section 8); `Calls.v` (section 11.1); `Lang.v`, `Rules.v`, `Code.v`,
+`Statements.v`, `Adequacy.v` (the partial judgment, section 11.2).
 
 **`Bridge/` — a run of the machine is an execution of the code.**
 
@@ -1428,11 +1487,10 @@ own directory and of the directories before it. There are two exceptions, both i
   there so that `run` is defined on every statement, also one the compiler would never produce.
 - **`Int` arithmetic wraps** (`wrap 32`), as on the JVM. A proof that wants `i + 1` to be the number `i + 1`
   shows the number is in range (section 9.2).
-- **A triple of section 8 speaks of whole states.** It has no frame rule: a proof about one object says what
-  holds of the state as a whole. Code that shares the heap between threads is proven in the separation logic
-  (section 11) or with the rules of a thread among others (`Rules/Among.v`).
-- **`wpc` is of partial correctness.** That a program ends is proven with `total` and triples, or with `twpP`
-  (section 11.2).
+- **A triple of section 8 is of one thread.** Code that shares objects between threads is proven with `wpc`
+  (section 11.2), which says nothing of whether the code ends, or with the rules of a thread among others
+  (`Rules/Among.v`).
+- **The rules of section 11.3 have no frame rule.** A proof with them says what holds of the state as a whole.
 - **Scala's collections** have a meaning only as a list, a vector, a set or a map that do not change
   (`Scala/LibraryCollections.v`), and a member of any other collection is `stuck`. 21 programs compare the
   entries with the JVM (`OxRunSuite`); they do not cover every entry. Known to be false of the JVM: a set or a
