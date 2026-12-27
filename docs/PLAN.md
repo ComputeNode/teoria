@@ -116,6 +116,7 @@ in place of the library's code, and test it against the real member on the JVM.
 
 - First: check that the front end can run one function in place of another (*not checked*).
 - Open: whether proofs through these models stay as short as today's `alone_map` and `alone_fold`.
+- Decided: each such member gets a model written as plain Scala. Not started.
 
 **C5. Read the code of Scala libraries a jar depends on.** A call from cats-core into cats-kernel
 (`Semigroup.combine`) is unknown today. Read the dependency's TASTy as the code's own.
@@ -165,6 +166,7 @@ Definition twpP (p : program A) (Φ : A -> iProp Σ) : iProp Σ :=
 sketched earlier.
 
 - Done when: the proof needs none of the hypotheses `keeps`, `fed_owned`, `own_made`.
+- Decided: scodec-bits is added to the repository as an example, with this proof and a test. Not started.
 
 **D5. Remove `Rules/Triple.v`**, which no example proof uses, and update `docs/SEMANTICS.md` (sections 8 to
 11) and `docs/SEP-TUTORIAL.md`. The proofs of payments and links keep the `alone_*` rules; moving them is
@@ -178,7 +180,7 @@ build it for the classes a proof reaches, not for the whole jar.
 **E2. The cost of stepping.** D2 removes stepping through callees. Stepping through one long function stays
 quadratic; no fix is proposed yet.
 
-## Part F. Claims about events, on the same machine as triples (proposed, not agreed)
+## Part F. Claims about events, on the same machine as triples (proposed; no decision was asked for)
 
 Today the rules for events (`meets`, `leads`) are proven from a definition of an execution as a history that
 meets laws (`Code/Conforms.v`). No theorem relates that definition to the machine the triples are about.
@@ -209,11 +211,14 @@ threads, fit neither judgment of Part D. They keep rules of their own, proven on
 4. D1, D2, D3, D4, then D5.
 5. C4, C5, C6, B5.
 6. E1, E2, once D4 shows what a larger proof costs.
-7. F1, F2, F3, if Part F is agreed.
+7. F2, F3, if Part F is agreed. F1 is done.
 
 ## Decisions open
 
-- B1: whether a `val` of an object from outside is read by a call, an event. It changes the model of Ox's
-  threads: its claims and proofs.
-- C4: models in Scala for members that run a function, or keep those members as primitives in Rocq.
-- D3 before or after the first proofs with D2 alone.
+- B1: a `val` of an object from outside stays a named value for now. Reading it as a call would not show a
+  data race: none of the three reads in the model of Ox's threads is one on the JVM (`currentScope` is a final
+  field; `oxThreadFactory` is a `lazy val`; `Success` is a case of an enum). What a call would not show either
+  is what the initialiser of `oxThreadFactory` does: it reads `customThreadFactory`, a `var` that
+  `setOxThreadFactory` writes with no lock. The model does not read that file. Where the whole of Ox is read,
+  `Ox/Tree/Memory.v` lists that variable as assumed to be set before the first scope is opened.
+- Part F: no decision yet.
