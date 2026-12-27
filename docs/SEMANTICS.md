@@ -1294,8 +1294,9 @@ Lemma wpc_called_by {A} t (c : code) arg (k : Machine.res code obj → program A
 
 The first premise is the triple of the call: from `P`, the call of `c` with `arg` gives a result that meets
 `Ψ`. The caller gives `P`, and proves what follows the call (`k r`) from `Ψ r`. What the caller owns and does
-not give is still owned after the call. `▷ P` is `P` one step later: a call is a step. No proof in the
-repository uses this rule yet.
+not give is still owned after the call. `▷ P` is `P` one step later: a call is a step. One sample uses the
+rule: `Bank.transfer` is proven from the triples of the two methods it calls
+(`modules/project/src/test/resources/rocq/Transfer.v`).
 
 ### 11.2 The total judgment
 
@@ -1336,7 +1337,8 @@ axiom.
 `Sep/TotalCode.v` has the tactics (`twpc_steps`, `twpc_op`, `twpc_var`) and the rule for a call
 (`twpc_called_by`); `Sep/TotalStatements.v` has a rule for each form of statement and each kind of call, with
 the names of this section and `t` in front (`twpc_bind`, `twpc_method`). The judgment has no rule for starting
-a thread, for a thread's end, or for the mark of a call's end, and no proof in the repository uses it yet.
+a thread, for a thread's end, or for the mark of a call's end. One sample uses it: `Numbers.countUp` is
+proven to end (`Ends.v`, beside `Transfer.v`).
 
 ---
 
@@ -1429,7 +1431,7 @@ own directory and of the directories before it. There are two exceptions, both i
   holds of the state as a whole. Code that shares the heap between threads is proven in the separation logic
   (section 11) or with the rules of a thread among others (`Rules/Among.v`).
 - **`wpc` is of partial correctness.** That a program ends is proven with `total` and triples, or with `twpP`
-  (section 11.2), which no proof in the repository uses yet.
+  (section 11.2), which one sample uses.
 - **Scala's collections** have a meaning only as a list, a vector, a set or a map that do not change
   (`Scala/LibraryCollections.v`), and a member of any other collection is `stuck`. 21 programs compare the
   entries with the JVM (`OxRunSuite`); they do not cover every entry. Known to be false of the JVM: a set or a

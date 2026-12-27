@@ -6,9 +6,11 @@ import java.nio.file.{Files, Path}
   * of Iris, a rule for each of its operations proven from what the machine says the operation does, the rules for
   * a step of a statement and for a call of the code, and the theorem that takes a proof in the logic to every run
   * of the machine, of which none goes wrong or has a data race. Then proofs in it of statements read from code:
-  * `Account.deposit` of the sample classes (`Deposit.v`) and the proofs of `docs/SEP-TUTORIAL.md` (`Tutorial.v`),
-  * over the statements `AnfSuite` keeps; and the proofs with triples of `docs/SEMANTICS.md` (`Triples.v`), which
-  * need no Iris. The suite needs Iris (`bin/setup-iris.sh`), and is left out where Rocq does not find it.
+  * `Account.deposit` of the sample classes (`Deposit.v`), `Bank.transfer` from the triples of the two methods it
+  * calls (`Transfer.v`), that `Numbers.countUp` ends (`Ends.v`) and the proofs of `docs/SEP-TUTORIAL.md`
+  * (`Tutorial.v`), over the statements `AnfSuite` keeps; and the proofs with triples of `docs/SEMANTICS.md`
+  * (`Triples.v`), which need no Iris. The suite needs Iris (`bin/setup-iris.sh`), and is left out where Rocq does
+  * not find it.
   */
 class SepLogicSuite extends munit.FunSuite:
   override val munitTimeout = scala.concurrent.duration.Duration(30, "min")
@@ -29,6 +31,7 @@ class SepLogicSuite extends munit.FunSuite:
       "proof of a statement read from code").tag(Rocq)) {
     assume(ThreadsRocq.hasIris, "Iris is not installed: bin/setup-iris.sh")
     val proven = List("Samples/Functions.v" -> kept("Samples.v"), "Samples/Deposit.v" -> kept("Deposit.v"),
+      "Samples/Transfer.v" -> kept("Transfer.v"), "Samples/Ends.v" -> kept("Ends.v"),
       "Samples/Tutorial.v" -> kept("Tutorial.v"), "Samples/Triples.v" -> kept("Triples.v"))
     assertEquals(ThreadsRocq.failing(proven, library), None)
   }

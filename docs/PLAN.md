@@ -144,7 +144,9 @@ those rules into lemmas in `Code/`, so every logic uses them.
 with the rule for a call (`wpc_call`) and the frame rule (`wpP_frame`).
 
 - Done when: a proof in `Sep/` calls a method of the code using only that method's triple.
-- Status: the rule for a call is written (`Sep/Calls.v`). No proof uses it yet.
+- Status: done for one sample. `Bank.transfer` is proven from the triples of `Account.withdraw` and
+  `Account.deposit`, each stated once of its call (`Transfer.v` of the test's samples, `wpc_called_by`). No
+  proof of an example model uses the rule yet.
 
 **D3. The total judgment in `Sep/`.** Defined from `Total.ends`:
 
@@ -160,7 +162,8 @@ Definition twpP (p : program A) (Φ : A -> iProp Σ) : iProp Σ :=
 - Limit: a total proof cannot be reused in a proof about several threads. Today's `total` has the same limit.
 - Status: written (`Sep/Total.v`, `Sep/TotalCode.v`, `Sep/TotalStatements.v`, 803 lines). `twp_total`, the
   theorem that a proof gives `ends p σ Q`, uses no axiom. No rule for thread start, thread end or the mark of a
-  call's end. No example proof uses the judgment yet (D4).
+  call's end. One sample uses it: `Numbers.countUp` is proven to end (`Ends.v`). No proof of an example model
+  uses the judgment yet (D4).
 
 **D4. Prove the loop over a view again, in the new logic.** `View.foreach` of scodec-bits, with the triple
 sketched earlier.
