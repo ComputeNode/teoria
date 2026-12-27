@@ -327,6 +327,84 @@ Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I) (l 
 - `clean_calls I` says that what a call runs under `I`, of a closure or by a label, has no mark of its own.
 - `owes e []` says the thread `e` has no mark to perform: it runs a program with none, or has ended.
 
+`Jvm/Follows.v` proves a second law of every such history: each call does what its program says.
+
+```coq
+Inductive did :=
+  | Did (X : Type) (o : op code obj X) (x : X)
+  | Called (c : nat) (f : code) (arg : val code obj)
+  | CalledLabelled (c : nat) (label : string) (args : list (val code obj))
+  | Got (c : nat) (r : res)
+  | Gave (r : res).
+
+Inductive stage :=
+  | Runs (p : program res)
+  | Waits (c : nat) (k : res -> program res)
+  | Over.
+
+Inductive takes : stage -> did -> stage -> Prop :=
+  | takes_did p X (o : op code obj X) k x : settles p (Perform o k) -> takes (Runs p) (Did o x) (Runs (k x))
+  | takes_called p f arg k c : settles p (Call f arg k) -> takes (Runs p) (Called c f arg) (Waits c k)
+  | takes_called_labelled p label args k c :
+      settles p (Perform (ExtCall 0 label args) k) -> takes (Runs p) (CalledLabelled c label args) (Waits c k)
+  | takes_got c k r : takes (Waits c k) (Got c r) (Runs (k r))
+  | takes_gave p r : settles p (Done r) -> takes (Runs p) (Gave r) Over.
+
+Theorem calls_follow (l : list running) (σ : states I) (c' : config (tracing I)) :
+  (forall t p, In (Running t p) l -> pending p []) ->
+  reaches (tracing I) (l, (σ, [])) c' ->
+  (forall c, reaches (tracing I) (l, (σ, [])) c -> reaches (tracing I) c c' ->
+     NoDup (map thread_id (fst c))) ->
+  forall c, c < length (begun (snd (snd c'))) ->
+    exists q st, begun_as (snd (snd c')) c q /\ steps (Runs q) (own c (snd (snd c'))) st.
+```
+
+- A `did` is one thing a call does itself: an operation with what it gave (`Did`); a call it makes, of a
+  closure or by a label, with the number the call is given (`Called`, `CalledLabelled`); the answer of a call it
+  made (`Got`); its own end (`Gave`). What happens inside a call it makes is not its own.
+- `own c past` is what the call numbered `c` does itself in the history `past`, in order. It is computed from
+  the history: an operation and a call made are the own of the innermost call their thread is in, and the end
+  of a call is that call's own end and the answer its caller gets.
+- A `stage` is where a call is: running what is left of its program (`Runs p`), waiting for the call numbered
+  `c` with what it does once answered (`Waits c k`), or over.
+- `takes st d st'`: the thing done `d` takes the call from the stage `st` to `st'`. An operation is the one the
+  program performs next; a call made is the one the program makes next; the answer is that of the call it waits
+  for; its end is its program's result. `settles p p'` says `p'` is `p` past some turns of its loops, which are
+  steps with no event. `steps st ds st'` is `takes`, one thing after another.
+- `begun_as past c q` says the call numbered `c` was begun in `past`, and `q` is the program `I` has for it, in
+  some state: of the closure called, or of the label.
+- `pending p []` says the program `p` has no mark; `thread_id e` is the thread the running or ended thread `e`
+  is; `begun past` is the numbers of the calls begun.
+
+The theorem: in every run from threads whose programs have no mark and an empty history, where no two threads
+are the same thread in any configuration the run passes, each call begun runs a program `q` the interpreter
+has for it, and what the call does itself is the steps of `q`, from its first. It is proven for any interpreter
+with `clean_calls`, and knows nothing of Scala.
+
+`Jvm/Threads.v` proves the premise about threads of the plain interpreter, of a run that has not gone wrong
+(`plain_apart`): `ThreadStart` starts a thread that was made and not started, so no thread is started two
+times. With it the law has no premise about the run but that it has not gone wrong:
+
+```coq
+Theorem plain_calls_follow (l : list running) (σ : state) (c' : config (tracing I)) :
+  (forall f arg, pending (program_of f arg) []) ->
+  (forall label args p, library label args = Some p -> pending p []) ->
+  (forall t p, In (Running t p) l -> pending p []) ->
+  NoDup (map thread_id l) -> (forall th, In th l -> was_started σ (thread_id th)) ->
+  reaches (tracing I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
+  forall c, c < length (begun (snd (snd c'))) ->
+    exists q st, begun_as I (snd (snd c')) c q /\ steps (Runs q) (own c (snd (snd c'))) st.
+```
+
+Here `I` is `plain program_of library`. The first two premises say the programs of the closures and of the
+labels have no mark (proven of generated code and of the library, `Code/Unmarked.v`). The next three are of
+the start: the threads' programs have no mark, no two threads are the same thread, and each was started
+(`was_started σ u`: the state `σ` has the thread `u`, started or ended). `s_wrong (fst (snd c')) = None` says
+the state the run comes to has not gone wrong; a state that has gone wrong may be any state.
+
+This is the law `follows` of `Code/Conforms.v`, said of the machine's own history. The laws of
+`Code/Conforms.v` are not yet proven from it: today they are proven another way, below.
+
 The laws of `Code/Conforms.v` (`docs/EXECUTIONS.md`) are proven of runs with the tracing interpreter, of generated
 code (`Bridge/Generated.v`):
 
@@ -1417,6 +1495,8 @@ own directory and of the directories before it. There are two exceptions, both i
 | `Tracing.v` | events, a history, and the tracing interpreter made of any interpreter |
 | `Same.v` | the machine with a tracing interpreter and the machine with the interpreter it was made of have the same runs |
 | `Laws.v` | a law of every history of a tracing interpreter: each call is begun once, and ends at most once, after it began |
+| `Follows.v` | a second law: what each call does itself is the steps of the program the call runs |
+| `Threads.v` | under the plain interpreter no two threads are the same thread; the second law of the plain interpreter |
 | `Races.v` | a data race as the machine finds it |
 
 **`Scala/` — Scala's values and library on the machine.**

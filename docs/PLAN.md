@@ -210,6 +210,17 @@ not end, is an invariant. Try one rule (*not checked*).
 
 - Open: a caller from outside the code, who may call any method in any order (`docs/ONE-MACHINE.md`, 4.1).
 - Done when: the rule keeps its statement, so the proofs of Ox that use it stay as they are.
+- Status: the first step is done, in another form. The rules of `Meets.v` rest on one law of
+  `Code/Conforms.v`, `follows`: the events a call makes itself are the steps of its program. `Jvm/Follows.v`
+  proves that law of the machine's own history (`calls_follow`), for any interpreter, every run and any number
+  of threads, with one premise: no two threads are the same thread. `Jvm/Threads.v` proves that premise of the
+  plain interpreter, of a run that has not gone wrong (`plain_calls_follow`). The two files are 1,104 lines and
+  use no axiom but functional extensionality.
+- Next, not started: write the events of an execution as a function of the machine's history (names for
+  values, the moment of each call); prove the ten laws of `Code/Conforms.v` from `calls_follow` for every run
+  whose values are of the types the code says. That would
+  replace `Bridge/Observed.v`, `Runs.v`, `Woven.v`, `Turns.v`, `Frames.v`, `Steps.v` and `Stages.v` (2,057
+  lines), and the theorem would be about every run of the machine, with no function that runs it.
 
 **F3. Decide on the rest of `Meets.v`, and on `Live.v`.** Claims that something happens in time, among other
 threads, fit neither judgment of Part D. They keep rules of their own, proven on the machine's runs.
