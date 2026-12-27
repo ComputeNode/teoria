@@ -308,8 +308,8 @@ Theorem run_has_trace (I : interpreter) (Skips : skips_marks I) (c c' : config I
 `related cT c` says the two machines match: their threads run the same programs but for marks put in, and the
 state of the first is the state of the second with a history. `config` and `reaches` are defined below.
 
-`Jvm/Laws.v` proves one law of the history of every run with `tracing I`, for any number of threads in any
-order: no number is given to two calls, no call ends two times, and a call that ends was begun earlier, by the
+`Jvm/Laws.v` proves one law of the history of every run with `recording traced I`, whichever calls are
+recorded, for any number of threads in any order: no number is given to two calls, no call ends two times, and a call that ends was begun earlier, by the
 same thread.
 
 ```coq
@@ -324,10 +324,11 @@ Definition calls_answered_once (past : history) : Prop :=
   NoDup (answered past) /\
   forall before t c v after, past = before ++ (t, Returned c v) :: after -> began_by t c before.
 
-Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I) (l : list running)
-    (σ : states I) (c' : config (tracing I)) :
+Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I)
+    (traced : code -> val code obj -> bool) (l : list running) (σ : states I)
+    (c' : config (recording traced I)) :
   Forall (fun e => owes e []) l ->
-  reaches (tracing I) (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
+  reaches (recording traced I) (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
 ```
 
 - `begins e` is the number of the call the event `e` is the beginning of. `began_by t c past` says the thread

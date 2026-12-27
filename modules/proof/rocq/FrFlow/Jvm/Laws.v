@@ -2,9 +2,9 @@
 
     `calls_answered_once past` says of a history: no number is given to two calls, no call ends two times, and
     a call that ends was begun earlier, by the same thread. It holds of the history of every run of the
-    machine with `tracing I`, for any number of threads in any order, where what a call runs under `I` has no
-    mark of its own (`clean_calls`, `traced_calls_answered_once`). When every thread has ended, every call
-    begun has ended (`ended_calls_answered`).
+    machine with `recording traced I`, whichever calls are recorded, for any number of threads in any order,
+    where what a call runs under `I` has no mark of its own (`clean_calls`, `traced_calls_answered_once`). When
+    every thread has ended, every call begun has ended (`ended_calls_answered`).
 
     The proof keeps, for every thread, the marks its program still has to perform (`pending`). These are the
     calls the thread is in: no stack of calls is kept beside the program. *)
@@ -312,9 +312,10 @@ Qed.
 
 (** A call named by its label alone, begun with a history: the thread goes on with what the call runs, its
     mark and then what followed, and the history has the call's beginning more. No thread is started. *)
-Lemma named_keeps (I : interpreter) (Clean : clean_calls I) (t : tid) (X : Type) (o : op code obj X)
-    (k : X -> program res) (cs : list nat) (e' : running) (s s' : states (tracing I)) (new : list running) :
-  (forall x, pending (k x) cs) -> runs_named (tracing I) t o k e' s s' new ->
+Lemma named_keeps (I : interpreter) (Clean : clean_calls I) (traced : code -> val code obj -> bool) (t : tid)
+    (X : Type) (o : op code obj X) (k : X -> program res) (cs : list nat) (e' : running)
+    (s s' : states (recording traced I)) (new : list running) :
+  (forall x, pending (k x) cs) -> runs_named (recording traced I) t o k e' s s' new ->
   exists e, begins e = Some (length (begun (snd s))) /\ snd s' = snd s ++ [(t, e)] /\
     owes e' (owed t (length (begun (snd s)) :: cs)) /\ new = [].
 Proof.
@@ -327,9 +328,10 @@ Qed.
 
 (** A step of a traced thread keeps what holds of the history and the marks, with the marks the thread has
     after the step. The threads it starts have none. *)
-Lemma step_keeps (I : interpreter) (Clean : clean_calls I) (t : tid) (p : program res)
-    (cs : list nat) (s s' : states (tracing I)) (e' : running) (new : list running) (D : list debt) :
-  pending p cs -> step (tracing I) (Running t p) s e' s' new -> good (snd s) (owed t cs ++ D) ->
+Lemma step_keeps (I : interpreter) (Clean : clean_calls I) (traced : code -> val code obj -> bool) (t : tid)
+    (p : program res)
+    (cs : list nat) (s s' : states (recording traced I)) (e' : running) (new : list running) (D : list debt) :
+  pending p cs -> step (recording traced I) (Running t p) s e' s' new -> good (snd s) (owed t cs ++ D) ->
   exists ds', owes e' ds' /\ good (snd s') (ds' ++ D) /\ Forall (fun e => owes e []) new.
 Proof.
   intros P. destruct P as [a | X o k cs Hm Hk | c v k cs Hk | S B body s0 k cs Hbody Hk | f arg k cs Hk];
@@ -338,17 +340,20 @@ Proof.
   - destruct Hstep as [(x & [_ E] & -> & ->) | Hnamed].
     + exists (owed t cs). split; [constructor; apply Hk |]. split; [| apply started_owe_nothing].
       rewrite E. destruct (seen_quiet t o x Hm) as (e & -> & Q). apply good_other; assumption.
-    + destruct (named_keeps I Clean t X o k cs e' s s' new Hk Hnamed) as (e & B & E & O & ->).
+    + destruct (named_keeps I Clean traced t X o k cs e' s s' new Hk Hnamed) as (e & B & E & O & ->).
       eexists. split; [exact O | split; [| constructor]]. rewrite E. cbn. apply good_began; assumption.
   - destruct Hstep as [([] & [_ E] & -> & ->) | []]. exists (owed t cs).
     split; [constructor; exact Hk |]. split; [| constructor].
     rewrite E. cbn. apply good_ended. exact G.
   - destruct Hstep as (-> & -> & ->). exists (owed t cs).
     split; [constructor; apply pending_turn; assumption |]. split; [exact G | constructor].
-  - pose proof (proj1 Clean t f arg (fst s)) as Hq. destruct Hstep as (-> & -> & ->).
-    exists (owed t (length (begun (snd s)) :: cs)). split; [| split; [| constructor]].
-    + constructor. apply pending_called; assumption.
-    + cbn. apply good_began; [reflexivity | exact G].
+  - pose proof (proj1 Clean t f arg (fst s)) as Hq. destruct (traced f arg).
+    + destruct Hstep as (-> & -> & ->).
+      exists (owed t (length (begun (snd s)) :: cs)). split; [| split; [| constructor]].
+      * constructor. apply pending_called; assumption.
+      * cbn. apply good_began; [reflexivity | exact G].
+    + destruct Hstep as (-> & -> & ->). exists (owed t cs). split; [| split; [exact G | constructor]].
+      constructor. apply pending_after_clean; assumption.
 Qed.
 
 (** ** Every run keeps it *)
@@ -362,12 +367,14 @@ Lemma concat_nothing (l : list running) : concat (map (fun _ => @nil debt) l) = 
 Proof. induction l; cbn; assumption || reflexivity. Qed.
 
 (** What holds of a traced machine: of its history, and the marks its threads still have to perform. *)
-Definition kept {I : interpreter} (c : config (tracing I)) : Prop :=
+Definition kept {I : interpreter} {traced : code -> val code obj -> bool} (c : config (recording traced I))
+    : Prop :=
   exists dss, Forall2 owes (fst c) dss /\ good (snd (snd c)) (concat dss).
 
 (** A move of the traced machine keeps it. *)
-Lemma move_keeps (I : interpreter) (Clean : clean_calls I) (c c' : config (tracing I)) :
-  moves (tracing I) c c' -> kept c -> kept c'.
+Lemma move_keeps (I : interpreter) (Clean : clean_calls I) (traced : code -> val code obj -> bool)
+    (c c' : config (recording traced I)) :
+  moves (recording traced I) c c' -> kept c -> kept c'.
 Proof.
   intros M. destruct M as [before e after s e' s' new Hstep]. intros (dss & F & G). cbn in F, G.
   apply Forall2_app_inv_l in F. destruct F as (dsb & rest & Fb & Fr & ->).
@@ -375,7 +382,7 @@ Proof.
   destruct He as [t p cs P | t v]; [| destruct Hstep].
   rewrite concat_app in G. cbn in G.
   apply (good_perm _ _ (owed t cs ++ concat dsb ++ concat dsa)) in G; [| apply Permutation_app_swap_app].
-  destruct (step_keeps I Clean t p cs s s' e' new _ P Hstep G) as (ds' & O' & G' & N).
+  destruct (step_keeps I Clean traced t p cs s s' e' new _ P Hstep G) as (ds' & O' & G' & N).
   exists (dsb ++ ds' :: dsa ++ map (fun _ => []) new). split; cbn.
   - apply Forall2_app; [assumption |]. constructor; [assumption |].
     apply Forall2_app; [assumption | apply nothing_owed; assumption].
@@ -384,13 +391,14 @@ Proof.
 Qed.
 
 (** Every run of the traced machine keeps it. *)
-Lemma run_keeps (I : interpreter) (Clean : clean_calls I) (c c' : config (tracing I)) :
-  reaches (tracing I) c c' -> kept c -> kept c'.
+Lemma run_keeps (I : interpreter) (Clean : clean_calls I) (traced : code -> val code obj -> bool)
+    (c c' : config (recording traced I)) :
+  reaches (recording traced I) c c' -> kept c -> kept c'.
 Proof. intros R K. induction R; [assumption |]. eapply move_keeps; eauto. Qed.
 
 (** It holds where the machine starts: threads with no mark to perform, and an empty history. *)
-Lemma kept_start (I : interpreter) (l : list running) (σ : states I) :
-  Forall (fun e => owes e []) l -> @kept I (l, (σ, [])).
+Lemma kept_start (I : interpreter) (traced : code -> val code obj -> bool) (l : list running) (σ : states I) :
+  Forall (fun e => owes e []) l -> @kept I traced (l, (σ, [])).
 Proof.
   intros H. exists (map (fun _ => []) l). split; [apply nothing_owed; assumption |].
   cbn. rewrite concat_nothing. apply good_start.
@@ -401,12 +409,13 @@ Qed.
 (** In every run under a tracing interpreter, from threads with no mark to perform and an empty history,
     whatever the threads and the order of their steps: no number is given to two calls, no call ends two
     times, and a call that ends was begun earlier, by the same thread. *)
-Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I) (l : list running)
-    (σ : states I) (c' : config (tracing I)) :
+Theorem traced_calls_answered_once (I : interpreter) (Clean : clean_calls I)
+    (traced : code -> val code obj -> bool) (l : list running) (σ : states I)
+    (c' : config (recording traced I)) :
   Forall (fun e => owes e []) l ->
-  reaches (tracing I) (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
+  reaches (recording traced I) (l, (σ, [])) c' -> calls_answered_once (snd (snd c')).
 Proof.
-  intros Start R. destruct (run_keeps I Clean _ _ R (kept_start I l σ Start)) as (dss & _ & G).
+  intros Start R. destruct (run_keeps I Clean traced _ _ R (kept_start I traced l σ Start)) as (dss & _ & G).
   destruct G as [N Dis _ Earlier _]. split; [| split].
   - rewrite N. apply seq_NoDup.
   - eapply NoDup_app_remove_r. exact Dis.
@@ -424,15 +433,16 @@ Proof.
 Qed.
 
 (** When every thread has ended, every call begun has ended. *)
-Theorem ended_calls_answered (I : interpreter) (Clean : clean_calls I) (l : list running)
-    (σ : states I) (c' : config (tracing I)) :
+Theorem ended_calls_answered (I : interpreter) (Clean : clean_calls I)
+    (traced : code -> val code obj -> bool) (l : list running) (σ : states I)
+    (c' : config (recording traced I)) :
   Forall (fun e => owes e []) l ->
-  reaches (tracing I) (l, (σ, [])) c' ->
+  reaches (recording traced I) (l, (σ, [])) c' ->
   (forall e, In e (fst c') -> exists t r, e = Ended t r) ->
   forall t c, began_by t c (snd (snd c')) -> In c (answered (snd (snd c'))).
 Proof.
   intros Start R Fin t c H.
-  destruct (run_keeps I Clean _ _ R (kept_start I l σ Start)) as (dss & F & G).
+  destruct (run_keeps I Clean traced _ _ R (kept_start I traced l σ Start)) as (dss & F & G).
   rewrite (ended_owe_nothing _ _ F Fin) in G.
   destruct (begun_covered _ _ G t c H) as [Hin | []]. exact Hin.
 Qed.
