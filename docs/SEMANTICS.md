@@ -255,19 +255,24 @@ Inductive event :=
 
 Definition history : Type := list (tid * event).
 
-Definition tracing (I : interpreter code obj) : interpreter code obj := {|
+Definition recording (traced : code -> val code obj -> bool) (I : interpreter code obj)
+    : interpreter code obj := {|
   states := (states I * history)%type;
   perform := fun X t o s x s' => perform I t o (fst s) x (fst s') /\ snd s' = snd s ++ seen t o x;
   call := fun t f arg s =>
-    let c := List.length (begun (snd s)) in
-    (and_then (fst (call I t f arg (fst s))) (ended c),
-     (snd (call I t f arg (fst s)), snd s ++ [(t, Began c f arg)]));
+    if traced f arg then
+      let c := List.length (begun (snd s)) in
+      (and_then (fst (call I t f arg (fst s))) (ended c),
+       (snd (call I t f arg (fst s)), snd s ++ [(t, Began c f arg)]))
+    else (fst (call I t f arg (fst s)), (snd (call I t f arg (fst s)), snd s));
   labelled := fun t label args s =>
     let c := List.length (begun (snd s)) in
     match labelled I t label args (fst s) with
     | Some (p, σ) => Some (and_then p (ended c), (σ, snd s ++ [(t, BeganLabelled c label args)]))
     | None => None
     end |}.
+
+Definition tracing (I : interpreter code obj) : interpreter code obj := recording (fun _ _ => true) I.
 ```
 
 - An `event` is one thing a thread did: an operation with what it gave, the beginning of a call (of a closure,
@@ -278,10 +283,14 @@ Definition tracing (I : interpreter code obj) : interpreter code obj := {|
 - `begun past` is the numbers of the calls the history `past` has the beginning of. A call's number is how many
   calls had begun before it.
 - `ended c` is the mark as a program: `fun r => Perform (CallEnded c r) (fun _ => Done r)`.
-- An operation does under `tracing I` what it does under `I`, and its event is added in the same step.
-- A call runs what it runs under `I`, and then its mark. The mark is needed because the end of a call is no
-  step of the machine: `and_then (Done r) k` is `k r`. Performing the mark is a step, recorded as the call's end
-  with the call's number.
+- An operation does under `recording traced I` what it does under `I`, and its event is added in the same
+  step.
+- `traced f arg` says whether a call of the closure `f` with `arg` is recorded. A call that is recorded runs
+  what it runs under `I`, and then its mark. The mark is needed because the end of a call is no step of the
+  machine: `and_then (Done r) k` is `k r`. Performing the mark is a step, recorded as the call's end with the
+  call's number. A call that is not recorded runs what it runs under `I` and nothing more: it is part of the
+  call that makes it. A call by a label is recorded.
+- `tracing I` records every call.
 
 `Jvm/Same.v` proves that the machine with `tracing I` and the machine with `I` have the same runs, for any `I`
 under which the mark changes nothing (`skips_marks I`; the plain interpreter meets it), any number of threads
@@ -350,10 +359,10 @@ Inductive takes : stage -> did -> stage -> Prop :=
   | takes_got c k r : takes (Waits c k) (Got c r) (Runs (k r))
   | takes_gave p r : settles p (Done r) -> takes (Runs p) (Gave r) Over.
 
-Theorem calls_follow (l : list running) (σ : states I) (c' : config (tracing I)) :
+Theorem calls_follow (l : list running) (σ : states I) (c' : config (recording traced I)) :
   (forall t p, In (Running t p) l -> pending p []) ->
-  reaches (tracing I) (l, (σ, [])) c' ->
-  (forall c, reaches (tracing I) (l, (σ, [])) c -> reaches (tracing I) c c' ->
+  reaches (recording traced I) (l, (σ, [])) c' ->
+  (forall c, reaches (recording traced I) (l, (σ, [])) c -> reaches (recording traced I) c c' ->
      NoDup (map thread_id (fst c))) ->
   forall c, c < length (begun (snd (snd c'))) ->
     exists q st, begun_as (snd (snd c')) c q /\ steps (Runs q) (own c (snd (snd c'))) st.
@@ -369,8 +378,9 @@ Theorem calls_follow (l : list running) (σ : states I) (c' : config (tracing I)
   `c` with what it does once answered (`Waits c k`), or over.
 - `takes st d st'`: the thing done `d` takes the call from the stage `st` to `st'`. An operation is the one the
   program performs next; a call made is the one the program makes next; the answer is that of the call it waits
-  for; its end is its program's result. `settles p p'` says `p'` is `p` past some turns of its loops, which are
-  steps with no event. `steps st ds st'` is `takes`, one thing after another.
+  for; its end is its program's result. `settles p p'` says `p'` is `p` past some turns of its loops and some
+  calls that are not recorded, each replaced by what it runs: these are steps with no event. `steps st ds st'`
+  is `takes`, one thing after another.
 - `begun_as past c q` says the call numbered `c` was begun in `past`, and `q` is the program `I` has for it, in
   some state: of the closure called, or of the label.
 - `pending p []` says the program `p` has no mark; `thread_id e` is the thread the running or ended thread `e`
@@ -379,21 +389,21 @@ Theorem calls_follow (l : list running) (σ : states I) (c' : config (tracing I)
 The theorem: in every run from threads whose programs have no mark and an empty history, where no two threads
 are the same thread in any configuration the run passes, each call begun runs a program `q` the interpreter
 has for it, and what the call does itself is the steps of `q`, from its first. It is proven for any interpreter
-with `clean_calls`, and knows nothing of Scala.
+with `clean_calls` and any choice of the calls recorded, and knows nothing of Scala.
 
 `Jvm/Threads.v` proves the premise about threads of the plain interpreter, of a run that has not gone wrong
 (`plain_apart`): `ThreadStart` starts a thread that was made and not started, so no thread is started two
 times. With it the law has no premise about the run but that it has not gone wrong:
 
 ```coq
-Theorem plain_calls_follow (l : list running) (σ : state) (c' : config (tracing I)) :
+Theorem plain_calls_follow (l : list running) (σ : state) (c' : config (recording traced I)) :
   (forall f arg, pending (program_of f arg) []) ->
   (forall label args p, library label args = Some p -> pending p []) ->
   (forall t p, In (Running t p) l -> pending p []) ->
   NoDup (map thread_id l) -> (forall th, In th l -> was_started σ (thread_id th)) ->
-  reaches (tracing I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
+  reaches (recording traced I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
   forall c, c < length (begun (snd (snd c'))) ->
-    exists q st, begun_as I (snd (snd c')) c q /\ steps (Runs q) (own c (snd (snd c'))) st.
+    exists q st, begun_as I (snd (snd c')) c q /\ steps I traced (Runs q) (own c (snd (snd c'))) st.
 ```
 
 Here `I` is `plain program_of library`. The first two premises say the programs of the closures and of the

@@ -214,7 +214,7 @@ not end, is an invariant. Try one rule (*not checked*).
   `Code/Conforms.v`, `follows`: the events a call makes itself are the steps of its program. `Jvm/Follows.v`
   proves that law of the machine's own history (`calls_follow`), for any interpreter, every run and any number
   of threads, with one premise: no two threads are the same thread. `Jvm/Threads.v` proves that premise of the
-  plain interpreter, of a run that has not gone wrong (`plain_calls_follow`). The two files are 1,104 lines and
+  plain interpreter, of a run that has not gone wrong (`plain_calls_follow`). The two files are 1140 lines and
   use no axiom but functional extensionality.
 - Next, not started: write the events of an execution as a function of the machine's history (names for
   values, the moment of each call); prove the ten laws of `Code/Conforms.v` from `calls_follow` for every run

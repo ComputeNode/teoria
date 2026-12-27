@@ -2,7 +2,7 @@
 
     Under the plain interpreter a thread is started once: `ThreadStart` starts a thread that was made and not
     started, and leaves it started. So in a run that has not gone wrong, from one thread that was started, no
-    two of the machine's threads are the same thread (`plain_apart`), also where the run is traced. This is
+    two of the machine's threads are the same thread (`plain_apart`), whichever calls are recorded. This is
     the premise of `Follows.calls_follow`; `plain_calls_follow` is that law of the plain interpreter.
 
     A state that has gone wrong may be any state, so nothing is said of a run after it has. *)
@@ -14,7 +14,7 @@ Import ListNotations.
 #[local] Arguments thread_id {code obj} e.
 #[local] Arguments pending {code obj A} p cs.
 #[local] Arguments begun_as {code obj} I past c q.
-#[local] Arguments steps {code obj} _ _ _.
+#[local] Arguments steps {code obj} I traced _ _ _.
 #[local] Arguments Runs {code obj} p.
 #[local] Arguments own {code obj} c past.
 
@@ -113,14 +113,15 @@ Proof. destruct o; cbn; try lia. destruct x; cbn; lia. Qed.
 Variable program_of : code -> val code obj -> program res.
 Variable library : string -> list (val code obj) -> option (program res).
 
-(** The plain interpreter of them. *)
+(** The plain interpreter of them, and which calls are recorded. *)
 Let I := plain program_of library.
+Variable traced : code -> val code obj -> bool.
 
 (** A step of a thread: the thread is the same thread, the state comes after, at most one thread is started,
     and a thread started was not started before and is after. *)
-Lemma step_after (t : tid) (p : program res) (s s' : states (tracing I)) (e' : running)
+Lemma step_after (t : tid) (p : program res) (s s' : states (recording traced I)) (e' : running)
     (new : list running) :
-  step (tracing I) (Running t p) s e' s' new ->
+  step (recording traced I) (Running t p) s e' s' new ->
   thread_id e' = t /\ after (fst s) (fst s') /\ length new <= 1 /\
   forall th, In th new -> ~ was_started (fst s) (thread_id th) /\ was_started (fst s') (thread_id th).
 Proof.
@@ -138,11 +139,11 @@ Proof.
       destruct (library method args) as [q |]; [| discriminate]. injection Hp as _ <-.
       split; [reflexivity | apply Quiet].
   - intros (-> & -> & ->). split; [reflexivity | apply Quiet].
-  - intros (-> & -> & ->). split; [reflexivity | apply Quiet].
+  - destruct (traced c arg); intros (-> & -> & ->); (split; [reflexivity | apply Quiet]).
 Qed.
 
 (** No two threads are the same thread, and each was started. *)
-Definition distinct (c : config (tracing I)) : Prop :=
+Definition distinct (c : config (recording traced I)) : Prop :=
   NoDup (map thread_id (fst c)) /\ forall th, In th (fst c) -> was_started (fst (snd c)) (thread_id th).
 
 (** A list with no element two times, and one more that is not in it. *)
@@ -158,8 +159,8 @@ Proof.
 Qed.
 
 (** A move to a state that has not gone wrong: the state before had not, and the threads stay distinct. *)
-Lemma move_distinct (c c' : config (tracing I)) :
-  moves (tracing I) c c' -> s_wrong (fst (snd c')) = None ->
+Lemma move_distinct (c c' : config (recording traced I)) :
+  moves (recording traced I) c c' -> s_wrong (fst (snd c')) = None ->
   s_wrong (fst (snd c)) = None /\ (distinct c -> distinct c').
 Proof.
   intros M. destruct M as [before e rest s e' s' new Hstep]. cbn. intros W.
@@ -181,8 +182,8 @@ Proof.
 Qed.
 
 (** A run to a state that has not gone wrong: no state it passed had, and the threads stay distinct. *)
-Lemma run_distinct (c c' : config (tracing I)) :
-  reaches (tracing I) c c' -> s_wrong (fst (snd c')) = None ->
+Lemma run_distinct (c c' : config (recording traced I)) :
+  reaches (recording traced I) c c' -> s_wrong (fst (snd c')) = None ->
   s_wrong (fst (snd c)) = None /\ (distinct c -> distinct c').
 Proof.
   intros R. induction R as [c | c c1 c2 R IH M]; intros W; [auto |].
@@ -191,10 +192,11 @@ Qed.
 
 (** In a run that has not gone wrong, from threads no two of which are the same thread and each of which was
     started, no two threads are the same thread in any configuration the run passes. *)
-Theorem plain_apart (l : list running) (σ : state) (c' : config (tracing I)) :
+Theorem plain_apart (l : list running) (σ : state) (c' : config (recording traced I)) :
   NoDup (map thread_id l) -> (forall th, In th l -> was_started σ (thread_id th)) ->
   s_wrong (fst (snd c')) = None ->
-  forall c, reaches (tracing I) (l, (σ, [])) c -> reaches (tracing I) c c' -> NoDup (map thread_id (fst c)).
+  forall c, reaches (recording traced I) (l, (σ, [])) c -> reaches (recording traced I) c c' ->
+    NoDup (map thread_id (fst c)).
 Proof.
   intros N St W c R R'. destruct (run_distinct c c' R' W) as [Wc _].
   destruct (run_distinct _ c R Wc) as [_ D]. apply D. split; assumption.
@@ -207,17 +209,17 @@ Qed.
     call begun runs the program of the closure called or of the label, and what the call does itself, as the
     history has it, is that program's steps, one after another. The programs of the closures and of the labels
     have no mark. *)
-Theorem plain_calls_follow (l : list running) (σ : state) (c' : config (tracing I)) :
+Theorem plain_calls_follow (l : list running) (σ : state) (c' : config (recording traced I)) :
   (forall f arg, pending (program_of f arg) []) ->
   (forall label args p, library label args = Some p -> pending p []) ->
   (forall t p, In (Running t p) l -> pending p []) ->
   NoDup (map thread_id l) -> (forall th, In th l -> was_started σ (thread_id th)) ->
-  reaches (tracing I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
+  reaches (recording traced I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
   forall c, c < length (begun (snd (snd c'))) ->
-    exists q st, begun_as I (snd (snd c')) c q /\ steps (Runs q) (own c (snd (snd c'))) st.
+    exists q st, begun_as I (snd (snd c')) c q /\ steps I traced (Runs q) (own c (snd (snd c'))) st.
 Proof.
   intros Pf Pl Start N St R W.
-  apply (calls_follow code obj I (plain_clean_calls code obj program_of library Pf Pl) l σ c' Start R).
+  apply (calls_follow code obj I (plain_clean_calls code obj program_of library Pf Pl) traced l σ c' Start R).
   exact (plain_apart l σ c' N St W).
 Qed.
 

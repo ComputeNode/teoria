@@ -1,13 +1,15 @@
 (** A law of every history: each call does what its program says.
 
-    A call begun in a run of the machine with `tracing I` runs a program: the one `I` has for the closure
-    called, or for the definition from outside named by its label. `calls_follow` says that what the call does
+    A call recorded in a run of the machine with `recording traced I` runs a program: the one `I` has for the
+    closure called, or for the definition from outside named by its label. A call that is not recorded is part
+    of the call that makes it (`settles`). `calls_follow` says that what the call does
     itself, as the history has it, is that program's steps, in order: each operation the call performs, each
     call it makes and the answer it gets, and its own end (`did`, `own`, `takes`, `steps`). What is done inside
     a call it makes is not its own.
 
     It holds of every run, for any interpreter under which what a call runs has no mark of its own
-    (`Laws.clean_calls`), for any number of threads in any order, where no two threads are the same thread in
+    (`Laws.clean_calls`) and whichever calls are recorded (`Tracing.recording`), for any number of threads in
+    any order, where no two threads are the same thread in
     any configuration the run passes (`Jvm/Threads.v` proves this of the plain interpreter, of a run that has
     not gone wrong). Nothing here knows Scala.
 
@@ -104,6 +106,16 @@ Proof. unfold inside. rewrite fold_left_app. reflexivity. Qed.
 
 (** ** Where a call is *)
 
+(** The interpreter the machine runs with, under which what a call runs has no mark; and which calls of
+    closures are recorded (`Tracing.recording`). *)
+Variable I : interpreter.
+Hypothesis Clean : clean_calls I.
+Variable traced : code -> val code obj -> bool.
+
+(** A call that is not recorded runs `q`: what `I` has for the closure called, in some state. *)
+Definition inlined (f : code) (arg : val code obj) (q : program res) : Prop :=
+  traced f arg = false /\ exists t σ, q = fst (call I t f arg σ).
+
 (** Where a call is: running what is left of its program; waiting for the answer of the call numbered `c`,
     with what it does once answered; or over. *)
 Inductive stage :=
@@ -111,19 +123,35 @@ Inductive stage :=
   | Waits (c : nat) (k : res -> program res)
   | Over.
 
-(** A program past the turns of its loops, which are steps with no event. *)
+(** A program past the turns of its loops and the calls it makes that are not recorded: these are steps with
+    no event, and what such a call runs is part of the program. *)
 Inductive settles : program res -> program res -> Prop :=
   | settled p : settles p p
   | settles_turn (S B : Type) (body : S -> program (S + B)) s k p :
-      settles (unfold_loop body s k) p -> settles (Loop body s k) p.
+      settles (unfold_loop body s k) p -> settles (Loop body s k) p
+  | settles_inline f arg k q p :
+      inlined f arg q -> settles (and_then q k) p -> settles (Call f arg k) p.
 
 (** A program settled at a loop is settled at the loop's next turn. *)
 Lemma settles_next (p : program res) (S B : Type) (body : S -> program (S + B)) s k :
   settles p (Loop body s k) -> settles p (unfold_loop body s k).
 Proof.
-  intros H. remember (Loop body s k) as q eqn:E. induction H as [p | S' B' body' s' k' p H IH].
+  intros H. remember (Loop body s k) as q eqn:E.
+  induction H as [p | S' B' body' s' k' p H IH | f arg k0 q0 p Hq H IH].
   - subst p. apply settles_turn. apply settled.
   - apply settles_turn. apply IH. exact E.
+  - eapply settles_inline; [exact Hq | apply IH; exact E].
+Qed.
+
+(** A program settled at a call that is not recorded is settled at what the call runs, then what follows. *)
+Lemma settles_inlined (p : program res) f arg k q :
+  settles p (Call f arg k) -> inlined f arg q -> settles p (and_then q k).
+Proof.
+  intros H In. remember (Call f arg k) as c eqn:E.
+  induction H as [p | S' B' body' s' k' p H IH | f0 arg0 k0 q0 p Hq H IH].
+  - subst p. eapply settles_inline; [exact In | apply settled].
+  - apply settles_turn. apply IH. exact E.
+  - eapply settles_inline; [exact Hq | apply IH; exact E].
 Qed.
 
 (** One thing the call does takes it from a stage to the next: an operation is the one its program performs
@@ -345,10 +373,6 @@ Proof.
 Qed.
 
 (** ** What every step keeps *)
-
-(** The interpreter the machine runs with, under which what a call runs has no mark. *)
-Variable I : interpreter.
-Hypothesis Clean : clean_calls I.
 
 (** The call numbered `c` was begun in the history, and `q` is what it runs under `I`: the program `I` has, in
     some state, for the closure called, or for the definition from outside named by its label. *)
@@ -757,11 +781,11 @@ Proof.
 Qed.
 
 (** A step of a thread keeps what is kept, where no two threads are the same thread before it and after it. *)
-Lemma step_keeps (before after : list running) (t : tid) (p : program res) (s s' : states (tracing I))
+Lemma step_keeps (before after : list running) (t : tid) (p : program res) (s s' : states (recording traced I))
     (e' : running) (new : list running) :
   NoDup (map thread_id (before ++ Running t p :: after)) ->
   NoDup (map thread_id (before ++ e' :: after ++ new)) ->
-  step (tracing I) (Running t p) s e' s' new ->
+  step (recording traced I) (Running t p) s e' s' new ->
   kept (before ++ Running t p :: after) (snd s) -> kept (before ++ e' :: after ++ new) (snd s').
 Proof.
   intros Nd Nd' Hstep K.
@@ -809,8 +833,17 @@ Proof.
     destruct under as [| [c1 k1] rest]; cbn in *; [exact Logic.I |].
     destruct Pl as [(q & top' & Hq & Hs & Ht) W]. split; [| exact W].
     exists q, top'. repeat split; [exact Hq | exact Hs | apply settles_next; exact Ht].
-  - subst cs. rewrite nest_call in Hstep. cbn in Hstep. destruct Hstep as (-> & -> & ->).
-    cbn. rewrite nest_called.
+  - subst cs. rewrite nest_call in Hstep. cbn in Hstep. destruct (traced f arg) eqn:Tr.
+    2: { destruct Hstep as (-> & -> & ->). cbn. rewrite app_nil_r, <- nest_then.
+      pose proof (proj1 Clean t f arg (fst s)) as Pq.
+      apply (quiet_keeps before after t (nest (Call f arg k) under)); [exact K | reflexivity |].
+      exists (and_then (fst (call I t f arg (fst s))) k), under. repeat split; try assumption.
+      - apply pending_after_clean; assumption.
+      - destruct under as [| [c1 k1] rest]; cbn in *; [exact Logic.I |].
+        destruct Pl as [(q & top' & Hq & Hs & Ht) W]. split; [| exact W].
+        exists q, top'. repeat split; [exact Hq | exact Hs |].
+        apply (settles_inlined top' f arg k); [exact Ht |]. split; [exact Tr | eauto]. }
+    destruct Hstep as (-> & -> & ->). cbn. rewrite nest_called.
     apply (began_keeps before after t (Call f arg k) under (snd s)
              (Began (length (begun (snd s))) f arg) (Called (length (begun (snd s))) f arg)); try assumption.
     + reflexivity.
@@ -824,9 +857,9 @@ Qed.
 (** ** Every run keeps it *)
 
 (** A move of the machine keeps it. *)
-Lemma move_keeps (c c' : config (tracing I)) :
+Lemma move_keeps (c c' : config (recording traced I)) :
   NoDup (map thread_id (fst c)) -> NoDup (map thread_id (fst c')) ->
-  moves (tracing I) c c' -> kept (fst c) (snd (snd c)) -> kept (fst c') (snd (snd c')).
+  moves (recording traced I) c c' -> kept (fst c) (snd (snd c)) -> kept (fst c') (snd (snd c')).
 Proof.
   intros Nd Nd' M. destruct M as [before e after s e' s' new Hstep]. cbn in *.
   destruct e as [t p | t r]; [| destruct Hstep].
@@ -835,13 +868,14 @@ Qed.
 
 (** Every run of the machine keeps it, where no two threads are the same thread in any configuration the
     run passes. *)
-Lemma run_keeps (c c' : config (tracing I)) :
-  reaches (tracing I) c c' ->
-  (forall c'', reaches (tracing I) c c'' -> reaches (tracing I) c'' c' -> NoDup (map thread_id (fst c''))) ->
+Lemma run_keeps (c c' : config (recording traced I)) :
+  reaches (recording traced I) c c' ->
+  (forall c'', reaches (recording traced I) c c'' -> reaches (recording traced I) c'' c' ->
+     NoDup (map thread_id (fst c''))) ->
   kept (fst c) (snd (snd c)) -> kept (fst c') (snd (snd c')).
 Proof.
   intros R. induction R as [c | c c1 c2 R IH M]; intros Apart K; [exact K |].
-  assert (reaches (tracing I) c1 c2) as Last by (eapply reaches_step; [apply reaches_refl | exact M]).
+  assert (reaches (recording traced I) c1 c2) as Last by (eapply reaches_step; [apply reaches_refl | exact M]).
   apply (move_keeps c1 c2); [exact (Apart c1 R Last) | | exact M |].
   - apply Apart; [eapply reaches_step; eassumption | apply reaches_refl].
   - apply IH; [| exact K]. intros c'' R1 R2. apply Apart; [exact R1 |]. eapply reaches_then; eassumption.
@@ -865,10 +899,10 @@ Qed.
     whatever the threads and the order of their steps, where no two threads are the same thread in any
     configuration the run passes: each call begun runs a program the interpreter has for it, and what the call
     does itself, as the history has it, is that program's steps, one after another. *)
-Theorem calls_follow (l : list running) (σ : states I) (c' : config (tracing I)) :
+Theorem calls_follow (l : list running) (σ : states I) (c' : config (recording traced I)) :
   (forall t p, In (Running t p) l -> pending p []) ->
-  reaches (tracing I) (l, (σ, [])) c' ->
-  (forall c, reaches (tracing I) (l, (σ, [])) c -> reaches (tracing I) c c' ->
+  reaches (recording traced I) (l, (σ, [])) c' ->
+  (forall c, reaches (recording traced I) (l, (σ, [])) c -> reaches (recording traced I) c c' ->
      NoDup (map thread_id (fst c))) ->
   forall c, c < length (begun (snd (snd c'))) ->
     exists q st, begun_as (snd (snd c')) c q /\ steps (Runs q) (own c (snd (snd c'))) st.
