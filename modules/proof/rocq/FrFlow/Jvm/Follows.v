@@ -273,38 +273,61 @@ Proof.
 Qed.
 
 (** What holds of the calls the threads are in: each was begun; a thread is in no call two times; no two
-    threads are in the same call. *)
+    threads are in the same call; a call that ended was begun; a thread is in no call that ended; and a call
+    ended while it was the innermost its thread was in. *)
 Record stacks (past : history) : Prop := {
   bounded : forall t c, In c (inside t past) -> c < length (begun past);
   once : forall t, NoDup (inside t past);
-  apart : forall t u c, In c (inside t past) -> In c (inside u past) -> t = u }.
+  apart : forall t u c, In c (inside t past) -> In c (inside u past) -> t = u;
+  closed : forall c, In c (answered past) -> c < length (begun past);
+  open : forall t c, In c (inside t past) -> ~ In c (answered past);
+  returned_top : forall before t c r after,
+    past = before ++ (t, Returned c r) :: after -> exists rest, inside t before = c :: rest }.
 
 Lemma stacks_start : stacks [].
-Proof. split; cbn; [intros _ c [] | intros _; constructor | intros _ _ c []]. Qed.
+Proof.
+  split; cbn.
+  - intros t c [].
+  - intros t. constructor.
+  - intros t u c [].
+  - intros c [].
+  - intros t c [].
+  - intros before t c r after H. destruct before; discriminate H.
+Qed.
 
 (** An operation keeps it. *)
 Lemma stacks_performed (past : history) (t : tid) (X : Type) (o : op code obj X) (x : X) :
   stacks past -> stacks (past ++ [(t, Performed o x)]).
 Proof.
-  intros [Hb Ho Ha].
+  intros [Hb Ho Ha Hc Hop Hr].
   assert (forall u, inside u (past ++ [(t, Performed o x)]) = inside u past) as E.
   { intros u. destruct (Nat.eq_dec t u) as [<- | N]; [apply inside_performed | apply inside_other; exact N]. }
+  assert (begun (past ++ [(t, Performed o x)]) = begun past) as Eb.
+  { rewrite begun_app. cbn. apply app_nil_r. }
+  assert (answered (past ++ [(t, Performed o x)]) = answered past) as Ea.
+  { rewrite answered_app. cbn. apply app_nil_r. }
   split.
-  - intros u c. rewrite E, begun_app. cbn. rewrite app_nil_r. apply Hb.
+  - intros u c. rewrite E, Eb. apply Hb.
   - intros u. rewrite E. apply Ho.
   - intros u v c. rewrite !E. apply Ha.
+  - intros c. rewrite Ea, Eb. apply Hc.
+  - intros u c. rewrite E, Ea. apply Hop.
+  - intros before u c r after H. apply last_or_before in H.
+    destruct H as [(_ & H & _) | (after' & _ & H)]; [discriminate H | exact (Hr _ _ _ _ _ H)].
 Qed.
 
 (** A call begun, given the next number, keeps it. *)
 Lemma stacks_began (past : history) (t : tid) (e : event) :
   begins e = Some (length (begun past)) -> stacks past -> stacks (past ++ [(t, e)]).
 Proof.
-  intros B [Hb Ho Ha]. set (n := length (begun past)) in *.
+  intros B [Hb Ho Ha Hc Hop Hr]. set (n := length (begun past)) in *.
   assert (inside t (past ++ [(t, e)]) = n :: inside t past) as Et by (apply inside_began; exact B).
   assert (forall u, t <> u -> inside u (past ++ [(t, e)]) = inside u past) as Eu by (intros; apply inside_other; auto).
   assert (length (begun (past ++ [(t, e)])) = S n) as L.
   { rewrite begun_app, length_app. replace (length (begun [(t, e)])) with 1; [unfold n; lia |].
     destruct e; cbn in B; try discriminate; reflexivity. }
+  assert (answered (past ++ [(t, e)]) = answered past) as Ea.
+  { rewrite answered_app. destruct e; cbn in B; try discriminate; cbn; apply app_nil_r. }
   assert (forall u c, In c (inside u past) -> c <> n) as Fresh by (intros u c H; specialize (Hb u c H); lia).
   split.
   - intros u c. rewrite L. destruct (Nat.eq_dec t u) as [<- | N].
@@ -316,22 +339,42 @@ Proof.
     + rewrite Et, (Eu v Nv). intros [<- | H] H'; [destruct (Fresh v _ H' eq_refl) | exact (Ha t v c H H')].
     + rewrite (Eu u Nu), Et. intros H [<- | H']; [destruct (Fresh u _ H eq_refl) | exact (Ha u t c H H')].
     + rewrite (Eu u Nu), (Eu v Nv). apply Ha.
+  - intros c. rewrite Ea, L. intros H. specialize (Hc c H). fold n in Hc. lia.
+  - intros u c. rewrite Ea. destruct (Nat.eq_dec t u) as [<- | N]; [| rewrite (Eu u N); apply Hop].
+    rewrite Et. intros [<- | H]; [| exact (Hop t c H)]. intros H. specialize (Hc n H). fold n in Hc. lia.
+  - intros before u c r after H. apply last_or_before in H.
+    destruct H as [(_ & [= _ H] & _) | (after' & _ & H)]; [| exact (Hr _ _ _ _ _ H)].
+    subst e. discriminate B.
 Qed.
 
-(** A call ended keeps it. *)
-Lemma stacks_returned (past : history) (t : tid) (c : nat) (r : res) :
-  stacks past -> stacks (past ++ [(t, Returned c r)]).
+(** A call ended, which was the innermost its thread was in, keeps it. *)
+Lemma stacks_returned (past : history) (t : tid) (c : nat) (r : res) (rest : list nat) :
+  inside t past = c :: rest -> stacks past -> stacks (past ++ [(t, Returned c r)]).
 Proof.
-  intros [Hb Ho Ha].
+  intros E [Hb Ho Ha Hc Hop Hr].
+  assert (inside t (past ++ [(t, Returned c r)]) = rest) as Et by (rewrite inside_returned, E; reflexivity).
+  assert (forall u, t <> u -> inside u (past ++ [(t, Returned c r)]) = inside u past) as Eu
+    by (intros; apply inside_other; auto).
+  assert (begun (past ++ [(t, Returned c r)]) = begun past) as Eb.
+  { rewrite begun_app. cbn. apply app_nil_r. }
+  assert (answered (past ++ [(t, Returned c r)]) = answered past ++ [c]) as Ea by (rewrite answered_app; reflexivity).
+  pose proof (Ho t) as Nd. rewrite E in Nd. apply NoDup_cons_iff in Nd as [Nin Nd'].
   assert (forall u c', In c' (inside u (past ++ [(t, Returned c r)])) -> In c' (inside u past)) as Sub.
-  { intros u c'. destruct (Nat.eq_dec t u) as [<- | N]; [| rewrite inside_other; auto].
-    rewrite inside_returned. destruct (inside t past); cbn; auto. }
+  { intros u c'. destruct (Nat.eq_dec t u) as [<- | N]; [| rewrite (Eu u N); auto].
+    rewrite Et, E. intros H. right. exact H. }
   split.
-  - intros u c' H. rewrite begun_app. cbn. rewrite app_nil_r. apply (Hb u). apply Sub. exact H.
-  - intros u. destruct (Nat.eq_dec t u) as [<- | N]; [| rewrite inside_other; auto].
-    rewrite inside_returned. specialize (Ho t). destruct (inside t past); cbn; [constructor |].
-    inversion Ho; assumption.
+  - intros u c' H. rewrite Eb. apply (Hb u). apply Sub. exact H.
+  - intros u. destruct (Nat.eq_dec t u) as [<- | N]; [rewrite Et; exact Nd' | rewrite (Eu u N); apply Ho].
   - intros u v c' H H'. exact (Ha u v c' (Sub u c' H) (Sub v c' H')).
+  - intros c'. rewrite Ea, Eb. intros H. apply in_app_or in H. destruct H as [H | [<- | []]]; [exact (Hc c' H) |].
+    apply (Hb t). rewrite E. left. reflexivity.
+  - intros u c' H. rewrite Ea. intros Hin. apply in_app_or in Hin. destruct Hin as [Hin | [<- | []]].
+    + exact (Hop u c' (Sub u c' H) Hin).
+    + destruct (Nat.eq_dec t u) as [<- | N].
+      * rewrite Et in H. exact (Nin H).
+      * rewrite (Eu u N) in H. apply N. apply (Ha t u c); [rewrite E; left; reflexivity | exact H].
+  - intros before u c' r' after H. apply last_or_before in H.
+    destruct H as [(-> & [= <- <- _] & _) | (after' & _ & H)]; [exists rest; exact E | exact (Hr _ _ _ _ _ H)].
 Qed.
 
 (** ** What an event is to a call *)
@@ -739,7 +782,7 @@ Proof.
   apply (event_keeps before after t (nest (Done r) ((c1, k1) :: under))); try assumption.
   - reflexivity.
   - intros c' r' [= <- _]. rewrite E. left. reflexivity.
-  - apply stacks_returned. exact St.
+  - apply (stacks_returned past t c1 r (map fst under)); assumption.
   - exists (k1 r), under. rewrite inside_returned, E. cbn. repeat split.
     + apply (Kf c1 k1). left. reflexivity.
     + intros c k' H. apply (Kf c k'). right. exact H.
@@ -909,6 +952,98 @@ Theorem calls_follow (l : list running) (σ : states I) (c' : config (recording 
 Proof.
   intros Start R Apart. apply (all_follow (fst c')).
   apply (run_keeps (l, (σ, [])) c' R Apart). cbn. apply kept_start. exact Start.
+Qed.
+
+(** In every such run the calls the threads are in are as `stacks` says. *)
+Theorem calls_stacked (l : list running) (σ : states I) (c' : config (recording traced I)) :
+  (forall t p, In (Running t p) l -> pending p []) ->
+  reaches (recording traced I) (l, (σ, [])) c' ->
+  (forall c, reaches (recording traced I) (l, (σ, [])) c -> reaches (recording traced I) c c' ->
+     NoDup (map thread_id (fst c))) ->
+  stacks (snd (snd c')).
+Proof.
+  intros Start R Apart. apply (stacked (fst c')).
+  apply (run_keeps (l, (σ, [])) c' R Apart). cbn. apply kept_start. exact Start.
+Qed.
+
+(** ** The law, event by event *)
+
+(** What the event at the place `j` of a history is to the call numbered `c`. *)
+Definition part_at (c : nat) (past : history) (j : nat) : list did :=
+  match nth_error past j with
+  | Some (t, e) => part c (inside t (firstn j past)) e
+  | None => []
+  end.
+
+(** In a longer history the event at a place of the history is to the call what it was. *)
+Lemma part_at_more (c : nat) (past more : history) (j : nat) :
+  j < length past -> part_at c (past ++ more) j = part_at c past j.
+Proof.
+  intros H. unfold part_at. rewrite nth_error_app1 by exact H.
+  rewrite firstn_app. replace (j - length past) with 0 by lia. cbn. rewrite app_nil_r. reflexivity.
+Qed.
+
+(** What the last event of a history is to the call. *)
+Lemma part_at_last (c : nat) (past : history) (t : tid) (e : event) :
+  part_at c (past ++ [(t, e)]) (length past) = part c (inside t past) e.
+Proof.
+  unfold part_at. rewrite nth_error_app2 by lia. rewrite Nat.sub_diag. cbn.
+  rewrite firstn_app, Nat.sub_diag, firstn_all. cbn. rewrite app_nil_r. reflexivity.
+Qed.
+
+(** What a call does itself is what each event of the history is to it, in order. *)
+Lemma own_parts (c : nat) (past : history) :
+  own c past = concat (map (part_at c past) (seq 0 (length past))).
+Proof.
+  induction past as [| [t e] past IH] using rev_ind; [reflexivity |].
+  rewrite own_more, IH, length_app. cbn [length]. rewrite Nat.add_1_r, seq_S, map_app, concat_app. cbn.
+  rewrite app_nil_r, part_at_last. f_equal. f_equal. apply map_ext_in.
+  intros j Hj. apply in_seq in Hj. symmetry. apply part_at_more. lia.
+Qed.
+
+(** Steps over two lists of things done, one after the other, pass a stage between them. *)
+Lemma steps_split (st : stage) (ds ds' : list did) (st'' : stage) :
+  steps st (ds ++ ds') st'' -> exists st', steps st ds st' /\ steps st' ds' st''.
+Proof.
+  revert st. induction ds as [| d ds IH]; intros st H; cbn in H.
+  - exists st. split; [apply steps_none | exact H].
+  - inversion H as [| ? ? st1 ? ? T S]; subst. destruct (IH st1 S) as (st' & S1 & S2).
+    exists st'. split; [eapply steps_first; eassumption | exact S2].
+Qed.
+
+(** Steps over lists of things done, one list after another, pass a stage after each list. *)
+Lemma steps_staged (pieces : list (list did)) (st st' : stage) :
+  steps st (concat pieces) st' ->
+  exists at_ : nat -> stage, at_ 0 = st /\ forall j, j < length pieces -> steps (at_ j) (nth j pieces []) (at_ (S j)).
+Proof.
+  revert st. induction pieces as [| p pieces IH]; intros st H; cbn in H.
+  - exists (fun _ => st). split; [reflexivity |]. intros j Hj. cbn in Hj. lia.
+  - destruct (steps_split st p (concat pieces) st' H) as (st1 & S1 & S2).
+    destruct (IH st1 S2) as (at_ & A0 & A).
+    exists (fun j => match j with 0 => st | S j' => at_ j' end). split; [reflexivity |].
+    intros [| j] Hj; cbn in *; [rewrite A0; exact S1 | apply A; lia].
+Qed.
+
+(** The law of every call, event by event: each call begun runs a program the interpreter has for it, and has
+    a stage before each event of the history, the first being that it runs the program; what an event is to
+    the call takes it from its stage before the event to its stage after. An event that is nothing to the call
+    leaves it where it is (`steps` over nothing). *)
+Theorem calls_follow_at (l : list running) (σ : states I) (c' : config (recording traced I)) :
+  (forall t p, In (Running t p) l -> pending p []) ->
+  reaches (recording traced I) (l, (σ, [])) c' ->
+  (forall c, reaches (recording traced I) (l, (σ, [])) c -> reaches (recording traced I) c c' ->
+     NoDup (map thread_id (fst c))) ->
+  forall c, c < length (begun (snd (snd c'))) ->
+    exists q (at_ : nat -> stage), begun_as (snd (snd c')) c q /\ at_ 0 = Runs q /\
+      forall j, j < length (snd (snd c')) ->
+        steps (at_ j) (part_at c (snd (snd c')) j) (at_ (S j)).
+Proof.
+  intros Start R Apart c Hc. destruct (calls_follow l σ c' Start R Apart c Hc) as (q & st & B & S).
+  rewrite own_parts in S. destruct (steps_staged _ _ _ S) as (at_ & A0 & A).
+  exists q, at_. split; [exact B | split; [exact A0 |]]. intros j Hj.
+  specialize (A j). rewrite length_map, length_seq in A. specialize (A Hj).
+  rewrite (nth_indep _ [] (part_at c (snd (snd c')) 0)) in A by (rewrite length_map, length_seq; exact Hj).
+  rewrite map_nth, seq_nth in A by exact Hj. exact A.
 Qed.
 
 End Follows.

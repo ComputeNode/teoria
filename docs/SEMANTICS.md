@@ -309,8 +309,8 @@ Theorem run_has_trace (I : interpreter) (Skips : skips_marks I) (c c' : config I
 state of the first is the state of the second with a history. `config` and `reaches` are defined below.
 
 `Jvm/Laws.v` proves one law of the history of every run with `recording traced I`, whichever calls are
-recorded, for any number of threads in any order: no number is given to two calls, no call ends two times, and a call that ends was begun earlier, by the
-same thread.
+recorded, for any number of threads in any order: no number is given to two calls, no call ends two times, and
+a call that ends was begun earlier, by the same thread.
 
 ```coq
 Definition begins (e : event) : option nat :=

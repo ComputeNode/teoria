@@ -17,6 +17,8 @@ Import ListNotations.
 #[local] Arguments steps {code obj} I traced _ _ _.
 #[local] Arguments Runs {code obj} p.
 #[local] Arguments own {code obj} c past.
+#[local] Arguments part_at {code obj} c past j.
+#[local] Arguments stacks {code obj} past.
 
 Section Threads.
 
@@ -221,6 +223,27 @@ Proof.
   intros Pf Pl Start N St R W.
   apply (calls_follow code obj I (plain_clean_calls code obj program_of library Pf Pl) traced l σ c' Start R).
   exact (plain_apart l σ c' N St W).
+Qed.
+
+(** The same law, event by event (`Follows.calls_follow_at`), and what holds of the calls the threads are in
+    (`Follows.stacks`). *)
+Theorem plain_calls_follow_at (l : list running) (σ : state) (c' : config (recording traced I)) :
+  (forall f arg, pending (program_of f arg) []) ->
+  (forall label args p, library label args = Some p -> pending p []) ->
+  (forall t p, In (Running t p) l -> pending p []) ->
+  NoDup (map thread_id l) -> (forall th, In th l -> was_started σ (thread_id th)) ->
+  reaches (recording traced I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
+  stacks (snd (snd c')) /\
+  forall c, c < length (begun (snd (snd c'))) ->
+    exists q (at_ : nat -> stage code obj), begun_as I (snd (snd c')) c q /\ at_ 0 = Runs q /\
+      forall j, j < length (snd (snd c')) ->
+        steps I traced (at_ j) (part_at c (snd (snd c')) j) (at_ (S j)).
+Proof.
+  intros Pf Pl Start N St R W.
+  pose proof (plain_clean_calls code obj program_of library Pf Pl) as Clean.
+  pose proof (plain_apart l σ c' N St W) as Apart. split.
+  - exact (calls_stacked code obj I Clean traced l σ c' Start R Apart).
+  - exact (calls_follow_at code obj I Clean traced l σ c' Start R Apart).
 Qed.
 
 End Threads.
