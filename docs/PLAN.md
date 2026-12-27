@@ -214,7 +214,7 @@ not end, is an invariant. Try one rule (*not checked*).
   `Code/Conforms.v`, `follows`: the events a call makes itself are the steps of its program. `Jvm/Follows.v`
   proves that law of the machine's own history (`calls_follow`), for any interpreter, every run and any number
   of threads, with one premise: no two threads are the same thread. `Jvm/Threads.v` proves that premise of the
-  plain interpreter, of a run that has not gone wrong (`plain_calls_follow`). The two files are 1,140 lines and
+  plain interpreter, of a run that has not gone wrong (`plain_calls_follow`). The two files are 1,298 lines and
   use no axiom but functional extensionality.
 - The re-base of `Bridge/` on that law, in progress. The theorem aimed at: for every run of the machine with
   `recording traced (plain (run known) of_label)` that has not gone wrong and whose values are of the types the
@@ -226,8 +226,8 @@ not end, is an invariant. Try one rule (*not checked*).
   | The tracing interpreter records the calls it is told to (`recording traced I`); the two laws of `Jvm/` hold for any choice | `Jvm/Tracing.v`, `Laws.v`, `Follows.v`, `Threads.v` | done |
   | The law of every call, event by event, with what holds of the calls a thread is in | `Jvm/Follows.v` (`calls_follow_at`, `stacks`) | done |
   | The events of a history, as a function: one event for each thing the history has, so a moment is a place in the history | `Bridge/Events.v` | definitions done, not used yet |
-  | What is asked of a run, as a check of its history: arguments and results of the types the code says, each object named is one made with that class, a call of the code performs only operations on objects | `Bridge/Asked.v` | not started |
-  | What an operation leaves of the heap, from `opstep` | `Bridge/Heap.v`, redone | not started |
+  | What is asked of a run, as a check of its history: arguments and results of the types the code says, each object named is one made with that class, a call of the code performs only operations on objects | `Bridge/Asked.v` | the check is defined; nothing is proven from it yet |
+  | What an operation leaves of the heap, from `opstep` | `Bridge/Objects.v` | done (`opstep_effect`) |
   | `Conforms.follows` of every recorded call of the code, from `calls_follow_at`; then the laws of calls | new | not started |
   | The laws of objects: made once, what a variable holds, what only the code touches | new | not started |
   | The theorem; generated code meets its premises; the client programs are run by a function proven to take steps of the machine | `Bridge/Generated.v`, the runner | not started |
