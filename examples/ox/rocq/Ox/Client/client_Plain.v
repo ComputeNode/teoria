@@ -15,7 +15,7 @@ Definition client_Plain : tree :=
           (Member "frflow.project" "rocq" "package"))
         ["Limited"]);
       (ValDef
-        (Member "frflow.project.rocq.clients" "Plain" "")
+        (Member "frflow.project.rocq.clients" "Plain" "object")
         ["Final"; "Lazy"; "Module"; "StableRealizable"; "@scala.annotation.experimental"]
         (TyRef "frflow.project.rocq.clients.Plain$")
         (Some
@@ -38,7 +38,7 @@ Definition client_Plain : tree :=
           (Apply
             (Select (New (TyRef "java.lang.Object")) (Member "java.lang.Object" "<init>" ":java.lang.Object"))
             [])]
-        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Plain" "")) None))
+        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Plain" "object")) None))
         [
           (DefDef
             (Member "frflow.project.rocq.clients.Plain$" "writeReplace" ":java.lang.Object")
@@ -101,7 +101,7 @@ Definition client_Plain : tree :=
                 (Some
                   (Apply
                     (Select
-                      (Ident (Member "scala.util.hashing" "MurmurHash3" ""))
+                      (Ident (Member "scala.util.hashing" "MurmurHash3" "object"))
                       (Member
                         "scala.util.hashing.MurmurHash3"
                         "productHash"
@@ -337,7 +337,7 @@ Definition client_Plain : tree :=
                     (Member "frflow.project.rocq.clients.Plain$.Entry" "amount" "")))
                 [])]);
           (ValDef
-            (Member "frflow.project.rocq.clients.Plain$" "Entry" "")
+            (Member "frflow.project.rocq.clients.Plain$" "Entry" "object")
             ["Final"; "Lazy"; "Module"; "StableRealizable"; "Synthetic"]
             (TyRef "frflow.project.rocq.clients.Plain$.Entry$")
             (Some
@@ -369,7 +369,7 @@ Definition client_Plain : tree :=
                   (Member "java.lang.Object" "<init>" ":java.lang.Object"))
                 []);
               (TypeTree (TyRef "scala.deriving.Mirror$.Product"))]
-            (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$" "Entry" "")) None))
+            (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$" "Entry" "object")) None))
             [
               (DefDef
                 (Member "frflow.project.rocq.clients.Plain$.Entry$" "writeReplace" ":java.lang.Object")
@@ -512,9 +512,9 @@ Definition client_Plain : tree :=
                 []);
               (TypeTree (TyRef "scala.reflect.Enum"))]
             None
-            [(Imported (Ident (Member "frflow.project.rocq.clients.Plain$" "Side" "")) ["Debit"; "Credit"])]);
+            [(Imported (Ident (Member "frflow.project.rocq.clients.Plain$" "Side" "object")) ["Debit"; "Credit"])]);
           (ValDef
-            (Member "frflow.project.rocq.clients.Plain$" "Side" "")
+            (Member "frflow.project.rocq.clients.Plain$" "Side" "object")
             ["Final"; "Lazy"; "Module"; "StableRealizable"; "Synthetic"]
             (TyRef "frflow.project.rocq.clients.Plain$.Side$")
             (Some
@@ -543,7 +543,7 @@ Definition client_Plain : tree :=
                   (Member "java.lang.Object" "<init>" ":java.lang.Object"))
                 []);
               (TypeTree (TyRef "scala.deriving.Mirror$.Sum"))]
-            (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$" "Side" "")) None))
+            (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$" "Side" "object")) None))
             [
               (DefDef
                 (Member "frflow.project.rocq.clients.Plain$.Side$" "writeReplace" ":java.lang.Object")
@@ -603,7 +603,7 @@ Definition client_Plain : tree :=
                     (Some
                       (Apply
                         (Select
-                          (Ident (Member "scala.util.hashing" "MurmurHash3" ""))
+                          (Ident (Member "scala.util.hashing" "MurmurHash3" "object"))
                           (Member
                             "scala.util.hashing.MurmurHash3"
                             "productHash"
@@ -817,7 +817,7 @@ Definition client_Plain : tree :=
                         (Member "frflow.project.rocq.clients.Plain$.Side$.Debit" "of" "")))
                     [])]);
               (ValDef
-                (Member "frflow.project.rocq.clients.Plain$.Side$" "Debit" "")
+                (Member "frflow.project.rocq.clients.Plain$.Side$" "Debit" "object")
                 ["Final"; "Lazy"; "Module"; "StableRealizable"; "Synthetic"]
                 (TyRef "frflow.project.rocq.clients.Plain$.Side$.Debit$")
                 (Some
@@ -849,7 +849,8 @@ Definition client_Plain : tree :=
                       (Member "java.lang.Object" "<init>" ":java.lang.Object"))
                     []);
                   (TypeTree (TyRef "scala.deriving.Mirror$.Product"))]
-                (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$.Side$" "Debit" "")) None))
+                (Some
+                  (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$.Side$" "Debit" "object")) None))
                 [
                   (DefDef
                     (Member "frflow.project.rocq.clients.Plain$.Side$.Debit$" "writeReplace" ":java.lang.Object")
@@ -998,7 +999,7 @@ Definition client_Plain : tree :=
                     (Some
                       (Apply
                         (Select
-                          (Ident (Member "scala.util.hashing" "MurmurHash3" ""))
+                          (Ident (Member "scala.util.hashing" "MurmurHash3" "object"))
                           (Member
                             "scala.util.hashing.MurmurHash3"
                             "productHash"
@@ -1212,7 +1213,7 @@ Definition client_Plain : tree :=
                         (Member "frflow.project.rocq.clients.Plain$.Side$.Credit" "of" "")))
                     [])]);
               (ValDef
-                (Member "frflow.project.rocq.clients.Plain$.Side$" "Credit" "")
+                (Member "frflow.project.rocq.clients.Plain$.Side$" "Credit" "object")
                 ["Final"; "Lazy"; "Module"; "StableRealizable"; "Synthetic"]
                 (TyRef "frflow.project.rocq.clients.Plain$.Side$.Credit$")
                 (Some
@@ -1244,7 +1245,12 @@ Definition client_Plain : tree :=
                       (Member "java.lang.Object" "<init>" ":java.lang.Object"))
                     []);
                   (TypeTree (TyRef "scala.deriving.Mirror$.Product"))]
-                (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients.Plain$.Side$" "Credit" "")) None))
+                (Some
+                  (ValDef
+                    NoSym
+                    []
+                    (TyTerm (Member "frflow.project.rocq.clients.Plain$.Side$" "Credit" "object"))
+                    None))
                 [
                   (DefDef
                     (Member "frflow.project.rocq.clients.Plain$.Side$.Credit$" "writeReplace" ":java.lang.Object")
@@ -1557,7 +1563,7 @@ Definition client_Plain : tree :=
                       [
                         (Apply
                           (Select
-                            (Ident (Member "scala.package$" "BigInt" ""))
+                            (Ident (Member "scala.package$" "BigInt" "value"))
                             (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                           [(Literal (CInt (0)%Z))])])
                     [
@@ -1664,7 +1670,7 @@ Definition client_Plain : tree :=
                         [
                           (Apply
                             (Select
-                              (Ident (Member "scala.package$" "BigInt" ""))
+                              (Ident (Member "scala.package$" "BigInt" "value"))
                               (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                             [(Literal (CInt (7)%Z))])])))]
                 (Apply
@@ -1685,7 +1691,7 @@ Definition client_Plain : tree :=
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (7)%Z))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -1704,7 +1710,7 @@ Definition client_Plain : tree :=
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (7)%Z))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -1721,7 +1727,7 @@ Definition client_Plain : tree :=
                           [
                             (Apply
                               (Select
-                                (Ident (Member "scala.package$" "BigInt" ""))
+                                (Ident (Member "scala.package$" "BigInt" "value"))
                                 (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                               [(Literal (CInt (8)%Z))])])])])))
             []);
@@ -1740,7 +1746,7 @@ Definition client_Plain : tree :=
                     (Some
                       (Apply
                         (Select
-                          (Ident (Member "scala.package$" "BigInt" ""))
+                          (Ident (Member "scala.package$" "BigInt" "value"))
                           (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                         [(Literal (CInt (2147483647)%Z))])));
                   (ValDef
@@ -1802,7 +1808,7 @@ Definition client_Plain : tree :=
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (0)%Z))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -1821,7 +1827,7 @@ Definition client_Plain : tree :=
                               [
                                 (Apply
                                   (Select
-                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                     (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                   [(Literal (CInt (1)%Z))])])
                             (Member "scala.math.Ordered" "<=" "java.lang.Object:scala.Boolean"))
@@ -1847,7 +1853,7 @@ Definition client_Plain : tree :=
                             "frflow.project.rocq.clients.Plain$.Book"
                             "<init>"
                             "scala.collection.immutable.List:frflow.project.rocq.clients.Plain$.Book"))
-                        [(Ident (Member "scala.package$" "Nil" ""))])));
+                        [(Ident (Member "scala.package$" "Nil" "value"))])));
                   (Apply
                     (Select
                       (Ident (Local "b" 55))
@@ -1858,7 +1864,7 @@ Definition client_Plain : tree :=
                     [
                       (Apply
                         (Select
-                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                           (Member
                             "frflow.project.rocq.clients.Plain$.Entry$"
                             "apply"
@@ -1867,7 +1873,7 @@ Definition client_Plain : tree :=
                           (Literal (CString "a"));
                           (Apply
                             (Select
-                              (Ident (Member "scala.package$" "BigInt" ""))
+                              (Ident (Member "scala.package$" "BigInt" "value"))
                               (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                             [(Literal (CInt (1)%Z))])])]);
                   (Apply
@@ -1880,7 +1886,7 @@ Definition client_Plain : tree :=
                     [
                       (Apply
                         (Select
-                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                           (Member
                             "frflow.project.rocq.clients.Plain$.Entry$"
                             "apply"
@@ -1889,7 +1895,7 @@ Definition client_Plain : tree :=
                           (Literal (CString "b"));
                           (Apply
                             (Select
-                              (Ident (Member "scala.package$" "BigInt" ""))
+                              (Ident (Member "scala.package$" "BigInt" "value"))
                               (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                             [(Literal (CInt (2)%Z))])])]);
                   (Apply
@@ -1902,7 +1908,7 @@ Definition client_Plain : tree :=
                     [
                       (Apply
                         (Select
-                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                           (Member
                             "frflow.project.rocq.clients.Plain$.Entry$"
                             "apply"
@@ -1911,7 +1917,7 @@ Definition client_Plain : tree :=
                           (Literal (CString "a"));
                           (Apply
                             (Select
-                              (Ident (Member "scala.package$" "BigInt" ""))
+                              (Ident (Member "scala.package$" "BigInt" "value"))
                               (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                             [(Literal (CInt (1)%Z))])])])]
                 (Apply
@@ -1932,7 +1938,7 @@ Definition client_Plain : tree :=
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (3)%Z))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2011,7 +2017,7 @@ Definition client_Plain : tree :=
                     (Some
                       (Apply
                         (Select
-                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                           (Member
                             "frflow.project.rocq.clients.Plain$.Entry$"
                             "apply"
@@ -2020,7 +2026,7 @@ Definition client_Plain : tree :=
                           (Literal (CString "a"));
                           (Apply
                             (Select
-                              (Ident (Member "scala.package$" "BigInt" ""))
+                              (Ident (Member "scala.package$" "BigInt" "value"))
                               (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                             [(Literal (CInt (1)%Z))])])));
                   (ValDef
@@ -2030,7 +2036,7 @@ Definition client_Plain : tree :=
                     (Some
                       (Apply
                         (Select
-                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                          (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                           (Member
                             "frflow.project.rocq.clients.Plain$.Entry$"
                             "apply"
@@ -2039,7 +2045,7 @@ Definition client_Plain : tree :=
                           (Literal (CString "a"));
                           (Apply
                             (Select
-                              (Ident (Member "scala.package$" "BigInt" ""))
+                              (Ident (Member "scala.package$" "BigInt" "value"))
                               (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                             [(Literal (CInt (1)%Z))])])))]
                 (Apply
@@ -2083,8 +2089,8 @@ Definition client_Plain : tree :=
                               (Apply
                                 (Select
                                   (Select
-                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Side" ""))
-                                    (Member "frflow.project.rocq.clients.Plain$.Side$" "Debit" ""))
+                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Side" "object"))
+                                    (Member "frflow.project.rocq.clients.Plain$.Side$" "Debit" "object"))
                                   (Member
                                     "frflow.project.rocq.clients.Plain$.Side$.Debit$"
                                     "apply"
@@ -2097,8 +2103,8 @@ Definition client_Plain : tree :=
                               (Apply
                                 (Select
                                   (Select
-                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Side" ""))
-                                    (Member "frflow.project.rocq.clients.Plain$.Side$" "Credit" ""))
+                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Side" "object"))
+                                    (Member "frflow.project.rocq.clients.Plain$.Side$" "Credit" "object"))
                                   (Member
                                     "frflow.project.rocq.clients.Plain$.Side$.Credit$"
                                     "apply"
@@ -2124,7 +2130,7 @@ Definition client_Plain : tree :=
                       (Apply
                         (TypeApply
                           (Select
-                            (Ident (Member "scala.package$" "List" ""))
+                            (Ident (Member "scala.package$" "List" "value"))
                             (Member
                               "scala.collection.IterableFactory"
                               "apply"
@@ -2136,7 +2142,7 @@ Definition client_Plain : tree :=
                               [
                                 (Apply
                                   (Select
-                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                                     (Member
                                       "frflow.project.rocq.clients.Plain$.Entry$"
                                       "apply"
@@ -2145,12 +2151,12 @@ Definition client_Plain : tree :=
                                     (Literal (CString "a"));
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (1)%Z))])]);
                                 (Apply
                                   (Select
-                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                                     (Member
                                       "frflow.project.rocq.clients.Plain$.Entry$"
                                       "apply"
@@ -2159,12 +2165,12 @@ Definition client_Plain : tree :=
                                     (Literal (CString "b"));
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (2)%Z))])]);
                                 (Apply
                                   (Select
-                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" ""))
+                                    (Ident (Member "frflow.project.rocq.clients.Plain$" "Entry" "object"))
                                     (Member
                                       "frflow.project.rocq.clients.Plain$.Entry$"
                                       "apply"
@@ -2173,7 +2179,7 @@ Definition client_Plain : tree :=
                                     (Literal (CString "b"));
                                     (Apply
                                       (Select
-                                        (Ident (Member "scala.package$" "BigInt" ""))
+                                        (Ident (Member "scala.package$" "BigInt" "value"))
                                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                       [(Literal (CInt (3)%Z))])])]
                               (TyRef "frflow.project.rocq.clients.Plain$.Entry"))
@@ -2214,7 +2220,7 @@ Definition client_Plain : tree :=
                         (Unapply
                           (TypeApply
                             (Select
-                              (Ident (Member "scala" "Some" ""))
+                              (Ident (Member "scala" "Some" "object"))
                               (Member "scala.Some$" "unapply" "1,scala.Some:scala.Option"))
                             [(TyRef "frflow.project.rocq.clients.Plain$.Entry")])
                           []
@@ -2240,7 +2246,7 @@ Definition client_Plain : tree :=
                                       [
                                         (Apply
                                           (Select
-                                            (Ident (Member "scala.package$" "BigInt" ""))
+                                            (Ident (Member "scala.package$" "BigInt" "value"))
                                             (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                           [(Literal (CInt (2)%Z))])])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2280,7 +2286,7 @@ Definition client_Plain : tree :=
                                             [])]
                                         (Closure (Ident (Local "$anonfun" 64)) None))])
                                   (Member "scala.Option" "isEmpty" ":scala.Boolean"))])])));
-                    (CaseDef (Ident (Member "scala" "None" "")) None (Block [] (Literal (CInt (0)%Z))))])))
+                    (CaseDef (Ident (Member "scala" "None" "object")) None (Block [] (Literal (CInt (0)%Z))))])))
             []);
           (DefDef
             (Member "frflow.project.rocq.clients.Plain$" "sum" "scala.collection.immutable.List:scala.math.BigInt")
@@ -2309,7 +2315,7 @@ Definition client_Plain : tree :=
                   [
                     (Apply
                       (Select
-                        (Ident (Member "scala.package$" "BigInt" ""))
+                        (Ident (Member "scala.package$" "BigInt" "value"))
                         (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                       [(Literal (CInt (0)%Z))])])
                 [
@@ -2352,7 +2358,7 @@ Definition client_Plain : tree :=
                       (Apply
                         (TypeApply
                           (Select
-                            (Ident (Member "scala.package$" "List" ""))
+                            (Ident (Member "scala.package$" "List" "value"))
                             (Member
                               "scala.collection.IterableFactory"
                               "apply"
@@ -2364,27 +2370,27 @@ Definition client_Plain : tree :=
                               [
                                 (Apply
                                   (Select
-                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                     (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                   [(Literal (CInt (1)%Z))]);
                                 (Apply
                                   (Select
-                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                     (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                   [(Literal (CInt (2)%Z))]);
                                 (Apply
                                   (Select
-                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                     (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                   [(Literal (CInt (3)%Z))]);
                                 (Apply
                                   (Select
-                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                     (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                   [(Literal (CInt (4)%Z))]);
                                 (Apply
                                   (Select
-                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                     (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                   [(Literal (CInt (5)%Z))])]
                               (TyRef "scala.math.BigInt"))
@@ -2427,7 +2433,7 @@ Definition client_Plain : tree :=
                               (Unapply
                                 (TypeApply
                                   (Select
-                                    (Ident (Member "scala" "Tuple2" ""))
+                                    (Ident (Member "scala" "Tuple2" "object"))
                                     (Member "scala.Tuple2$" "unapply" "2,scala.Tuple2:scala.Option"))
                                   [
                                     (TyApp (TyRef "scala.collection.immutable.List") [(TyRef "scala.math.BigInt")]);
@@ -2492,7 +2498,7 @@ Definition client_Plain : tree :=
                                               [
                                                 (Apply
                                                   (Select
-                                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                                     (Member
                                                       "scala.math.BigInt$"
                                                       "apply"
@@ -2550,7 +2556,7 @@ Definition client_Plain : tree :=
                                               [
                                                 (Apply
                                                   (Select
-                                                    (Ident (Member "scala.package$" "BigInt" ""))
+                                                    (Ident (Member "scala.package$" "BigInt" "value"))
                                                     (Member
                                                       "scala.math.BigInt$"
                                                       "apply"
@@ -2597,7 +2603,7 @@ Definition client_Plain : tree :=
                                           [
                                             (Apply
                                               (Select
-                                                (Ident (Member "scala.package$" "BigInt" ""))
+                                                (Ident (Member "scala.package$" "BigInt" "value"))
                                                 (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                               [(Literal (CInt (3)%Z))])])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -2615,7 +2621,7 @@ Definition client_Plain : tree :=
                                           [
                                             (Apply
                                               (Select
-                                                (Ident (Member "scala.package$" "BigInt" ""))
+                                                (Ident (Member "scala.package$" "BigInt" "value"))
                                                 (Member "scala.math.BigInt$" "apply" "scala.Int:scala.math.BigInt"))
                                               [(Literal (CInt (12)%Z))])])])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))

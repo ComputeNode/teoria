@@ -16,7 +16,7 @@ Definition client_Failures : tree :=
           (Member "scala.concurrent" "duration" "package"))
         ["_"]);
       (ValDef
-        (Member "frflow.project.rocq.clients" "Failures" "")
+        (Member "frflow.project.rocq.clients" "Failures" "object")
         ["Final"; "Lazy"; "Module"; "StableRealizable"; "@scala.annotation.experimental"]
         (TyRef "frflow.project.rocq.clients.Failures$")
         (Some
@@ -39,7 +39,7 @@ Definition client_Failures : tree :=
           (Apply
             (Select (New (TyRef "java.lang.Object")) (Member "java.lang.Object" "<init>" ":java.lang.Object"))
             [])]
-        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Failures" "")) None))
+        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Failures" "object")) None))
         [
           (DefDef
             (Member "frflow.project.rocq.clients.Failures$" "writeReplace" ":java.lang.Object")
@@ -444,7 +444,7 @@ Definition client_Failures : tree :=
                                     (Unapply
                                       (TypeApply
                                         (Select
-                                          (Ident (Member "scala.package$" "Left" ""))
+                                          (Ident (Member "scala.package$" "Left" "value"))
                                           (Member "scala.util.Left$" "unapply" "2,scala.util.Left:scala.Option"))
                                         [(TyRef "java.lang.Throwable"); (TyRef "scala.Int")])
                                       []
@@ -464,7 +464,7 @@ Definition client_Failures : tree :=
                                     (Unapply
                                       (TypeApply
                                         (Select
-                                          (Ident (Member "scala.package$" "Left" ""))
+                                          (Ident (Member "scala.package$" "Left" "value"))
                                           (Member "scala.util.Left$" "unapply" "2,scala.util.Left:scala.Option"))
                                         [(TyRef "java.lang.Throwable"); (TyRef "scala.Int")])
                                       []
@@ -479,7 +479,7 @@ Definition client_Failures : tree :=
                                     (Unapply
                                       (TypeApply
                                         (Select
-                                          (Ident (Member "scala.package$" "Right" ""))
+                                          (Ident (Member "scala.package$" "Right" "value"))
                                           (Member "scala.util.Right$" "unapply" "2,scala.util.Right:scala.Option"))
                                         [(TyRef "java.lang.Throwable"); (TyRef "scala.Int")])
                                       []
@@ -578,7 +578,7 @@ Definition client_Failures : tree :=
                                               (Apply
                                                 (TypeApply
                                                   (Select
-                                                    (Ident (Member "scala.package$" "Left" ""))
+                                                    (Ident (Member "scala.package$" "Left" "value"))
                                                     (Member
                                                       "scala.util.Left$"
                                                       "apply"
@@ -592,7 +592,7 @@ Definition client_Failures : tree :=
                                     (Apply
                                       (TypeApply
                                         (Select
-                                          (Ident (Member "scala.package$" "Right" ""))
+                                          (Ident (Member "scala.package$" "Right" "value"))
                                           (Member "scala.util.Right$" "apply" "2,java.lang.Object:scala.util.Right"))
                                         [(TyRef "scala.Nothing"); (TyRef "java.lang.String")])
                                       [(Literal (CString "done"))])))

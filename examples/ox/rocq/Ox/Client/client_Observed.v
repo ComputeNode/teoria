@@ -23,7 +23,7 @@ Definition client_Observed : tree :=
           (Member "scala.concurrent" "duration" "package"))
         ["_"]);
       (ValDef
-        (Member "frflow.project.rocq.clients" "Observed" "")
+        (Member "frflow.project.rocq.clients" "Observed" "object")
         ["Final"; "Lazy"; "Module"; "StableRealizable"; "@scala.annotation.experimental"]
         (TyRef "frflow.project.rocq.clients.Observed$")
         (Some
@@ -46,7 +46,7 @@ Definition client_Observed : tree :=
           (Apply
             (Select (New (TyRef "java.lang.Object")) (Member "java.lang.Object" "<init>" ":java.lang.Object"))
             [])]
-        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Observed" "")) None))
+        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Observed" "object")) None))
         [
           (DefDef
             (Member "frflow.project.rocq.clients.Observed$" "writeReplace" ":java.lang.Object")

@@ -27,8 +27,11 @@ Definition receiver (v : val) : list val :=
 Definition called (owner name signature : string) : primitive :=
   Prim [] (fun _ v _ args => perform (ExtCall 0 (label owner name signature) (receiver v ++ args))).
 
-(** What is only named and never called: an object, a package. *)
-Definition named_only (signature : string) : bool := String.eqb signature "" || String.eqb signature "package".
+(** What is only named and never called: an object, a package, a `val` of an object (`value`). Each is one
+    value for the whole run. The code read says which a name is, in the place of a signature. A `var`, and a
+    `val` of a class, say nothing there: each is read by a call. *)
+Definition named_only (signature : string) : bool :=
+  String.eqb signature "object" || String.eqb signature "package" || String.eqb signature "value".
 
 (** What a definition from outside does: what the library computes for it (`Library.pure`), or else a call,
     one operation; nothing, where it is only named. *)

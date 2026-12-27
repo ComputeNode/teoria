@@ -37,7 +37,7 @@ class OxSourceSuite extends munit.FunSuite:
     if sys.env.contains("FRFLOW_ROCQ_WRITE") then
       Files.createDirectories(out)
       generated.foreach((name, text) => Files.writeString(out.resolve(name), text))
-    assertEquals(Sha(generated.map((name, text) => s"$name\n$text").mkString("\u0000")).take(16), "1dc54852a47a9151")
+    assertEquals(Sha(generated.map((name, text) => s"$name\n$text").mkString("\u0000")).take(16), "08d778bb2a3d61c7")
     assertEquals((OxSource.trees.size, OxSource.outside.size), (116, 513))
   }
 

@@ -11,9 +11,19 @@ private[anf] trait NormalizeCalls[A, S] extends NormalizeExprs[A, S]:
     case TypeApply(g, ts)      => applied(g, ts, args)
     case Select(New(ty), ctor) => construct(ty, ctor, targs, args)
     case Select(on, s)         => select(expr(on), s, targs, args)
+    case Ident(s) if called(s) => local(s, args)
     case Ident(s)              => ident(s, targs, args)
     case Typed(g, _)           => applied(g, targs, args)
     case _                     => abort("a call of what is neither a name nor a member")
+
+  /** Whether a name is a function written in the code that takes arguments: applied, also to none (`f()`), it is
+    * called.
+    */
+  private def called(s: Sym)(using e: Scope): Boolean = (s, e.bound.get(s.key)) match
+    case (Sym.Local(_, _), Some(Bound.Made(_, d, _))) => d.paramss.nonEmpty
+    case (Sym.Local(_, _), None)                      =>
+      e.capturing && table.localDef(within, s).exists(_.paramss.nonEmpty)
+    case _                                            => false
 
   /** The arguments of a call in order: one taken by name is a thunk, the others are evaluated. */
   def evaluated(byName: List[Boolean], args: List[Given])(next: List[A] => R)(using Scope): R = args match
@@ -85,15 +95,16 @@ private[anf] trait NormalizeCalls[A, S] extends NormalizeExprs[A, S]:
       case "asInstanceOf" | "$asInstanceOf$" => Some(typed(alg.cast, value))
       case _                                 => None
 
-  /** The members of Scala's library that take an argument by name (`Library.pure`): what an option or an either
-    * falls back to. That the library says the same of every definition the code calls is checked in Rocq
+  /** The members of Scala's library that take an argument by name (`Library.pure`): what an option, an either
+    * or a map falls back to. That the library says the same of every definition the code calls is checked in Rocq
     * (`Prims.takes`), of the calls `OutsideCalls` finds.
     */
   private def byNameOf(owner: String, name: String): List[Boolean] =
     val option = Set("scala.Option", "scala.Some", "scala.None$")(owner) && Set("getOrElse", "orElse", "fold")(name)
     val either = Set("scala.util.Either", "scala.util.Left", "scala.util.Right",
       "scala.util.Either$.LeftProjection")(owner) && name == "getOrElse"
-    if option || either then List(true) else Nil
+    val map = owner.startsWith("scala.collection") && name == "getOrElse"
+    if option || either then List(true) else if map then List(false, true) else Nil
 
   /** `a && b` and `a || b`: the right side is evaluated only where the left does not decide (JLS 15.23, 15.24). */
   private def shortCut(name: String, on: A, right: Tree)(using Scope): R =

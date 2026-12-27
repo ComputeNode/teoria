@@ -36,13 +36,17 @@ private[source] trait SourceSyms:
   def member(s: Symbol): List[String] = List(scopeKey(s.maybeOwner), s.name, signature(s))
 
   /** What tells a method from the others of its name: the erased types of its parameters and its result. A
-    * package says it is one: it is no definition of the code read.
+    * package says it is one, and so do an object and a `val` of an object (`value`): each is one value for the
+    * whole run, named and never called. A `var`, and a `val` of a class, say nothing.
     */
   private def signature(s: Symbol): String =
     if s.isDefDef then
       val result = if s.signature.resultSig.nonEmpty then s.signature.resultSig else resultOf(s)
       s"${s.signature.paramSigs.mkString(",")}:$result"
-    else if s.isPackageDef then "package" else ""
+    else if s.isPackageDef then "package"
+    else if s.isTerm && s.flags.is(Flags.Module) then "object"
+    else if s.isTerm && !s.flags.is(Flags.Mutable) && s.maybeOwner.flags.is(Flags.Module) then "value"
+    else ""
 
   /** The class of what a method with no parameter clause gives, which its signature leaves out: nothing, where
     * what it gives is of no class.

@@ -113,9 +113,17 @@ Section Meaning.
     | _ => None
     end.
 
+  (** Whether data of the class `c` holds its elements in no order: a set and a map that do not change
+      (`LibraryData.c_set`, `c_map`), each data over the list of its elements, or of its entries. Two sets are
+      equal where each holds every element of the other, and two maps where each has every entry of the other,
+      whatever order they were put in (`scala.collection.Set.equals`, `Map.equals`). *)
+  Definition unordered (c : string) : bool :=
+    String.eqb c "scala.collection.immutable.Set" || String.eqb c "scala.collection.immutable.Map".
+
   (** Two values compared as data: `None` where it is for a method of the code to say (an object of a class
       with its own `equals`), or is not known (two functions, two texts not both known). A text is only a
-      text, and a function only itself: neither is `null`, a number or another object. *)
+      text, and a function only itself: neither is `null`, a number or another object. Two sets, and two maps,
+      are compared by what they hold, in whatever order (`unordered`). *)
   Fixpoint same_val (fuel : nat) (a b : val) : option bool :=
     match fuel with
     | 0 => None
@@ -128,6 +136,24 @@ Section Meaning.
               | other => other
               end
           | _, _ => Some false
+          end in
+        (* whether `x` is the same as one of `ys` *)
+        let among := fix among (x : val) (ys : list val) : option bool :=
+          match ys with
+          | [] => Some false
+          | y :: ys' => match same_val fuel' x y with
+              | Some false => among x ys'
+              | other => other
+              end
+          end in
+        (* whether each of `xs` is the same as one of `ys` *)
+        let within := fix within (xs ys : list val) : option bool :=
+          match xs with
+          | [] => Some true
+          | x :: xs' => match among x ys with
+              | Some true => within xs' ys
+              | other => other
+              end
           end in
         match a, b with
         | VUnit, VUnit => Some true
@@ -144,7 +170,16 @@ Section Meaning.
         | VObj (Ext c r), VObj (Ext c' r') => Some (same_place r r' && String.eqb c c')
         | VObj (Ref c r), VObj (Ref c' r') => if same_place r r' && String.eqb c c' then Some true else
             match named T c "equals" with Some _ => None | None => Some false end
-        | VObj (Data c xs), VObj (Data c' ys) => if String.eqb c c' then all xs ys else Some false
+        | VObj (Data c xs), VObj (Data c' ys) =>
+            if String.eqb c c' then
+              if unordered c then
+                match xs, ys with
+                | [VList xs'], [VList ys'] =>
+                    match within xs' ys' with Some true => within ys' xs' | other => other end
+                | _, _ => None
+                end
+              else all xs ys
+            else Some false
         | VObj (Module m), VObj (Module m') => Some (String.eqb m m')
         | VObj (ClassOf c), VObj (ClassOf c') => Some (String.eqb c c')
         | VObj Text, VObj Text | VObj Text, VObj (Str _) | VObj (Str _), VObj Text | VCode _, VCode _ => None
@@ -162,7 +197,8 @@ Section Meaning.
 
   (** Two values that are not compared as data alone, because they hold objects of classes with their own
       `equals`: a list and data are compared part by part, in order, up to the first parts that differ, and
-      an object by its class's `equals`. *)
+      an object by its class's `equals`. Nothing is said of two sets or two maps that are not compared as data
+      alone: which elements of the two the JVM compares is not said here. *)
   Fixpoint deep_equal (fuel : nat) (a b : val) : program (outcome bool) :=
     match fuel with
     | 0 => stuck "two values compared that this meaning cannot compare"
@@ -178,7 +214,15 @@ Section Meaning.
             if same_place r r' && String.eqb c c' then ok true else
             match named T c "equals" with Some d => by_equals d a b | None => ok false end
         | VList xs, VList ys => all xs ys
-        | VObj (Data c xs), VObj (Data c' ys) => if String.eqb c c' then all xs ys else ok false
+        | VObj (Data c xs), VObj (Data c' ys) =>
+            if String.eqb c c' then
+              if unordered c then
+                match same_val 64 a b with
+                | Some r => ok r
+                | None => stuck "two sets or two maps compared that this meaning cannot compare"
+                end
+              else all xs ys
+            else ok false
         | _, _ =>
             match same_val 64 a b with
             | Some r => ok r

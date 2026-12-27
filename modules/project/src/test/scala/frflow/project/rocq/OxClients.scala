@@ -10,7 +10,7 @@ object OxClients:
   final case class Program(owner: String, name: String, run: () => Int):
     def lemma: String = s"${owner.split('.').last.stripSuffix("$")}_$name"
 
-  private def of(owner: AnyRef)(named: (String, () => Int)*): List[Program] =
+  def of(owner: AnyRef)(named: (String, () => Int)*): List[Program] =
     named.toList.map((name, run) => Program(owner.getClass.getName, name, run))
 
   private val joins = of(Joins)(
@@ -51,7 +51,7 @@ object OxClients:
     "found" -> Plain.found,
     "parted" -> Plain.parted)
 
-  val all: List[Program] = joins ++ failures ++ scopes ++ observed ++ plain
+  val all: List[Program] = joins ++ failures ++ scopes ++ observed ++ plain ++ OxLibraryClients.all
 
   private val said: String =
     """(** Programs written against Ox 1.1.0 (`frflow.project.rocq.clients`), run: their code and Ox's as

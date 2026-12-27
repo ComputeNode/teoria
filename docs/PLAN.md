@@ -27,9 +27,7 @@ Terms used below:
 **A1. One join point per alternative.** `NormalizePatterns.alternatives` names "try the remaining alternatives"
 once and jumps to it.
 
-- Status: applied in the working tree. `sbt test` passes, budgets show no new violation. `sbt rocqTest` is
-  running. Not committed.
-- Done when: `sbt rocqTest` passes and the change is committed.
+- Status: done (commit `c34c2dc`).
 - Measured: 12 alternatives give 37 statements (before: 12,286).
 
 ## Part B. Outside definitions: nothing has a meaning by default (finding 1)
@@ -50,19 +48,42 @@ object named `scala.Tuple5._1`.
 - Needs: the front end records whether a name is an object, a `val` or a method. For the Scala library this is
   read from its TASTy (*not checked*: reading that jar failed on one form of type; only symbols are needed).
 - Done when: the statement about `sameFirst` is no longer provable, and the tests pass.
+- Status: applied, in a narrower form. The front end writes `object`, `package` or `value` in the place of a
+  signature (`SourceSyms`); `value` is a `val` of an object. `Outside.named_only` accepts only those three, so
+  a `val` of a class from outside, and a `var`, are read by a call: `t._1` is no object.
+- Open: a `val` of an object from outside is still read as one named value, without an event. On the JVM the
+  read is a call of a getter. The model of Ox's threads reads three such `val`s of Ox that it does not read
+  the code of (`ox.internal.currentScope`, `ox.oxThreadFactory`, `ErrorModeSupervisorResult.Success`). Read as
+  calls they are events, and nine proofs of that model then fail, among them those of the two claims that list
+  the calls a function makes (`theWalkUpCallsFour`, `theTreeCheckCallsFour`). Whether those two claims still
+  hold as stated was not checked. Two such `val`s that hold the same object also compare unequal here.
 
 **B2. Collections by exact class.** In `Scala/Library.v`, `is_collection` matches the prefix
 `scala.collection`, so an `Iterator` is read as an immutable list. Replace the prefix with the list of classes
 the table is true of.
 
 - Done when: the statement "`sumTwice` gives 12" is no longer provable.
+- Status: applied, in another form. `is_collection` keeps the prefix; a collection is made only by the objects
+  `LibraryValues.makes` lists (a list, a vector, a set, a map that do not change), so `Iterator(...)` makes
+  nothing and a member called on it is stuck. `sumTwice` itself is not in the repository and was not run again.
 
 **B3. Tuples of every arity.** Generate what `LibraryValues.product` writes by hand for 2 to 4.
+
+- Status: applied, for 2 to 22 parts (`tuple_arity`, `tuple_part`).
 
 **B4. Test every entry of the library against the JVM.** One small Scala function per entry, run on the JVM,
 compared with what the model computes, as `OxRunSuite` does for Ox.
 
 - Done when: every entry of `Library.pure` has a test, and a wrong entry fails it.
+- Status: started. 21 programs (`OxLibraryClients`: `clients/Values.scala`, `clients/Collections.scala`) are
+  run as the Ox client programs are and compared with the JVM. They do not cover every entry, and no check
+  lists the entries without a test. They found five faults, now fixed: `:::` joined in the wrong order;
+  `Int.max` had no entry; two sets, or two maps, were equal only when built in the same order; a call `f()` of
+  a function written inside a method gave the function (in the front end); and `Map.getOrElse` took what it
+  falls back to already evaluated.
+- Known and not fixed, read off the library and not tested: a set or a map made with the same element or key
+  twice keeps both; `apply` of a set gives the element at a place; `List(1, 2) == Vector(1, 2)` is false;
+  `head`, `tail` and `foreach` of a set or a map follow the order it was built in.
 
 **B5. List the state of each outside definition a model uses.** A command prints, for a model, each outside
 definition its code calls and its state. What is stated and not proven is listed as an assumption.
@@ -116,10 +137,13 @@ Target: one language of assertions (objects a thread owns, `∗`) with two judgm
 `alone_method`, `alone_function`, `alone_overridden`, `alone_value`, `alone_init` and `alone_thunk` out of
 those rules into lemmas in `Code/`, so every logic uses them.
 
+- Status: applied (`Code/Entry.v`; `Rules/AloneRules.v` proves its rules from it).
+
 **D2. One statement per function, on its call.** A function's triple is about `this.m(args)`. A caller uses it
 with the rule for a call (`wpc_call`) and the frame rule (`wpP_frame`).
 
 - Done when: a proof in `Sep/` calls a method of the code using only that method's triple.
+- Status: the rule for a call is written (`Sep/Calls.v`). No proof uses it yet.
 
 **D3. The total judgment in `Sep/`.** Defined from `Total.ends`:
 
@@ -132,8 +156,10 @@ Definition twpP (p : program A) (Φ : A -> iProp Σ) : iProp Σ :=
   an operation, a call and a loop, and the theorem that a proof gives `ends p σ Q`.
 - To write: the rules of 12 operations, each with "a step exists" (250 to 300 lines); the statement rules
   (about 200); `while` with a bound (about 40); the tactics (about 100). About 700 to 900 lines in all.
-- To fix: the scratch file uses the axiom `eq_rect_eq`; derive it from `classic`, as the library does.
 - Limit: a total proof cannot be reused in a proof about several threads. Today's `total` has the same limit.
+- Status: written (`Sep/Total.v`, `Sep/TotalCode.v`, `Sep/TotalStatements.v`, 803 lines). `twp_total`, the
+  theorem that a proof gives `ends p σ Q`, uses no axiom. No rule for thread start, thread end or the mark of a
+  call's end. No example proof uses the judgment yet (D4).
 
 **D4. Prove the loop over a view again, in the new logic.** `View.foreach` of scodec-bits, with the triple
 sketched earlier.
@@ -161,6 +187,10 @@ meets laws (`Code/Conforms.v`). No theorem relates that definition to the machin
 **F1. The machine records its events.** Each step gives the event it makes (a call made, a call ended, a
 field read or written), and the events so far are part of the state. This is step 1 of `docs/ONE-MACHINE.md`.
 
+- Status: done in another form. The machine takes an interpreter; the tracing interpreter made of any
+  interpreter keeps the history (`Jvm/Tracing.v`). The laws of `Code/Conforms.v` are proven of a run with it, of
+  generated code (`Bridge/Generated.v`); `docs/SEMANTICS.md`, section 1.4.
+
 **F2. One rule of `Meets.v`, derived from the partial judgment.** With the events in the state, "what a call
 did" is "what it added to the events": a postcondition. What holds at every event, also of a call that does
 not end, is an invariant. Try one rule (*not checked*).
@@ -183,6 +213,7 @@ threads, fit neither judgment of Part D. They keep rules of their own, proven on
 
 ## Decisions open
 
-- Authorisation to commit A1.
+- B1: whether a `val` of an object from outside is read by a call, an event. It changes the model of Ox's
+  threads: its claims and proofs.
 - C4: models in Scala for members that run a function, or keep those members as primitives in Rocq.
 - D3 before or after the first proofs with D2 alone.

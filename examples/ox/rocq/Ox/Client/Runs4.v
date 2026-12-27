@@ -25,3 +25,21 @@ Proof. vm_compute. reflexivity. Qed.
 
 Lemma Plain_book : gives "frflow.project.rocq.clients.Plain$" "book" (110)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_intSums : gives "frflow.project.rocq.clients.Values$" "intSums" (1111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_intByZero : gives "frflow.project.rocq.clients.Values$" "intByZero" (7)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_truths : gives "frflow.project.rocq.clients.Values$" "truths" (1111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_tuples : gives "frflow.project.rocq.clients.Values$" "tuples" (11111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Collections_listThrough : gives "frflow.project.rocq.clients.Collections$" "listThrough" (111111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Collections_maps : gives "frflow.project.rocq.clients.Collections$" "maps" (1111111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.

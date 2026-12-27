@@ -28,3 +28,18 @@ Proof. vm_compute. reflexivity. Qed.
 
 Lemma Plain_equalNotSame : gives "frflow.project.rocq.clients.Plain$" "equalNotSame" (100)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_intDivision : gives "frflow.project.rocq.clients.Values$" "intDivision" (1111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_longs : gives "frflow.project.rocq.clients.Values$" "longs" (11111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Values_some : gives "frflow.project.rocq.clients.Values$" "some" (111111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Collections_listBuilt : gives "frflow.project.rocq.clients.Collections$" "listBuilt" (111111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.
+
+Lemma Collections_listAs : gives "frflow.project.rocq.clients.Collections$" "listAs" (111)%Z = true.
+Proof. vm_compute. reflexivity. Qed.

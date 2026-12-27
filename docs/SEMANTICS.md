@@ -1255,14 +1255,88 @@ Lemma wpc_bind t env x p next E Φ :
 
 Two differences from section 8:
 
-- The logic is of partial correctness: it says what holds if the program ends. `wpc_while` asks for an
-  invariant and no bound.
+- `wpc` is of partial correctness: it says what holds if the program ends. `wpc_while` asks for an
+  invariant and no bound. Section 11.2 has the judgment that says the program ends.
 - `Sep/Adequacy.v` proves what a proof in the logic gives of the machine: in every run, nothing goes wrong, and
   so no run has a data race on a field.
 
 `Sep/Rules.v` has a rule for each operation of the machine (`wp_obj_get`, `wp_obj_new`, `wp_obj_mark`,
 `wp_obj_set`, the thread operations), each proven from `opstep`. `Sep/Code.v` has the tactics `wpc_steps`,
 `wpc_op` and `wpc_var`, which do what `alone_steps`, `alone_op` and `alone_var` do.
+
+### 11.1 A call, by the triple of the function it runs
+
+`Code/Entry.v` says what program a call of the code is, as an equation between programs. For a method:
+
+```coq
+Lemma enter_method (s : sym) (on : val) (args : list val) cls d b :
+  class_of_object on = Some cls -> Meaning.captured on = ok [] ->
+  match on with VCode _ => False | _ => True end ->
+  impl T cls s = Some d -> Anf.fn_method u (def_sym d) = Some b ->
+  Conforms.run known (Method s) (VList (on :: args))
+  = and_then (Anf.enter T (Some on) [] args b) (left (key (def_sym d))).
+```
+
+The call of the method `s` on the object `on`, of the class `cls`, is the function `b` that the class has for
+`s` (`impl`, `Anf.fn_method`), begun on `on` with the arguments (`Anf.enter`, section 6.1), followed by
+`left k`: how a call ends (`leave`, section 6.2), where `k` is the method's name. `u` is the code's functions.
+The file has the same equation for a function value (`enter_function`), an initialiser (`enter_init`) and an
+argument passed by name (`enter_thunk`). The rules of section 8 for a call (`Rules/AloneRules.v`) and those
+of this section are proven from these equations.
+
+`Sep/Calls.v` has the rule that uses a function's triple where the function is called:
+
+```coq
+Lemma wpc_called_by {A} t (c : code) arg (k : Machine.res code obj → program A) E (P : iProp Σ) Ψ Φ :
+  (P ⊢ wpc t (Conforms.run known c arg) E Ψ) →
+  ▷ P -∗ ▷ (∀ r, Ψ r -∗ wpc t (k r) E Φ) -∗ wpc t (Call c arg k) E Φ.
+```
+
+The first premise is the triple of the call: from `P`, the call of `c` with `arg` gives a result that meets
+`Ψ`. The caller gives `P`, and proves what follows the call (`k r`) from `Ψ r`. What the caller owns and does
+not give is still owned after the call. `▷ P` is `P` one step later: a call is a step. No proof in the
+repository uses this rule yet.
+
+### 11.2 The total judgment
+
+`Sep/Total.v` defines a second judgment with the same assertions, for one thread alone:
+
+```coq
+Definition twpP {A : Type} (t : tid) (p : program A) (Φ : A → iProp Σ) : iProp Σ :=
+  ∀ σ, jvm_interp σ ==∗
+    ∃ Q : A → state → Prop, ⌜ends t p σ Q⌝ ∗ ∀ a σ', ⌜Q a σ'⌝ ==∗ jvm_interp σ' ∗ Φ a.
+```
+
+`jvm_interp σ` is the logic's account of the state `σ`: it ties what the assertions say is owned to the
+objects and threads of `σ`. `==∗` allows what is owned to be updated. `twpP t p Φ` says: from any state `σ`
+the logic has an account of, the program `p` ends (`ends`, section 7) in states that some `Q` describes, and
+from each of them the account holds again, with `Φ` of the result. Unlike `wpc`, it says that the program
+ends: its rule for `while` (`twpc_while`, `Sep/TotalStatements.v`) asks for a bound on the turns.
+
+```coq
+Theorem twp_total Σ `{!jvmGpreS code obj Σ} {A} (t : tid) (p : Machine.program code obj A)
+    (σ : Machine.state code obj) (Q : A → Machine.state code obj → Prop) :
+  s_wrong σ = None → s_ext σ 0 = None →
+  (∀ `{!jvmGS code obj Σ} (objects : gmap nat (Machine.object code obj))
+      (outside : gmap nat (Machine.held code obj)) (threads : gmap tid (code * tstatus)),
+     (∀ r, objects !! r = s_obj σ r) → (∀ r, outside !! r = s_ext σ r) →
+     (∀ u, threads !! u = status_of (s_th σ u)) →
+     ⊢ ([∗ map] r ↦ o ∈ objects, r ↦obj o) -∗ ([∗ map] r ↦ h ∈ outside, r ↦ext h) -∗
+       ([∗ map] u ↦ cs ∈ threads, thread_is u cs.1 cs.2) -∗
+       twpP program_of t p (λ a, ∀ σ', jvm_interp σ' -∗ ⌜Q a σ'⌝)) →
+  total program_of t p σ Q.
+```
+
+A proof of `twpP`, given ownership of every object (`r ↦obj o`), every object from outside (`r ↦ext h`) and
+every thread (`thread_is`) of the state `σ`, gives `total` of section 7: the program ends from `σ`, and `Q`
+holds of its result and the state it ends in. The two first premises hold of every state the logic has an
+account of: the state has not gone wrong, and no object from outside is at the place 0. The theorem uses no
+axiom.
+
+`Sep/TotalCode.v` has the tactics (`twpc_steps`, `twpc_op`, `twpc_var`) and the rule for a call
+(`twpc_called_by`); `Sep/TotalStatements.v` has a rule for each form of statement and each kind of call, with
+the names of this section and `t` in front (`twpc_bind`, `twpc_method`). The judgment has no rule for starting
+a thread, for a thread's end, or for the mark of a call's end, and no proof in the repository uses it yet.
 
 ---
 
@@ -1304,6 +1378,8 @@ own directory and of the directories before it. There are two exceptions, both i
 | `Naming.v`, `Conforms.v` | an execution (a history of events) and the laws that make it one of the code |
 | `Reading.v`, `ReadingFacts.v`, `ReadingEnums.v`, `ReadingTactics.v` | a machine value read as a typed value of a model |
 | `Computes.v` | a method of the code computes a function of a model |
+| `Entry.v` | the program a call of the code is, as an equation (section 11.1) |
+| `UnmarkedLibrary.v`, `Unmarked.v` | no program of the library or of generated code performs a call-end mark (section 1.4) |
 | `WitnessWritten.v`, `WitnessGoes.v`, `Witness.v` | an execution written out, shown to be one of the code |
 
 **`Rules/` — proof rules over the programs.**
@@ -1321,7 +1397,7 @@ own directory and of the directories before it. There are two exceptions, both i
 | `Rest.v`, `Sequential.v` | the execution in which nothing happens; one import for sequential proofs |
 
 **`Sep/` — the separation logic** (section 11): `Lang.v`, `Wp.v`, `Rules.v`, `Adequacy.v`, `Code.v`,
-`Statements.v`.
+`Statements.v`; `Calls.v` (section 11.1); `Total.v`, `TotalCode.v`, `TotalStatements.v` (section 11.2).
 
 **`Bridge/` — a run of the machine is an execution of the code.**
 
@@ -1352,5 +1428,14 @@ own directory and of the directories before it. There are two exceptions, both i
 - **A triple of section 8 speaks of whole states.** It has no frame rule: a proof about one object says what
   holds of the state as a whole. Code that shares the heap between threads is proven in the separation logic
   (section 11) or with the rules of a thread among others (`Rules/Among.v`).
-- **The separation logic is of partial correctness.** That a program ends is proven with `total` and triples.
+- **`wpc` is of partial correctness.** That a program ends is proven with `total` and triples, or with `twpP`
+  (section 11.2), which no proof in the repository uses yet.
+- **Scala's collections** have a meaning only as a list, a vector, a set or a map that do not change
+  (`Scala/LibraryCollections.v`), and a member of any other collection is `stuck`. 21 programs compare the
+  entries with the JVM (`OxRunSuite`); they do not cover every entry. Known to be false of the JVM: a set or a
+  map made with the same element or key twice keeps both; `apply` of a set gives the element at a place;
+  `List(1, 2) == Vector(1, 2)` is false; `head`, `tail` and `foreach` of a set or a map follow the order it
+  was built in.
+- **A `val` of an object from outside** is one named value, read without an event (`Outside.named_only`). On the
+  JVM the read is a call of a getter. Two such `val`s that hold the same object compare unequal here.
 - **What the JDK does** is assumed, class by class, in `Scala/Jdk.v`. Nothing is proven of the JDK itself.

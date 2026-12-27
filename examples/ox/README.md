@@ -505,8 +505,8 @@ is an object like any other. A handler for every `Throwable` takes whatever is t
 - The link to the JVM is a theorem and a test. The theorem (`FrFlow/Bridge/Generated.v`, `generated_conforms`):
   the events written out of a run of the machine with the tracing interpreter (`FrFlow/Bridge/Observed.v`) are an
   execution in the model's sense, for any generated code and any order of the threads' turns; the run stops where
-  a step would not be one an execution has. The test: 25 programs written against Ox are run so and give
-  what they give on the JVM, none stopping (`rocq/Ox/README.md`). Not proven: that the machine does what the
+  a step would not be one an execution has. The test: 31 programs written against Ox, and 21 against Scala's
+  library, are run so and give what they give on the JVM, none stopping (`rocq/Ox/README.md`). Not proven: that the machine does what the
   JVM does; and the runs are over the whole of Ox, where the model's statements are of the files it reads with
   the rest of Ox outside them. What the model assumes of the JDK is not derived from the library the machine
   runs for it; it rests on the JDK's documentation.

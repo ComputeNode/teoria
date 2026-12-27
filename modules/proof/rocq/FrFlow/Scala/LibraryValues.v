@@ -48,7 +48,8 @@ Definition arithmetic : list string :=
   ["+"; "-"; "*"; "/"; "%"; "<"; "<="; ">"; ">="; "=="; "!="; "max"; "min"].
 
 (** A method of a number, a truth value or a text, by its owner and its name, with which of its arguments it
-    takes by name: `&&` and `||` take theirs so. A division by zero throws `ArithmeticException`. *)
+    takes by name: `&&` and `||` take theirs so. A division by zero throws `ArithmeticException`. The larger and
+    the smaller of two `Int`s or two `Long`s are methods of the objects `Int` and `Long`, given both numbers. *)
 Definition scalar (owner name : string) : option (list bool * Run) :=
   let at_ (cls : string) := String.eqb owner cls in
   let called (n : string) := String.eqb name n in
@@ -69,6 +70,16 @@ Definition scalar (owner name : string) : option (list bool * Run) :=
               if called "unary_-" then ok (long_of (- x)%Z) else if called "toInt" then ok (int_of x)
               else if called "toLong" then ok v else wrong name
           | _ => wrong name end
+      | _ => wrong name end)
+  (* `a.max(b)` and `a.min(b)` of two `Int`s or two `Long`s are methods of the object `Int` or `Long` (Scala 3.10),
+     each `java.lang.Math`'s of the same name: the larger, the smaller of the two *)
+  else if at_ "scala.Int$" && known ["max"; "min"] then
+    Some ([], fun _ _ _ args => match args with
+      | [VObj (Int x); VObj (Int y)] => ok (vint (if called "max" then Z.max x y else Z.min x y))
+      | _ => wrong name end)
+  else if at_ "scala.Long$" && known ["max"; "min"] then
+    Some ([], fun _ _ _ args => match args with
+      | [VObj (Long x); VObj (Long y)] => ok (vlong (if called "max" then Z.max x y else Z.min x y))
       | _ => wrong name end)
   else if at_ "scala.math.BigInt$" && known ["apply"; "int2bigInt"; "long2bigInt"] then
     Some ([], fun _ _ _ args => match args with
@@ -115,6 +126,15 @@ Definition scalar (owner name : string) : option (list bool * Run) :=
 
 (** A member of data or of its companion, by its owner and its name: data made (`apply`) and taken apart
     (`unapply`), a part of a tuple, a `Some`, a `Left` or a `Right` read, an option made, what a `Try` holds. *)
+(** How many parts a tuple of the class `owner` has, from 2 to 22 (SLS 12.3.3); none of any other class. With
+    `companion`, the same of the object that makes one. *)
+Definition tuple_arity (companion : bool) (owner : string) : option nat :=
+  find (fun n => String.eqb owner (if companion then cat (tuple n) "$" else tuple n)) (seq 2 21).
+
+(** Which part of a tuple of `n` parts the name `_1` to `_n` is, counted from 0; none of any other name. *)
+Definition tuple_part (n : nat) (name : string) : option nat :=
+  option_map pred (find (fun k => String.eqb name (cat "_" (nat_text k))) (seq 1 n)).
+
 Definition product (owner name : string) : option Run :=
   let at_ (cls : string) := String.eqb owner cls in
   let called (n : string) := String.eqb name n in
@@ -125,19 +145,23 @@ Definition product (owner name : string) : option Run :=
   let part (i : nat) : option Run := Some (fun _ v _ _ => match v with
     | VObj (Data _ xs) => match nth_error xs i with Some x => ok x | None => wrong name end
     | _ => wrong name end) in
+  let tuple_made (n : nat) : option Run :=
+    if called "apply" then Some (fun _ _ _ args =>
+      if Nat.eqb (List.length args) n then ok (vdata (tuple n) args) else wrong name)
+    else if called "unapply" then Some (fun _ _ _ args => match args with [x] => ok x | _ => wrong name end)
+    else None in
   if at_ "scala.Some$" then made c_some
   else if at_ "scala.util.Left$" then made c_left
   else if at_ "scala.util.Right$" then made c_right
   else if at_ "scala.util.Success$" then made c_success
   else if at_ "scala.util.Failure$" then made c_failure
-  else if at_ "scala.Tuple2$" then made (tuple 2)
-  else if at_ "scala.Tuple3$" then made (tuple 3)
-  else if at_ "scala.Tuple4$" then made (tuple 4)
-  else if at_ "scala.Tuple2" || at_ "scala.Tuple3" || at_ "scala.Tuple4" || at_ "scala.Some" || at_ c_left
-      || at_ c_right then
-    if called "_1" || called "value" then part 0 else if called "_2" then part 1
-    else if called "_3" then part 2 else if called "_4" then part 3 else None
-  else if at_ "scala.collection.immutable.::$" then
+  else if at_ "scala.Some" || at_ c_left || at_ c_right then (if called "value" || called "_1" then part 0 else None)
+  else
+  match tuple_arity true owner, tuple_arity false owner with
+  | Some n, _ => tuple_made n
+  | None, Some n => match tuple_part n name with Some i => part i | None => None end
+  | None, None =>
+  if at_ "scala.collection.immutable.::$" then
     if called "apply" then Some (fun _ _ _ args => match args with
       | [x; VList xs] => ok (VList (x :: xs))
       | _ => wrong name end)
@@ -152,24 +176,31 @@ Definition product (owner name : string) : option Run :=
         if String.eqb c c_success then ok x
         else match as_exn x with Some e => throw e | None => wrong name end
     | _ => wrong name end)
-  else None.
+  else None
+  end.
+
+(** The collections this library says anything of, each by the object that makes it: a list, a vector, a set and
+    a map that do not change. An object of any other name makes nothing here: an `Iterator`, a buffer. *)
+Definition makes (on : val) : option (list val -> val) :=
+  match on with
+  | VObj (Module m) =>
+      let at_ (cls : string) := String.eqb m cls || String.eqb m (cls ++ "$") in
+      if at_ "scala.collection.immutable.List" || at_ "scala.collection.immutable.Seq" then Some (fun xs => VList xs)
+      else if at_ c_vector then Some (fun xs => vdata c_vector [VList xs])
+      else if at_ c_set then Some (fun xs => vdata c_set [VList xs])
+      else if at_ c_map then Some (fun xs => vdata c_map [VList xs])
+      else None
+  | _ => None
+  end.
 
 (** A collection made by its companion: `List(…)`, `Vector.empty`, `Set.empty`, `Map.empty`. *)
 Definition factory (name : string) : option Run :=
-  let made (on : val) (xs : list val) : val :=
-    match on with
-    | VObj (Module m) =>
-        let has (part : string) := match index 0 part m with Some _ => true | None => false end in
-        if has "Vector" then vdata c_vector [VList xs]
-        else if has "Set" then vdata c_set [VList xs]
-        else if has "Map" then vdata c_map [VList xs]
-        else VList xs
-    | _ => VList xs
-    end in
-  if String.eqb name "empty" then Some (fun _ v _ _ => ok (made v []))
-  else if String.eqb name "apply" then Some (fun _ v _ args => match args with
-    | [VList xs] => ok (made v xs)
-    | _ => wrong name end)
+  if String.eqb name "empty" then Some (fun _ v _ _ => match makes v with
+    | Some made => ok (made [])
+    | None => wrong name end)
+  else if String.eqb name "apply" then Some (fun _ v _ args => match makes v, args with
+    | Some made, [VList xs] => ok (made xs)
+    | _, _ => wrong name end)
   else None.
 
 (** ** What is named and not called: an object of the library, a constant *)
@@ -183,6 +214,9 @@ Definition constant (owner name : string) : option val :=
   else if at_ "scala.package$" && called "List" then Some (VObj (Module "scala.collection.immutable.List$"))
   else if at_ "scala.package$" && called "Vector" then Some (VObj (Module "scala.collection.immutable.Vector$"))
   else if at_ "scala.package$" && called "Seq" then Some (VObj (Module "scala.collection.immutable.List$"))
+  else if at_ "scala.package$" && called "Left" then Some (VObj (Module "scala.util.Left$"))
+  else if at_ "scala.package$" && called "Right" then Some (VObj (Module "scala.util.Right$"))
+  else if at_ "scala.package$" && called "::" then Some (VObj (Module "scala.collection.immutable.::$"))
   else if at_ "scala.Predef$" && called "Set" then Some (VObj (Module "scala.collection.immutable.Set$"))
   else if at_ "scala.Predef$" && called "Map" then Some (VObj (Module "scala.collection.immutable.Map$"))
   else if at_ "scala.concurrent.duration.Duration$" && called "Inf" then Some (vdata c_forever [])

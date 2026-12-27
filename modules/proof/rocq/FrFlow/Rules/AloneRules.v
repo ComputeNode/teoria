@@ -15,6 +15,7 @@ Require Import FrFlow.Code.Conforms FrFlow.Code.Outside FrFlow.Code.Reading FrFl
 Require Import FrFlow.Code.ReadingEnums FrFlow.Code.ReadingTactics.
 Require FrFlow.Code.Anf FrFlow.Code.Prims.
 Require Import FrFlow.Code.Computes.
+Require Export FrFlow.Code.Entry.
 Require Import FrFlow.Rules.Walk FrFlow.Rules.Total FrFlow.Rules.Among FrFlow.Rules.Functions.
 Import ListNotations.
 
@@ -220,9 +221,6 @@ Section Alone.
   Variable u : Anf.functions.
   Hypothesis coded : bodies known = Anf.bodies T u.
 
-  (** How a function's steps end: with what the call gives (`Meaning.leave`). *)
-  Definition left (k : string) (o : outcome val) : program res := leave k (Done o).
-
   (** A method called on an object or on a module: its function, from its first step. *)
   Lemma alone_method (s : sym) (on : val) (args : list val) cls d b (σ : state) Q :
     class_of_object on = Some cls -> Meaning.captured on = ok [] ->
@@ -232,10 +230,7 @@ Section Alone.
     alone (Conforms.run known (Method s) (VList (on :: args))) σ Q.
   Proof.
     intros Hcls Hcap Hon Himpl Hfn H.
-    replace (Conforms.run known (Method s) (VList (on :: args))) with (Anf.member T u s on args)
-      by (unfold Conforms.run; rewrite coded; reflexivity).
-    unfold Anf.member. destruct on; try contradiction; rewrite Hcls, Himpl, Hfn; unfold Anf.on_object, Prims.captured;
-      rewrite Hcap; unfold left, leave, and_then_value, ok in *; cbn [and_then] in *; exact H.
+    rewrite (enter_method T known u coded s on args cls d b Hcls Hcap Hon Himpl Hfn). exact H.
   Qed.
 
   (** A method called by the name of one it overrides (a trait's member, called on an object of a class that
@@ -247,10 +242,7 @@ Section Alone.
     alone (Conforms.run known (Method s) (VList (on :: args))) σ Q.
   Proof.
     intros H Hcls Hon Hs Hs' Hfn.
-    replace (Conforms.run known (Method s) (VList (on :: args)))
-      with (Conforms.run known (Method s') (VList (on :: args))); [exact H |].
-    unfold Conforms.run. rewrite coded. cbn [Anf.bodies]. unfold Anf.member.
-    destruct on; try contradiction; rewrite Hcls, Hs, Hs', Hfn; reflexivity.
+    rewrite (enter_overridden T known u coded s s' on args cls d b Hcls Hon Hs Hs' Hfn). exact H.
   Qed.
 
   (** A value of an object's class called as a member: the field read. *)
@@ -259,10 +251,8 @@ Section Alone.
     s_obj σ r = Some (cls, fields) -> plain fields name = Some v -> Q (inr v) σ ->
     alone (Conforms.run known (Method s) (VList [VObj (Ref cls r)])) σ Q.
   Proof.
-    intros Hm Ho Hp HQ.
-    replace (Conforms.run known (Method s) (VList [VObj (Ref cls r)])) with (Anf.member T u s (VObj (Ref cls r)) [])
-      by (unfold Conforms.run; rewrite coded; reflexivity).
-    rewrite Hm. unfold leave, Meaning.get_field, perform. cbn [and_then].
+    intros Hm Ho Hp HQ. rewrite (enter_value T known u coded s cls r name Hm).
+    unfold leave, Meaning.get_field, perform. cbn [and_then].
     eapply alone_read; [exact Ho | exact Hp |]. apply total_done. exact HQ.
   Qed.
 
@@ -271,27 +261,14 @@ Section Alone.
     body_of d = Some (Ident s) -> Anf.fn_lambda u s = Some b ->
     alone (and_then (Anf.enter T None sc args b) (left (key (def_sym d)))) σ Q ->
     alone (Conforms.run known (Fn d sc g) (VList args)) σ Q.
-  Proof.
-    intros Hbody Hfn H.
-    replace (Conforms.run known (Fn d sc g) (VList args))
-      with (leave (key (def_sym d)) (Anf.enter T None sc args b))
-      by (unfold Conforms.run; rewrite coded; cbn [Anf.bodies]; rewrite Hbody, Hfn; reflexivity).
-    exact H.
-  Qed.
+  Proof. intros Hbody Hfn H. rewrite (enter_function T known u coded d sc g args s b Hbody Hfn). exact H. Qed.
 
   (** A class's initialiser, run on an object just made. *)
   Lemma alone_init (cls : string) (this : val) (args : list val) b (σ : state) Q :
     Anf.fn_init u cls = Some b -> Meaning.captured this = ok [] ->
     alone (and_then (Anf.enter T (Some this) [] args b) (left "")) σ Q ->
     alone (Conforms.run known (Init cls) (VList (this :: args))) σ Q.
-  Proof.
-    intros Hfn Hcap H.
-    replace (Conforms.run known (Init cls) (VList (this :: args)))
-      with (leave "" (Anf.on_object T this args b))
-      by (unfold Conforms.run; rewrite coded; cbn [Anf.bodies]; rewrite Hfn; reflexivity).
-    unfold Anf.on_object, Prims.captured. rewrite Hcap.
-    unfold left, leave, and_then_value, ok in *; cbn [and_then] in *; exact H.
-  Qed.
+  Proof. intros Hfn Hcap H. rewrite (enter_init T known u coded cls this args b Hfn Hcap). exact H. Qed.
 
   (** A class's initialiser, run on an object of a class written inside a method: among the variables the object
       was made among. *)
@@ -304,7 +281,7 @@ Section Alone.
     intros Hfn Hloc Ho Hp H.
     replace (Conforms.run known (Init cls) (VList (VObj (Ref c r) :: args)))
       with (leave "" (Anf.on_object T (VObj (Ref c r)) args b))
-      by (unfold Conforms.run; rewrite coded; cbn [Anf.bodies]; rewrite Hfn; reflexivity).
+      by (symmetry; exact (enter_init_on T known u coded cls (VObj (Ref c r)) args b Hfn)).
     unfold Anf.on_object, Prims.captured, Meaning.captured. rewrite Hloc.
     unfold left, leave, and_then_value, perform, ok in *; cbn [and_then] in *.
     eapply alone_read; [exact Ho | exact Hp |]. cbn [and_then]. exact H.
@@ -315,12 +292,7 @@ Section Alone.
     Anf.fn_thunk u s = Some b ->
     alone (and_then (Anf.enter T None sc [] b) (left "")) σ Q ->
     alone (Conforms.run known (Thunk (Ident s) sc) arg) σ Q.
-  Proof.
-    intros Hfn H.
-    replace (Conforms.run known (Thunk (Ident s) sc) arg) with (leave "" (Anf.enter T None sc [] b))
-      by (unfold Conforms.run; rewrite coded; cbn [Anf.bodies]; rewrite Hfn; reflexivity).
-    exact H.
-  Qed.
+  Proof. intros Hfn H. rewrite (enter_thunk T known u coded s sc arg b Hfn). exact H. Qed.
 
 End Alone.
 
@@ -394,7 +366,7 @@ Section Quiet.
       (equal T (LibraryData.some (VObj (Ref c r1))) (LibraryData.some (VObj (Ref c r2)))) σ R.
   Proof.
     intros Hd H. unfold equal in H. unfold equal, LibraryData.some, vdata.
-    cbn [same_val deep_equal String.eqb Ascii.eqb Bool.eqb LibraryData.c_some] in *.
+    cbn [same_val deep_equal unordered orb String.eqb Ascii.eqb Bool.eqb LibraryData.c_some] in *.
     rewrite String.eqb_refl, Hd in *. destruct (same_place r1 r2); cbn [andb] in *; [exact H |].
     apply yields_then. eapply yields_wand; [exact H |]. intros [|] σ' HR; apply yields_done; exact HR.
   Qed.

@@ -11,7 +11,7 @@ Definition client_Joins : tree :=
     [
       (Imported (Ident (Member "<root>" "ox" "package")) ["_"]);
       (ValDef
-        (Member "frflow.project.rocq.clients" "Joins" "")
+        (Member "frflow.project.rocq.clients" "Joins" "object")
         ["Final"; "Lazy"; "Module"; "StableRealizable"; "@scala.annotation.experimental"]
         (TyRef "frflow.project.rocq.clients.Joins$")
         (Some
@@ -34,7 +34,7 @@ Definition client_Joins : tree :=
           (Apply
             (Select (New (TyRef "java.lang.Object")) (Member "java.lang.Object" "<init>" ":java.lang.Object"))
             [])]
-        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Joins" "")) None))
+        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Joins" "object")) None))
         [
           (DefDef
             (Member "frflow.project.rocq.clients.Joins$" "writeReplace" ":java.lang.Object")

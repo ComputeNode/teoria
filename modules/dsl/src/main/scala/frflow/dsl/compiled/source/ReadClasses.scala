@@ -21,15 +21,16 @@ object ReadClasses:
   /** The names a tree holds that could be a class's, the classes of the Scala objects it names among them. */
   def mentioned(tree: Datum): List[String] = (named(tree) ++ objects(tree)).distinct
 
-  /** The classes of the Scala objects a tree names: a name with no signature is an object's or a package's, and
-    * the class of an object `a.B` is `a.B$`. One that is not found is no object.
+  /** The classes of the Scala objects a tree names (a name whose signature is `object`, `SourceSyms`): the class
+    * of an object `a.B` is `a.B$`. One that is not found is no object.
     */
   private def objects(d: Datum): List[String] = d match
-    case Datum.Of("Member", List(Datum.Text(owner), Datum.Text(name), Datum.Text(""))) => List(s"$owner.$name$$")
-    case Datum.Of(_, args)                                                              => args.flatMap(objects)
-    case Datum.Many(elems)                                                              => elems.flatMap(objects)
-    case Datum.Maybe(value)                                                             => value.toList.flatMap(objects)
-    case _                                                                              => Nil
+    case Datum.Of("Member", List(Datum.Text(owner), Datum.Text(name), Datum.Text("object"))) =>
+      List(s"$owner.$name$$")
+    case Datum.Of(_, args)    => args.flatMap(objects)
+    case Datum.Many(elems)    => elems.flatMap(objects)
+    case Datum.Maybe(value)   => value.toList.flatMap(objects)
+    case _                    => Nil
 
   /** The classes the tree defines that are functions of Scala's: an object of one can be given where a function
     * is taken. A class made inside a method is not found by its name, and is not among them.

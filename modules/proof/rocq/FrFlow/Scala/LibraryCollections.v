@@ -145,9 +145,13 @@ Definition collection (name : string) : option Run :=
   else if called "+:" || called "prepended" then on (fun _ v xs args => match args with
     | [x] => ok (rebuilt v (x :: xs))
     | _ => wrong name end)
-  else if called "++" || called "concat" || called ":::" then on (fun _ v xs args => match args with
+  else if called "++" || called "concat" then on (fun _ v xs args => match args with
     | [w] => match elems w with Some ys => ok (rebuilt v (xs ++ ys)) | None => wrong name end
     | _ => wrong name end)
+  (* `xs ::: ys` is `ys.:::(xs)`: of a list, the list of its argument's elements, then its own *)
+  else if called ":::" then on (fun _ v xs args => match v, args with
+    | VList _, [VList ys] => ok (VList (ys ++ xs))
+    | _, _ => wrong name end)
   else if called "apply" then on (fun _ _ xs args => match args with
     | [VObj (Int i)] => match nth_error xs (Z.to_nat i) with
         | Some x => ok x

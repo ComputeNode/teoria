@@ -21,7 +21,7 @@ Definition client_Scopes : tree :=
           (Member "scala.concurrent" "duration" "package"))
         ["_"]);
       (ValDef
-        (Member "frflow.project.rocq.clients" "Scopes" "")
+        (Member "frflow.project.rocq.clients" "Scopes" "object")
         ["Final"; "Lazy"; "Module"; "StableRealizable"; "@scala.annotation.experimental"]
         (TyRef "frflow.project.rocq.clients.Scopes$")
         (Some
@@ -44,7 +44,7 @@ Definition client_Scopes : tree :=
           (Apply
             (Select (New (TyRef "java.lang.Object")) (Member "java.lang.Object" "<init>" ":java.lang.Object"))
             [])]
-        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Scopes" "")) None))
+        (Some (ValDef NoSym [] (TyTerm (Member "frflow.project.rocq.clients" "Scopes" "object")) None))
         [
           (DefDef
             (Member "frflow.project.rocq.clients.Scopes$" "writeReplace" ":java.lang.Object")
@@ -180,7 +180,7 @@ Definition client_Scopes : tree :=
                               (Unapply
                                 (TypeApply
                                   (Select
-                                    (Ident (Member "scala" "Tuple2" ""))
+                                    (Ident (Member "scala" "Tuple2" "object"))
                                     (Member "scala.Tuple2$" "unapply" "2,scala.Tuple2:scala.Option"))
                                   [(TyRef "scala.Int"); (TyRef "scala.Int")])
                                 []
@@ -466,7 +466,7 @@ Definition client_Scopes : tree :=
                       (Apply
                         (TypeApply
                           (Select
-                            (Ident (Member "ox" "ForkLocal" ""))
+                            (Ident (Member "ox" "ForkLocal" "object"))
                             (Member "ox.ForkLocal$" "apply" "1,java.lang.Object:ox.ForkLocal"))
                           [(TyRef "scala.Int")])
                         [(Literal (CInt (1)%Z))])));

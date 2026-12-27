@@ -26,8 +26,8 @@ Inductive standing :=
   | Trusted (what : string).
 
 Definition assumed : list (sym * standing) :=
-  [(Member "java.lang" "System" "", Data "an object named: no call");
-   (Member "java.lang" "Thread" "", Data "an object named: no call");
+  [(Member "java.lang" "System" "object", Data "an object named: no call");
+   (Member "java.lang" "Thread" "object", Data "an object named: no call");
    (Member "java.lang.AutoCloseable" "close" ":scala.Unit", Trusted "a resource's close is the client's code: it is asked of the client");
    (Member "java.lang.Class" "isInstance" "java.lang.Object:scala.Boolean", Data "a test of a value's class");
    (Member "java.lang.IllegalStateException" "<init>" ":java.lang.IllegalStateException", Data "an exception made: a value");
@@ -61,7 +61,7 @@ Definition assumed : list (sym * standing) :=
    (Member "java.util.NoSuchElementException" "<init>" ":java.util.NoSuchElementException", Data "an exception made: a value");
    (Member "java.util.NoSuchElementException" "<init>" "java.lang.String:java.util.NoSuchElementException", Data "an exception made: a value");
    (Member "java.util.Set" "add" "java.lang.Object:scala.Boolean", Stateful ["addingIsAtomic"; "anElementEntersOnlyWhenAdded"; "anElementWasAdded"; "addingResponds"]);
-   (Member "java.util.concurrent" "ConcurrentHashMap" "", Data "an object named: no call");
+   (Member "java.util.concurrent" "ConcurrentHashMap" "object", Data "an object named: no call");
    (Member "java.util.concurrent.ArrayBlockingQueue" "<init>" "1,scala.Int:java.util.concurrent.ArrayBlockingQueue", Stateful []);
    (Member "java.util.concurrent.ArrayBlockingQueue" "put" "java.lang.Object:scala.Unit", Stateful []);
    (Member "java.util.concurrent.ArrayBlockingQueue" "take" ":java.lang.Object", Stateful []);
@@ -92,7 +92,7 @@ Definition assumed : list (sym * standing) :=
    (Member "java.util.concurrent.atomic.AtomicReference" "<init>" "1,java.lang.Object:java.util.concurrent.atomic.AtomicReference", Stateful ["makingAReferenceReturnsInTime"]);
    (Member "java.util.concurrent.atomic.AtomicReference" "getAndSet" "java.lang.Object:java.lang.Object", Stateful []);
    (Member "java.util.concurrent.atomic.AtomicReference" "updateAndGet" "java.util.function.UnaryOperator:java.lang.Object", Stateful []);
-   (Member "java.util.concurrent.locks" "LockSupport" "", Data "an object named: no call");
+   (Member "java.util.concurrent.locks" "LockSupport" "object", Data "an object named: no call");
    (Member "java.util.concurrent.locks.LockSupport$" "park" ":scala.Unit", Stateful [])].
 
 Lemma assumed_whole : same kernel_jdk (map fst assumed) = true.

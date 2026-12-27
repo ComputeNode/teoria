@@ -44,7 +44,7 @@ Definition call_extern (T : table) (s : sym) (on : val) (targs : list ty) (args 
       | None =>
           match args with
           | [] =>
-              if String.eqb signature "" || String.eqb signature "package"
+              if Outside.named_only signature
               then ok (VObj (Module (owner ++ "." ++ name)))
               else stuck ("a definition from outside with no meaning here: " ++ owner ++ "." ++ name)
           | _ => stuck ("a definition from outside with no meaning here: " ++ owner ++ "." ++ name)

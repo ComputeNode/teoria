@@ -29,7 +29,9 @@ Open Scope meaning_scope.
     The JDK's by its contract; a concurrent set's by what it holds; a collection's by its name; then the data
     and the rest. What is only named (an object of the library) is a name. *)
 
-(** Whether `owner` is a collection of Scala's library: a name inside `scala.collection`. *)
+(** Whether `owner` is of Scala's collections: a name inside `scala.collection`. A member of one is given a
+    meaning only on a value this library made (`LibraryValues.makes`): a list, a vector, a set, a map that do
+    not change. On any other value it is stuck. *)
 Definition is_collection (owner : string) : bool := String.prefix "scala.collection" owner.
 
 (** What is no object of the JDK with state of its own, nor a thread: arrays, data, numbers and texts,
@@ -64,7 +66,7 @@ Definition pure (owner name : string) : option primitive :=
     match factory name, map_method name, collection name with
     | None, None, None => None
     | _, _, _ =>
-        Some (Prim [] (fun ctx v ts args =>
+        Some (Prim (if String.eqb name "getOrElse" then [false; true] else []) (fun ctx v ts args =>
           match v with
           | VObj (Module _) => match factory name with Some r => r ctx v ts args | None => wrong name end
           | _ =>

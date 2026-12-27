@@ -36,8 +36,8 @@ Proof. vm_compute. reflexivity. Qed.
 
 Definition kernel_surface : list sym :=
   [Member "<special-ops>" "throw" "java.lang.Throwable:scala.Nothing";
-   Member "java.lang" "System" "";
-   Member "java.lang" "Thread" "";
+   Member "java.lang" "System" "object";
+   Member "java.lang" "Thread" "object";
    Member "java.lang.AutoCloseable" "close" ":scala.Unit";
    Member "java.lang.Class" "isInstance" "java.lang.Object:scala.Boolean";
    Member "java.lang.IllegalStateException" "<init>" ":java.lang.IllegalStateException";
@@ -71,7 +71,7 @@ Definition kernel_surface : list sym :=
    Member "java.util.NoSuchElementException" "<init>" ":java.util.NoSuchElementException";
    Member "java.util.NoSuchElementException" "<init>" "java.lang.String:java.util.NoSuchElementException";
    Member "java.util.Set" "add" "java.lang.Object:scala.Boolean";
-   Member "java.util.concurrent" "ConcurrentHashMap" "";
+   Member "java.util.concurrent" "ConcurrentHashMap" "object";
    Member "java.util.concurrent.ArrayBlockingQueue" "<init>" "1,scala.Int:java.util.concurrent.ArrayBlockingQueue";
    Member "java.util.concurrent.ArrayBlockingQueue" "put" "java.lang.Object:scala.Unit";
    Member "java.util.concurrent.ArrayBlockingQueue" "take" ":java.lang.Object";
@@ -102,16 +102,16 @@ Definition kernel_surface : list sym :=
    Member "java.util.concurrent.atomic.AtomicReference" "<init>" "1,java.lang.Object:java.util.concurrent.atomic.AtomicReference";
    Member "java.util.concurrent.atomic.AtomicReference" "getAndSet" "java.lang.Object:java.lang.Object";
    Member "java.util.concurrent.atomic.AtomicReference" "updateAndGet" "java.util.function.UnaryOperator:java.lang.Object";
-   Member "java.util.concurrent.locks" "LockSupport" "";
+   Member "java.util.concurrent.locks" "LockSupport" "object";
    Member "java.util.concurrent.locks.LockSupport$" "park" ":scala.Unit";
-   Member "scala" "Array" "";
-   Member "scala" "None" "";
-   Member "scala" "Option" "";
-   Member "scala" "Some" "";
-   Member "scala" "StringContext" "";
-   Member "scala" "Tuple2" "";
-   Member "scala" "Tuple3" "";
-   Member "scala" "Tuple4" "";
+   Member "scala" "Array" "object";
+   Member "scala" "None" "object";
+   Member "scala" "Option" "object";
+   Member "scala" "Some" "object";
+   Member "scala" "StringContext" "object";
+   Member "scala" "Tuple2" "object";
+   Member "scala" "Tuple3" "object";
+   Member "scala" "Tuple4" "object";
    Member "scala.Any" "!=" "java.lang.Object:scala.Boolean";
    Member "scala.Any" "$asInstanceOf$" "1:java.lang.Object";
    Member "scala.Any" "==" "java.lang.Object:scala.Boolean";
@@ -133,8 +133,8 @@ Definition kernel_surface : list sym :=
    Member "scala.Option" "getOrElse" "1,scala.Function0:java.lang.Object";
    Member "scala.Option" "isDefined" ":scala.Boolean";
    Member "scala.Option$" "apply" "1,java.lang.Object:scala.Option";
-   Member "scala.Predef$" "Map" "";
-   Member "scala.Predef$" "Set" "";
+   Member "scala.Predef$" "Map" "value";
+   Member "scala.Predef$" "Set" "value";
    Member "scala.Predef$" "classOf" "1:java.lang.Class";
    Member "scala.Predef$" "println" "java.lang.Object:scala.Unit";
    Member "scala.Product" "productElement" "scala.Int:java.lang.Object";
@@ -172,19 +172,19 @@ Definition kernel_surface : list sym :=
    Member "scala.collection.immutable.Vector" "tail" ":scala.collection.immutable.Vector";
    Member "scala.collection.immutable.Vector$" "empty" "1:scala.collection.immutable.Vector";
    Member "scala.compiletime.package$package$" "uninitialized" ":scala.Nothing";
-   Member "scala.concurrent" "Await" "";
+   Member "scala.concurrent" "Await" "object";
    Member "scala.concurrent.Await$" "result" "1,scala.concurrent.Awaitable,scala.concurrent.duration.Duration:java.lang.Object";
-   Member "scala.concurrent.duration" "Duration" "";
+   Member "scala.concurrent.duration" "Duration" "object";
    Member "scala.concurrent.duration.Duration" "toMillis" ":scala.Long";
-   Member "scala.concurrent.duration.Duration$" "Inf" "";
+   Member "scala.concurrent.duration.Duration$" "Inf" "value";
    Member "scala.concurrent.duration.DurationConversions" "nanos" ":scala.concurrent.duration.FiniteDuration";
    Member "scala.concurrent.duration.package$" "DurationLong" "scala.Long:scala.Long";
-   Member "scala.package$" "Left" "";
-   Member "scala.package$" "List" "";
-   Member "scala.package$" "Nil" "";
-   Member "scala.package$" "Right" "";
-   Member "scala.package$" "Vector" "";
-   Member "scala.quoted" "Expr" "";
+   Member "scala.package$" "Left" "value";
+   Member "scala.package$" "List" "value";
+   Member "scala.package$" "Nil" "value";
+   Member "scala.package$" "Right" "value";
+   Member "scala.package$" "Vector" "value";
+   Member "scala.quoted" "Expr" "object";
    Member "scala.quoted.Expr$" "apply" "1,java.lang.Object,scala.quoted.ToExpr,scala.quoted.Quotes:scala.quoted.Expr";
    Member "scala.quoted.Quotes" "reflect" "";
    Member "scala.quoted.Quotes.reflectModule" "Printer" "";
@@ -201,8 +201,8 @@ Definition kernel_surface : list sym :=
    Member "scala.reflect.Enum" "ordinal" ":scala.Int";
    Member "scala.runtime.ModuleSerializationProxy" "<init>" "java.lang.Class:scala.runtime.ModuleSerializationProxy";
    Member "scala.runtime.ScalaRunTime$" "_toString" "scala.Product:java.lang.String";
-   Member "scala.util" "Failure" "";
-   Member "scala.util" "Success" "";
+   Member "scala.util" "Failure" "object";
+   Member "scala.util" "Success" "object";
    Member "scala.util.Either" "getOrElse" "1,scala.Function0:java.lang.Object";
    Member "scala.util.Either" "isLeft" ":scala.Boolean";
    Member "scala.util.Either" "left" ":scala.util.Either$.LeftProjection";
@@ -215,9 +215,9 @@ Definition kernel_surface : list sym :=
    Member "scala.util.Right$" "unapply" "2,scala.util.Right:scala.Option";
    Member "scala.util.Success$" "apply" "1,java.lang.Object:scala.util.Success";
    Member "scala.util.Try" "get" ":";
-   Member "scala.util.control" "NonFatal" "";
+   Member "scala.util.control" "NonFatal" "object";
    Member "scala.util.control.NonFatal$" "unapply" "java.lang.Throwable:scala.Option";
-   Member "scala.util.hashing" "MurmurHash3" "";
+   Member "scala.util.hashing" "MurmurHash3" "object";
    Member "scala.util.hashing.MurmurHash3" "productHash" "scala.Product,scala.Int,scala.Boolean:scala.Int"].
 
 Lemma kernel_surface_is : same (reaches_outside "ox" files kernel) kernel_surface = true.

@@ -16,10 +16,11 @@ class SepLogicSuite extends munit.FunSuite:
   private val library = List("Base", "Executions", "Jvm/Prog", "Jvm/Machine", "Jvm/Races", "Scala/Tree",
     "Scala/Program", "Scala/Table", "Scala/Equal", "Scala/Value", "Scala/Meaning", "Scala/Jdk", "Scala/LibraryData",
     "Scala/LibraryCollections", "Scala/LibraryJdk", "Scala/LibraryValues", "Scala/Library", "Code/Outside",
-    "Code/Naming", "Code/Conforms", "Code/Classes", "Code/Prims", "Code/Anf", "Rules/WalkBasics", "Rules/WalkCalls",
-    "Rules/Walk", "Sep/Lang", "Sep/Wp", "Sep/Rules", "Sep/Adequacy", "Sep/Code", "Sep/Statements", "Rules/Total",
-    "Rules/Triple", "Code/Reading", "Code/ReadingFacts", "Code/ReadingEnums", "Code/ReadingTactics", "Rules/Among",
-    "Code/Computes", "Rules/Functions", "Rules/AloneRules", "Rules/Alone")
+    "Code/Naming", "Code/Conforms", "Code/Classes", "Code/Prims", "Code/Anf", "Code/Entry", "Rules/WalkBasics",
+    "Rules/WalkCalls", "Rules/Walk", "Sep/Lang", "Sep/Wp", "Sep/Rules", "Sep/Adequacy", "Sep/Code", "Sep/Statements",
+    "Sep/Calls", "Rules/Total", "Sep/Total", "Sep/TotalCode", "Sep/TotalStatements", "Rules/Triple", "Code/Reading",
+    "Code/ReadingFacts", "Code/ReadingEnums", "Code/ReadingTactics", "Rules/Among", "Code/Computes", "Rules/Functions",
+    "Rules/AloneRules", "Rules/Alone")
 
   private def kept(name: String): String =
     Files.readString(Path.of("modules/project/src/test/resources/rocq").resolve(name))
