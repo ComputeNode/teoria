@@ -327,6 +327,9 @@ FrFlow's own suites test them whole (`sbt rocqTest`).
   at any step and a second instance ([its README](examples/payments/README.md)).
 - `ox` states what holds of a scope's threads once Ox's `unsupervised` or `supervised` has completed, over the
   executions of Ox's own code ([its README](examples/ox/README.md)).
+- `scodec` is no project: it has no model. It is one proof, written in Rocq, about code read from a library's
+  jar: `ByteVector.View.foreach` of scodec-bits ends, having given a function each byte of the view
+  ([its README](examples/scodec/README.md)).
 
 ## References
 

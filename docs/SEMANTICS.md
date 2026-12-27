@@ -1337,8 +1337,9 @@ axiom.
 `Sep/TotalCode.v` has the tactics (`twpc_steps`, `twpc_op`, `twpc_var`) and the rule for a call
 (`twpc_called_by`); `Sep/TotalStatements.v` has a rule for each form of statement and each kind of call, with
 the names of this section and `t` in front (`twpc_bind`, `twpc_method`). The judgment has no rule for starting
-a thread, for a thread's end, or for the mark of a call's end. One sample uses it: `Numbers.countUp` is
-proven to end (`Ends.v`, beside `Transfer.v`).
+a thread, for a thread's end, or for the mark of a call's end. Two proofs use it: `Numbers.countUp` of the
+samples ends (`Ends.v`, beside `Transfer.v`), and `ByteVector.View.foreach` of scodec-bits ends, having given a
+function each byte of a view (`examples/scodec`).
 
 ---
 
@@ -1431,7 +1432,7 @@ own directory and of the directories before it. There are two exceptions, both i
   holds of the state as a whole. Code that shares the heap between threads is proven in the separation logic
   (section 11) or with the rules of a thread among others (`Rules/Among.v`).
 - **`wpc` is of partial correctness.** That a program ends is proven with `total` and triples, or with `twpP`
-  (section 11.2), which one sample uses.
+  (section 11.2).
 - **Scala's collections** have a meaning only as a list, a vector, a set or a map that do not change
   (`Scala/LibraryCollections.v`), and a member of any other collection is `stuck`. 21 programs compare the
   entries with the JVM (`OxRunSuite`); they do not cover every entry. Known to be false of the JVM: a set or a

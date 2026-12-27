@@ -162,14 +162,17 @@ Definition twpP (p : program A) (Φ : A -> iProp Σ) : iProp Σ :=
 - Limit: a total proof cannot be reused in a proof about several threads. Today's `total` has the same limit.
 - Status: written (`Sep/Total.v`, `Sep/TotalCode.v`, `Sep/TotalStatements.v`, 803 lines). `twp_total`, the
   theorem that a proof gives `ends p σ Q`, uses no axiom. No rule for thread start, thread end or the mark of a
-  call's end. One sample uses it: `Numbers.countUp` is proven to end (`Ends.v`). No proof of an example model
-  uses the judgment yet (D4).
+  call's end. Two proofs use it: `Numbers.countUp` of the samples ends (`Ends.v`), and the loop over a view of
+  scodec-bits (D4).
 
 **D4. Prove the loop over a view again, in the new logic.** `View.foreach` of scodec-bits, with the triple
 sketched earlier.
 
 - Done when: the proof needs none of the hypotheses `keeps`, `fed_owned`, `own_made`.
-- Decided: scodec-bits is added to the repository as an example, with this proof and a test. Not started.
+- Status: done. `examples/scodec` holds the proof (`rocq/Scodec/View.v`, `foreach_feeds`), in the total
+  judgment; `ScodecSuite` reads the jar, generates its code and has Rocq check the proof. The function given
+  is any `f` with a triple over what it owns (`Fed k`); the proof has none of the three hypotheses. It takes
+  32 s; the code of the whole jar compiles in about 100 s.
 
 **D5. Remove `Rules/Triple.v`**, which no example proof uses, and update `docs/SEMANTICS.md` (sections 8 to
 11) and `docs/SEP-TUTORIAL.md`. The proofs of payments and links keep the `alone_*` rules; moving them is
