@@ -18,6 +18,7 @@ Require Import FrFlow.Scala.Meaning FrFlow.Scala.Library FrFlow.Scala.Run.
 Require Import FrFlow.Code.Outside FrFlow.Code.Conforms FrFlow.Code.Classes FrFlow.Rules.Walk FrFlow.Code.Witness.
 Require Import FrFlow.Bridge.Names FrFlow.Bridge.Checks FrFlow.Bridge.Events FrFlow.Bridge.Asked.
 Require Import FrFlow.Bridge.Objects FrFlow.Bridge.Sound.
+Require Import FrFlow.Rules.WalkBasics.
 Import ListNotations.
 Local Open Scope string_scope.
 Local Open Scope list_scope.
@@ -32,6 +33,7 @@ Local Open Scope Z_scope.
 #[local] Arguments Follows.settles {code obj} I traced _ _.
 #[local] Arguments Follows.steps {code obj} I traced _ _ _.
 #[local] Arguments Follows.takes {code obj} I traced _ _ _.
+#[local] Arguments Follows.Did {code obj X} o x.
 #[local] Arguments Follows.Called {code obj} c f arg.
 #[local] Arguments Follows.CalledLabelled {code obj} c label args.
 #[local] Arguments Follows.Got {code obj} c r.
@@ -183,6 +185,53 @@ Proof.
     + destruct (Nat.eqb c0 c); [destruct H as [H | []]; discriminate H | destruct H].
     + destruct (Follows.caller c calls); [destruct H as [H | []]; discriminate H | destruct H].
 Qed.
+
+(** A place before the end of a part of a list holds what the list holds there. *)
+Lemma nth_firstn {A : Type} (l : list A) (j k : nat) : (k < j)%nat -> nth_error (firstn j l) k = nth_error l k.
+Proof.
+  revert j k. induction l as [| x l IH]; intros [| j] [| k] L; cbn; try lia; try reflexivity. apply IH. lia.
+Qed.
+
+(** A call whose end a history has is answered in it. *)
+Lemma in_answered (p : mhistory) (t : tid) (c : nat) (r : res) :
+  In (t, Tracing.Returned c r) p -> In c (Tracing.answered p).
+Proof.
+  intros Hin. unfold Tracing.answered. apply in_flat_map. exists (t, Tracing.Returned c r).
+  split; [exact Hin | left; reflexivity].
+Qed.
+
+(** Where no two calls of a history have the same number, the event that begins a call is the one at the
+    place of its beginning. *)
+Lemma beginning_at (p : mhistory) (c j : nat) (t : tid) (e : mevent) :
+  NoDup (begun p) -> nth_error p j = Some (t, e) -> begins e = Some c -> beginning p c = Some e.
+Proof.
+  revert j. induction p as [| [t' e'] p IH]; intros j N Hn Hb; [destruct j; discriminate Hn |].
+  change ((t', e') :: p) with ([(t', e')] ++ p) in N. rewrite (begun_app [(t', e')] p) in N.
+  destruct j as [| j]; cbn [nth_error beginning] in *.
+  - injection Hn as -> ->. rewrite Hb, Nat.eqb_refl. reflexivity.
+  - assert (In c (begun p)) as Hin.
+    { apply nth_error_In in Hn. apply (in_begun p t c). exists e. auto. }
+    destruct (begins e') as [c' |] eqn:B.
+    + assert (c' <> c) as Ne.
+      { intros ->. assert (begun [(t', e')] = [c]) as Eb
+          by (destruct e'; cbn in B; try discriminate; injection B as <-; reflexivity).
+        rewrite Eb in N. cbn in N. inversion N. contradiction. }
+      replace (Nat.eqb c' c) with false by (symmetry; apply Nat.eqb_neq; exact Ne).
+      apply (IH j); [eapply NoDup_app_remove_l; exact N | exact Hn | exact Hb].
+    + apply (IH j); [eapply NoDup_app_remove_l; exact N | exact Hn | exact Hb].
+Qed.
+
+(** The event that begins a call in a history begins it in a longer one. *)
+Lemma beginning_more (p more : mhistory) (c : nat) (e : mevent) :
+  beginning p c = Some e -> beginning (p ++ more) c = Some e.
+Proof.
+  induction p as [| [t' e'] p IH]; cbn; [discriminate |].
+  destruct (begins e') as [c' |]; [destruct (Nat.eqb c' c); [auto |] |]; exact IH.
+Qed.
+
+(** A function applied is called by the method the events write for it. *)
+Lemma called_as_applied (f : code) (arg : val) : called_as f arg (applied_by f arg).
+Proof. destruct f, arg; reflexivity. Qed.
 
 Section Follow.
 
@@ -438,6 +487,101 @@ Section Follow.
     - right. right. exists label, args. right. exact Hin.
   Qed.
 
+  (** Steps over one thing done are that one step. *)
+  Lemma steps_one (st st' : Follows.stage code obj) (d : Follows.did code obj) :
+    Follows.steps I traced st [d] st' -> Follows.takes I traced st d st'.
+  Proof.
+    intros S. inversion S as [| st0 d0 st1 ds st2 T0 S0]; subst. inversion S0; subst. exact T0.
+  Qed.
+
+  (** What each thing done says of the stage before and the stage after. *)
+  Lemma takes_did (st st' : Follows.stage code obj) (X : Type) (o : op X) (x : X) :
+    Follows.takes I traced st (Follows.Did o x) st' ->
+    exists p k, st = Follows.Runs p /\ Follows.settles I traced p (Perform o k) /\ st' = Follows.Runs (k x).
+  Proof.
+    intros T0. inversion T0; subst.
+    repeat match goal with
+           | E : existT _ _ _ = existT _ _ _ |- _ => apply Dependent.EqdepTheory.inj_pair2 in E
+           end; subst. eauto.
+  Qed.
+
+  Lemma takes_called (st st' : Follows.stage code obj) (c' : nat) (f' : code) (arg' : val) :
+    Follows.takes I traced st (Follows.Called c' f' arg') st' ->
+    exists p k, st = Follows.Runs p /\ Follows.settles I traced p (Call f' arg' k) /\ st' = Follows.Waits c' k.
+  Proof. intros T0. inversion T0; subst. eauto. Qed.
+
+  Lemma takes_labelled (st st' : Follows.stage code obj) (c' : nat) (label : string) (args : list val) :
+    Follows.takes I traced st (Follows.CalledLabelled c' label args) st' ->
+    exists p k, st = Follows.Runs p /\ Follows.settles I traced p (Perform (ExtCall 0 label args) k) /\
+      st' = Follows.Waits c' k.
+  Proof. intros T0. inversion T0; subst. eauto. Qed.
+
+  Lemma takes_got (st st' : Follows.stage code obj) (c' : nat) (r : res) :
+    Follows.takes I traced st (Follows.Got c' r) st' ->
+    exists k, st = Follows.Waits c' k /\ st' = Follows.Runs (k r).
+  Proof. intros T0. inversion T0; subst. eauto. Qed.
+
+  Lemma takes_gave (st st' : Follows.stage code obj) (r : res) :
+    Follows.takes I traced st (Follows.Gave r) st' ->
+    exists p, st = Follows.Runs p /\ Follows.settles I traced p (Done r) /\ st' = Follows.Over.
+  Proof. intros T0. inversion T0; subst. eauto. Qed.
+
+  (** ** The calls of the history *)
+
+  (** A call begun in a part of the history is begun in the history. *)
+  Lemma begun_whole (j c' : nat) : In c' (begun (firstn j h)) -> In c' (begun h).
+  Proof. intros Hin. rewrite <- (firstn_skipn j h), begun_app. apply in_or_app. left. exact Hin. Qed.
+
+  (** The event that begins a call is the one at the place of its beginning. *)
+  Lemma beginning_here (j : nat) (t : tid) (e : mevent) (c : nat) :
+    nth_error h j = Some (t, e) -> begins e = Some c -> beginning h c = Some e.
+  Proof. exact (beginning_at h c j t e begun_once). Qed.
+
+  (** The event that begins a call begun before a place is the same in the part of the history before the
+      place. *)
+  Lemma beginning_known (j c' : nat) : In c' (begun (firstn j h)) -> beginning (firstn j h) c' = beginning h c'.
+  Proof.
+    intros Hin. destruct (place_of_some (firstn j h) c' 0 Hin) as [k Ek].
+    destruct (place_of_found _ _ 0%nat k Ek) as (_ & t0 & e0 & Hn & Hb). rewrite Nat.sub_0_r in Hn.
+    pose proof (beginning_at (firstn j h) c' k t0 e0 (begun_before j) Hn Hb) as B. rewrite B. symmetry.
+    rewrite <- (firstn_skipn j h). apply beginning_more. exact B.
+  Qed.
+
+  (** A call that ended before a place does not end at the place. *)
+  Lemma ended_twice (j : nat) (t : tid) (c' : nat) (r : res) :
+    In c' (Tracing.answered (firstn j h)) -> nth_error h j = Some (t, Tracing.Returned c' r) -> False.
+  Proof.
+    intros Hin E. pose proof ended_once as N0. rewrite (split_at h j _ E), answered_app in N0.
+    change ((t, Tracing.Returned c' r) :: skipn (S j) h) with ([(t, Tracing.Returned c' r)] ++ skipn (S j) h) in N0.
+    rewrite answered_app in N0. cbn in N0. apply NoDup_remove_2 in N0. apply N0. apply in_or_app. left. exact Hin.
+  Qed.
+
+  (** A call whose end is before a place is answered in the part of the history before the place. *)
+  Lemma ended_before (j k : nat) (t : tid) (c' : nat) (r : res) :
+    nth_error h k = Some (t, Tracing.Returned c' r) -> (k < j)%nat -> In c' (Tracing.answered (firstn j h)).
+  Proof.
+    intros E L. apply (in_answered _ t c' r). apply (nth_error_In _ k). rewrite nth_firstn by exact L. exact E.
+  Qed.
+
+  (** ** Stages *)
+
+  (** What a call's result is held to, by how the call was begun: a call of a method, or of a definition from
+      outside, gives a result of the type its label says. *)
+  Definition typed_of (c' : nat) : res -> Prop :=
+    match beginning h c' with
+    | Some (BeganLabelled _ m _) => returns known m
+    | Some (Began _ (Method s) _) => returns known (label_of s)
+    | _ => fun _ => True
+    end.
+
+  (** A stage of the machine's, as a stage of `Conforms`: a call waited for is named by its moment. *)
+  Definition stage_of (st : Follows.stage code obj) : stage :=
+    match st with
+    | Follows.Runs p => Running p
+    | Follows.Waits c' k => Waiting (moment h c') (typed_of c') k
+    | Follows.Over => Ended
+    end.
+
   Section Call.
 
     (** The call: numbered `c`, begun at the place `jc` by the thread `t`, of the closure `f` with `arg`; and
@@ -626,6 +770,299 @@ Section Follow.
       - destruct (part_called_labelled _ _ _ _ _ _ Hin) as [-> In0].
         destruct (innermost_thread j t' In0) as [-> Lc].
         exists j, (BeganLabelled c' label args). split; [lia | auto].
+    Qed.
+
+    (** ** The call's events *)
+
+    (** After its beginning the call is begun, at its moment, and it is a call of the code. *)
+    Lemma begun_after (j : nat) : (jc < j)%nat -> In c (begun (firstn j h)).
+    Proof.
+      intros L. apply (in_begun (firstn j h) t c). exists (Began c f arg). split; [| reflexivity].
+      apply (nth_error_In _ jc). rewrite nth_firstn by exact L. exact began.
+    Qed.
+
+    Lemma moment_after (j : nat) : (jc < j)%nat -> moment (firstn j h) c = i.
+    Proof.
+      intros L. rewrite (moment_before j c (begun_after j L)). exact (moment_begins jc t _ c began eq_refl).
+    Qed.
+
+    Lemma code_after (j : nat) : (jc < j)%nat -> of_the_code (firstn j h) c = true.
+    Proof.
+      intros L. unfold of_the_code.
+      rewrite (beginning_at (firstn j h) c jc t (Began c f arg) (begun_before j)); [reflexivity | | reflexivity].
+      rewrite nth_firstn by exact L. exact began.
+    Qed.
+
+    (** While the call is the innermost a thread is in, the thread is the call's, in a call of the code made at
+        the call's moment. *)
+    Lemma innermost_facts (j : nat) (t' : tid) :
+      Follows.innermost c (Follows.inside t' (firstn j h)) = true ->
+      t' = t /\ (jc < j)%nat /\ outside (firstn j h) t = false /\ around (firstn j h) t = i.
+    Proof.
+      intros In0. destruct (innermost_thread j t' In0) as [-> L].
+      split; [reflexivity |]. split; [exact L |]. unfold outside, around.
+      destruct (Follows.inside t (firstn j h)) as [| c0 rest]; [discriminate In0 |].
+      cbn in In0. apply Nat.eqb_eq in In0. subst c0. rewrite (code_after j L). split; [reflexivity |].
+      exact (moment_after j L).
+    Qed.
+
+    (** An operation the call performs: its event is the one `Conforms` gives the operation, made by the call
+        itself. *)
+    Lemma own_performed (j : nat) (t' : tid) (X : Type) (o : op X) (x : X) :
+      nth_error h j = Some (t', Performed o x) ->
+      Follows.innermost c (Follows.inside t' (firstn j h)) = true ->
+      op_event T known N a i o x (H (Z.of_nat j)) /\ direct a i (H (Z.of_nat j)).
+    Proof.
+      intros E In0. destruct (innermost_facts j t' In0) as (-> & L & Out & Ar).
+      pose proof (asked_here j t _ E) as A. cbn [asked_at] in A. rewrite Out in A.
+      apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [Said _].
+      cbn in Said. rewrite (H_at j t _ E). unfold event_at. rewrite Ar.
+      exact (said_event j t X o x i E Said Out).
+    Qed.
+
+    (** A call of a closure the call makes: its event is the call's own, and takes the call from running a
+        program that calls the closure to waiting for it. *)
+    Lemma own_began (j : nat) (t' : tid) (c' : nat) (f' : code) (arg' : val) :
+      nth_error h j = Some (t', Began c' f' arg') ->
+      Follows.innermost c (Follows.inside t' (firstn j h)) = true ->
+      direct a i (H (Z.of_nat j)) /\
+      forall p k, settles known p (Call f' arg' k) ->
+        takes T known N a i (Z.of_nat j) (H (Z.of_nat j)) (Running p) (Waiting (Z.of_nat j) (typed_of c') k).
+    Proof.
+      intros E In0. destruct (innermost_facts j t' In0) as (-> & L & Out & Ar).
+      pose proof (asked_here j t _ E) as A. cbn [asked_at] in A.
+      pose proof (recorded σ0 h sound_all _ _ _ _ _ _ (split_at h j _ E)) as Tr.
+      assert (forall v, In v (match shown known f' arg' with Some (_, vs, _) => vs | None => [] end) ->
+                has_name R v) as Hn.
+      { intros v Hv. apply (named_at j t _ v E). right. exact Hv. }
+      assert (typed_of c' = match f' with Method s => returns known (label_of s) | _ => fun _ => True end) as Ty.
+      { unfold typed_of. rewrite (beginning_here j t _ c' E eq_refl). reflexivity. }
+      rewrite (H_at j t _ E). unfold event_at. rewrite Ar.
+      destruct (shown known f' arg') as [[[m vs] act] |] eqn:Sh; [| discriminate A].
+      split; [split; reflexivity |]. intros p k St. rewrite Ty.
+      destruct f' as [def scope group | body scope | s | s on | cls].
+      - cbn in Sh. injection Sh as <- <- <-.
+        apply (takes_function T known N a i _ _ p (Fn def scope group) arg' k
+                 (applied_by (Fn def scope group) arg') (name_of R (VCode (Fn def scope group)))
+                 (map (name_of R) (arguments arg')) St).
+        + destruct arg'; exact Logic.I.
+        + apply called_as_applied.
+        + apply named_all, Hn. left. reflexivity.
+        + apply names_map. intros v Hv. apply Hn. right. exact Hv.
+        + reflexivity.
+      - cbn in Sh. injection Sh as <- <- <-.
+        apply (takes_function T known N a i _ _ p (Thunk body scope) arg' k
+                 (applied_by (Thunk body scope) arg') (name_of R (VCode (Thunk body scope)))
+                 (map (name_of R) (arguments arg')) St).
+        + destruct arg' as [| | | | | | [| v vs]]; try exact Logic.I. discriminate Tr.
+        + apply called_as_applied.
+        + apply named_all, Hn. left. reflexivity.
+        + apply names_map. intros v Hv. apply Hn. right. exact Hv.
+        + reflexivity.
+      - destruct arg' as [| | | | | | [| on args]]; try discriminate Sh. cbn in Sh. injection Sh as <- <- <-.
+        apply (takes_method T known N a i _ _ p s on args k (map (name_of R) (receiver on ++ args)) St).
+        + apply names_map. exact Hn.
+        + reflexivity.
+      - rewrite Out in A. rewrite andb_false_r in A. discriminate A.
+      - discriminate Sh.
+    Qed.
+
+    (** A call of a definition from outside the call makes: the same. *)
+    Lemma own_labelled (j : nat) (t' : tid) (c' : nat) (label : string) (args : list val) :
+      nth_error h j = Some (t', BeganLabelled c' label args) ->
+      Follows.innermost c (Follows.inside t' (firstn j h)) = true ->
+      direct a i (H (Z.of_nat j)) /\
+      forall p k, settles known p (Perform (ExtCall 0 label args) k) ->
+        takes T known N a i (Z.of_nat j) (H (Z.of_nat j)) (Running p) (Waiting (Z.of_nat j) (typed_of c') k).
+    Proof.
+      intros E In0. destruct (innermost_facts j t' In0) as (-> & L & Out & Ar).
+      assert (typed_of c' = returns known label) as Ty.
+      { unfold typed_of. rewrite (beginning_here j t _ c' E eq_refl). reflexivity. }
+      rewrite (H_at j t _ E). unfold event_at. rewrite Ar. split; [split; reflexivity |].
+      intros p k St. rewrite Ty.
+      apply (takes_invoke T known N a i _ _ p label args k (map (name_of R) args) St); [| reflexivity].
+      apply names_map. intros v Hv. apply (named_at j t _ v E). right. exact Hv.
+    Qed.
+
+    (** The response of a call the call made: the response of that call, of the type its label says. *)
+    Lemma got (j : nat) (c' : nat) (r : res) (rest : list nat) :
+      nth_error h j = Some (t, Tracing.Returned c' r) -> Follows.inside t (firstn j h) = c' :: c :: rest ->
+      H (Z.of_nat j) = Event_Respond a (moment h c') (response R r) [] /\
+      gives N (response R r) r /\ typed_of c' r.
+    Proof.
+      intros E Er.
+      assert (jc < j)%nat as L by (apply (in_call j t); rewrite Er; right; left; reflexivity).
+      assert (In c' (begun (firstn j h))) as B0 by (apply (inside_begun t); rewrite Er; left; reflexivity).
+      rewrite (H_at j t _ E). unfold event_at. rewrite (moment_before j c' B0). split; [reflexivity |]. split.
+      - apply gives_response. intros v Hv. apply (named_at j t _ v E). right. exact Hv.
+      - pose proof (asked_here j t _ E) as A. cbn [asked_at] in A. apply andb_true_iff in A as [A _].
+        unfold caller_outside in A. rewrite Er, (code_after j L) in A. cbn in A.
+        revert A. unfold typed_end, typed_of. rewrite (beginning_known j c' B0).
+        destruct (beginning h c') as [[X o x | c0 f0 arg0 | c0 m args | c0 r0] |]; try (intros _; exact Logic.I).
+        + destruct f0; try (intros _; exact Logic.I). apply returns_b_sound.
+        + apply returns_b_sound.
+    Qed.
+
+    (** The response the call waits for is the end of the call it waits for, by the call's thread. *)
+    Lemma answers_own (j : nat) (t' : tid) (e : mevent) (st : Follows.stage code obj) :
+      nth_error h j = Some (t', e) -> answers (stage_of st) a (H (Z.of_nat j)) ->
+      exists c' k r, st = Follows.Waits c' k /\ e = Tracing.Returned c' r /\ t' = t.
+    Proof.
+      intros E An. destruct st as [p | c' k |]; try contradiction. cbn in An.
+      rewrite (H_at j t' e E) in An. unfold event_at in An.
+      destruct e as [X o x | c0 f0 arg0 | c0 label args | c0 r].
+      - destruct o; cbn in An; try contradiction; destruct x; cbn in An; contradiction.
+      - destruct (shown known f0 arg0) as [[[m vs] act] |]; contradiction.
+      - contradiction.
+      - destruct An as [W M]. assert (t' = t) as -> by exact (one_thread j jc t' t _ _ E began W).
+        destruct (returned_inside j t c0 r E) as [rest Er].
+        assert (In c0 (begun (firstn j h))) as B0 by (apply (inside_begun t); rewrite Er; left; reflexivity).
+        rewrite (moment_before j c0 B0) in M.
+        assert (c0 = c') as -> by (apply (moment_one h c0 c'); [exact (begun_whole j c0 B0) | exact M]).
+        exists c', k, r. auto.
+    Qed.
+
+    (** Where the call waits for a call that ends, its thread is in that call, made by the call. *)
+    Lemma answered_above (j : nat) (c' : nat) (k : res -> program res) (r : res) :
+      nth_error h j = Some (t, Tracing.Returned c' r) -> at_ j = Follows.Waits c' k ->
+      exists rest, Follows.inside t (firstn j h) = c' :: c :: rest.
+    Proof.
+      intros E W. assert (j < List.length h)%nat as Lh by (apply nth_error_Some; rewrite E; discriminate).
+      destruct (waits_made j c' k ltac:(lia) W) as (jb & e0 & Lb & Eb & Bb & In0).
+      destruct (below_kept t c' jb e0 Eb Bb j ltac:(lia)) as [Ans | [over Eo]];
+        [destruct (ended_twice j t c' r Ans E) |].
+      destruct (returned_inside j t c' r E) as [rest Er]. rewrite Er in Eo.
+      destruct over as [| o1 over]; cbn in Eo.
+      - injection Eo as ->. destruct (Follows.inside t (firstn jb h)) as [| c0 rest0]; [discriminate In0 |].
+        cbn in In0. apply Nat.eqb_eq in In0. subst c0. rewrite Er. eauto.
+      - injection Eo as <- Erest. pose proof (Follows.once _ _ _ (stacks_before j) t) as Nd. rewrite Er in Nd.
+        apply NoDup_cons_iff in Nd as [Nin _]. destruct Nin. rewrite Erest. apply in_or_app. right. left.
+        reflexivity.
+    Qed.
+
+    (** ** Each thing the history has, to the call *)
+
+    (** After the call's beginning, a thing the history has that is an event of the call's own takes the call
+        to its next stage as `Conforms.takes` says, and any other leaves its stage. *)
+    Lemma at_step (j : nat) (t' : tid) (e : mevent) :
+      nth_error h j = Some (t', e) -> (jc < j)%nat ->
+      (its (stage_of (at_ j)) a i (H (Z.of_nat j)) ->
+         takes T known N a i (Z.of_nat j) (H (Z.of_nat j)) (stage_of (at_ j)) (stage_of (at_ (S j)))) /\
+      (~ its (stage_of (at_ j)) a i (H (Z.of_nat j)) -> at_ (S j) = at_ j).
+    Proof.
+      intros E L. assert (j < List.length h)%nat as Lh by (apply nth_error_Some; rewrite E; discriminate).
+      pose proof (at_steps j Lh) as Sj. rewrite (part_here j t' e E) in Sj.
+      assert ((forall c0 r, e <> Tracing.Returned c0 r) ->
+              Follows.innermost c (Follows.inside t' (firstn j h)) = false ->
+              Follows.steps I traced (at_ j) [] (at_ (S j)) ->
+              (its (stage_of (at_ j)) a i (H (Z.of_nat j)) ->
+                 takes T known N a i (Z.of_nat j) (H (Z.of_nat j)) (stage_of (at_ j)) (stage_of (at_ (S j)))) /\
+              (~ its (stage_of (at_ j)) a i (H (Z.of_nat j)) -> at_ (S j) = at_ j)) as Other.
+      { intros NR In0 S0. split; [| intros _; exact (steps_nothing _ _ S0)].
+        intros [D | An].
+        - destruct (direct_own j t' _ E D) as (-> & _ & [[r Er] | [In1 _]]); [| congruence].
+          destruct (NR _ _ Er).
+        - destruct (answers_own j t' _ _ E An) as (c1 & k & r1 & _ & Er & _). destruct (NR _ _ Er). }
+      destruct e as [X o x | c' f' arg' | c' label args | c' r]; cbn [Follows.part] in Sj.
+      - destruct (Follows.innermost c (Follows.inside t' (firstn j h))) eqn:In0;
+          [| exact (Other ltac:(intros; discriminate) eq_refl Sj)].
+        destruct (own_performed j t' X o x E In0) as [Ev D].
+        apply steps_one, takes_did in Sj. destruct Sj as (p & k & Ep & St & En). rewrite Ep, En.
+        split; [intros _ | intros No; destruct No; left; exact D].
+        exact (takes_op T known N a i _ _ p X o k x (settles_conv _ _ St) Ev).
+      - destruct (Follows.innermost c (Follows.inside t' (firstn j h))) eqn:In0;
+          [| exact (Other ltac:(intros; discriminate) eq_refl Sj)].
+        destruct (own_began j t' c' f' arg' E In0) as [D Tk].
+        apply steps_one, takes_called in Sj. destruct Sj as (p & k & Ep & St & En). rewrite Ep, En.
+        split; [intros _ | intros No; destruct No; left; exact D]. cbn [stage_of].
+        rewrite (moment_begins j t' _ c' E eq_refl). exact (Tk p k (settles_conv _ _ St)).
+      - destruct (Follows.innermost c (Follows.inside t' (firstn j h))) eqn:In0;
+          [| exact (Other ltac:(intros; discriminate) eq_refl Sj)].
+        destruct (own_labelled j t' c' label args E In0) as [D Tk].
+        apply steps_one, takes_labelled in Sj. destruct Sj as (p & k & Ep & St & En). rewrite Ep, En.
+        split; [intros _ | intros No; destruct No; left; exact D]. cbn [stage_of].
+        rewrite (moment_begins j t' _ c' E eq_refl). exact (Tk p k (settles_conv _ _ St)).
+      - destruct (returned_inside j t' c' r E) as [rest Er]. rewrite Er in Sj.
+        destruct (Nat.eqb c' c) eqn:Ec.
+        + apply Nat.eqb_eq in Ec. subst c'.
+          destruct (in_call j t') as [-> _]; [rewrite Er; left; reflexivity |].
+          assert (Follows.caller c (c :: rest) = false) as Cf.
+          { destruct rest as [| c0 rest0]; [reflexivity |]. cbn. apply Nat.eqb_neq. intros ->.
+            pose proof (Follows.once _ _ _ (stacks_before j) t) as Nd. rewrite Er in Nd.
+            apply NoDup_cons_iff in Nd as [Nin _]. apply Nin. left. reflexivity. }
+          rewrite Cf in Sj. cbn in Sj. apply steps_one, takes_gave in Sj. destruct Sj as (p & Ep & St & En).
+          rewrite Ep, En. rewrite (H_at j t _ E). unfold event_at. rewrite (moment_after j L).
+          split; [intros _ | intros No; destruct No; left; split; reflexivity].
+          apply (takes_end T known N a i _ _ p r (response R r) (settles_conv _ _ St) eq_refl).
+          apply gives_response. intros v Hv. apply (named_at j t _ v E). right. exact Hv.
+        + cbn [app] in Sj. destruct (Follows.caller c (c' :: rest)) eqn:Ca.
+          * destruct rest as [| c0 rest0]; [discriminate Ca |]. cbn in Ca. apply Nat.eqb_eq in Ca. subst c0.
+            destruct (in_call j t') as [-> _]; [rewrite Er; right; left; reflexivity |].
+            destruct (got j c' r rest0 E Er) as (Ev & Gv & Ty).
+            apply steps_one, takes_got in Sj. destruct Sj as (k & Ep & En). rewrite Ep, En. cbn [stage_of].
+            rewrite Ev. split; [intros _ | intros No; destruct No; right; split; reflexivity].
+            exact (takes_response T known N a i _ _ (moment h c') (typed_of c') k (response R r) [] r
+                     eq_refl Gv Ty).
+          * split; [| intros _; exact (steps_nothing _ _ Sj)].
+            intros [D | An].
+            -- destruct (direct_own j t' _ E D) as (-> & _ & [[r0 Er0] | [In1 NR]]).
+               ++ injection Er0 as -> _. rewrite Nat.eqb_refl in Ec. discriminate Ec.
+               ++ destruct (NR c' r eq_refl).
+            -- destruct (answers_own j t' _ _ E An) as (c1 & k & r1 & W & Eq & ->).
+               injection Eq as <- <-.
+               destruct (answered_above j c' k r E W) as [rest1 Er1]. rewrite Er in Er1. injection Er1 as ->.
+               cbn in Ca. rewrite Nat.eqb_refl in Ca. discriminate Ca.
+    Qed.
+
+    (** The call's stage at each moment. *)
+    Definition stage_at (w : Z) : stage := stage_of (at_ (Nat.min (Z.to_nat w) (List.length h))).
+
+    (** An end of the call, as the execution has it, is the end of the call in the history. *)
+    Lemma responded (k : Z) (r : Response) (spawns : list Spawn) :
+      H k = Event_Respond a i r spawns ->
+      exists jk r0, k = Z.of_nat jk /\ nth_error h jk = Some (t, Tracing.Returned c r0).
+    Proof.
+      intros Ek. destruct (happened k) as (jk & tk & ek & -> & Ek'); [rewrite Ek; discriminate |].
+      exists jk. rewrite (H_at jk tk ek Ek') in Ek. unfold event_at in Ek.
+      destruct ek as [X o x | c0 f0 arg0 | c0 label args | c0 r0].
+      - destruct o; cbn in Ek; try discriminate Ek; destruct x; discriminate Ek.
+      - destruct (shown known f0 arg0) as [[[m vs] act] |]; discriminate Ek.
+      - discriminate Ek.
+      - injection Ek as W M _. assert (tk = t) as -> by exact (one_thread jk jc tk t _ _ Ek' began W).
+        destruct (returned_inside jk t c0 r0 Ek') as [rest Er].
+        assert (c0 = c) as ->.
+        { apply (moment_is jk); [| exact M]. apply (inside_begun t). rewrite Er. left. reflexivity. }
+        exists r0. auto.
+    Qed.
+
+    (** The call made at the moment `i` by the thread named `a` follows the program of its closure. *)
+    Theorem call_follows : follows T known N H a i (Conforms.run known f arg).
+    Proof.
+      assert (jc < List.length h)%nat as Lc by (apply nth_error_Some; rewrite began; discriminate).
+      split; [| split].
+      - intros w Lw D. destruct (happened w) as (j & t' & e & -> & E); [intros Es; rewrite Es in D; exact D |].
+        destruct (direct_own j t' e E D) as (_ & L & _). lia.
+      - intros k w r spawns Ek Lkw D. destruct (responded k r spawns Ek) as (jk & r0 & -> & Ek').
+        destruct (happened w) as (j & t' & e & -> & E); [intros Es; rewrite Es in D; exact D |].
+        assert (In c (Tracing.answered (firstn j h))) as Ans by (apply (ended_before j jk t c r0 Ek'); lia).
+        destruct (direct_own j t' e E D) as (-> & L & [[r1 ->] | [In1 _]]).
+        + exact (ended_twice j t c r1 Ans E).
+        + apply (Follows.open _ _ _ (stacks_before j) t c); [| exact Ans].
+          destruct (Follows.inside t (firstn j h)) as [| c0 rest]; [discriminate In1 |].
+          cbn in In1. apply Nat.eqb_eq in In1. subst c0. left. reflexivity.
+      - exists stage_at. split.
+        + unfold stage_at. replace (Nat.min (Z.to_nat (i + 1)) (List.length h)) with (S jc) by lia.
+          rewrite (at_begun (S jc)) by lia. reflexivity.
+        + intros w Lw. unfold stage_at. destruct (Z_lt_ge_dec w (Z.of_nat (List.length h))) as [Lh | Lh].
+          * assert (exists j, w = Z.of_nat j /\ (jc < j < List.length h)%nat) as (j & -> & Lj & Ljh)
+              by (exists (Z.to_nat w); lia).
+            rewrite Nat2Z.id. replace (Z.to_nat (Z.of_nat j + 1)) with (S j) by lia.
+            rewrite !Nat.min_l by lia.
+            destruct (nth_error h j) as [[t' e] |] eqn:E; [| apply nth_error_None in E; lia].
+            destruct (at_step j t' e E Lj) as [Own Other]. split; [exact Own |].
+            intros No. f_equal. exact (Other No).
+          * rewrite H_none by lia. rewrite !Nat.min_r by lia. split; [| reflexivity].
+            intros [[] | An]. destruct (stage_of (at_ (List.length h))); destruct An.
     Qed.
 
   End Call.

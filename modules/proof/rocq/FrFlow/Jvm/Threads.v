@@ -208,13 +208,13 @@ Qed.
 
 (** To show something of every state and history a run comes to without going wrong, it is enough to show it of
     the start, and to show each step keeps it: an operation performed, which leaves a state that has not gone
-    wrong and adds what it is seen as; a call of a closure begun, or of a definition from outside, which adds
-    its beginning and leaves the state; any other step leaves both. *)
+    wrong and adds what it is seen as; a call of a closure begun, one that is recorded, or of a definition from
+    outside, which adds its beginning and leaves the state; any other step leaves both. *)
 Lemma plain_run_ind (P : state -> history code obj -> Prop) (l : list running) (σ0 : state) :
   P σ0 [] ->
   (forall σ h t X (o : op code obj X) x σ',
      P σ h -> opstep t o σ x σ' -> s_wrong σ' = None -> P σ' (h ++ seen t o x)) ->
-  (forall σ h t c f arg, P σ h -> P σ (h ++ [(t, Began c f arg)])) ->
+  (forall σ h t c f arg, traced f arg = true -> P σ h -> P σ (h ++ [(t, Began c f arg)])) ->
   (forall σ h t c label args, P σ h -> P σ (h ++ [(t, BeganLabelled c label args)])) ->
   forall c', reaches (recording traced I) (l, (σ0, [])) c' -> s_wrong (fst (snd c')) = None ->
     P (fst (snd c')) (snd (snd c')).
@@ -232,7 +232,7 @@ Proof.
       destruct Hnamed as (pT & Hp & _ & _). cbn in Hp.
       destruct (library method args) as [q |]; [| discriminate]. injection Hp as _ <-. cbn. apply Plab. exact IH.
   - destruct Hstep as (_ & -> & _). exact IH.
-  - destruct (traced f arg); destruct Hstep as (_ & -> & _); cbn; [apply Pcall |]; exact IH.
+  - destruct (traced f arg) eqn:Tr; destruct Hstep as (_ & -> & _); cbn; [apply Pcall; [exact Tr |] |]; exact IH.
 Qed.
 
 (** ** The law of every call, of the plain interpreter *)
