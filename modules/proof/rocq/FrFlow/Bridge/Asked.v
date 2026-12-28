@@ -7,7 +7,8 @@
     from the history alone: what the laws of an execution are proven from, of a run whose history passes.
 
     - A call begun is one an execution has (`Events.shown`), and runs what the laws of calls say a call of its
-      label on its values runs (`Checks.agreed`).
+      label on its values runs (`Checks.agreed`). A method taken as what a thread runs is called by no call of
+      the code's.
     - A call's result is of the type its label says, where a call of the code waits for it.
     - A call of the code performs, itself, only operations on objects of the code; what the library runs for a
       definition from outside touches no object that only the code touches.
@@ -109,7 +110,9 @@ Section Asked.
     match e with
     | Began _ f arg =>
         match shown known f arg with
-        | Some (m, vs, act) => agreed T known m vs (Some act) && placed h vs
+        | Some (m, vs, act) =>
+            agreed T known m vs (Some act) && placed h vs &&
+            match f with Bound _ _ => outside h t | _ => true end
         | None => false
         end
     | BeganLabelled _ label args => agreed T known label args None && placed h args

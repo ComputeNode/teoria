@@ -204,6 +204,37 @@ Proof.
   destruct (run_distinct _ c R Wc) as [_ D]. apply D. split; assumption.
 Qed.
 
+(** ** What holds of every state and history *)
+
+(** To show something of every state and history a run comes to without going wrong, it is enough to show it of
+    the start, and to show each step keeps it: an operation performed, which leaves a state that has not gone
+    wrong and adds what it is seen as; a call of a closure begun, or of a definition from outside, which adds
+    its beginning and leaves the state; any other step leaves both. *)
+Lemma plain_run_ind (P : state -> history code obj -> Prop) (l : list running) (σ0 : state) :
+  P σ0 [] ->
+  (forall σ h t X (o : op code obj X) x σ',
+     P σ h -> opstep t o σ x σ' -> s_wrong σ' = None -> P σ' (h ++ seen t o x)) ->
+  (forall σ h t c f arg, P σ h -> P σ (h ++ [(t, Began c f arg)])) ->
+  (forall σ h t c label args, P σ h -> P σ (h ++ [(t, BeganLabelled c label args)])) ->
+  forall c', reaches (recording traced I) (l, (σ0, [])) c' -> s_wrong (fst (snd c')) = None ->
+    P (fst (snd c')) (snd (snd c')).
+Proof.
+  intros P0 Pop Pcall Plab c' R. remember (l, (σ0, [])) as start eqn:Es.
+  induction R as [c | c c1 c2 R IH M]; intros W; [subst c; exact P0 |].
+  destruct (move_distinct c1 c2 M W) as [W1 _]. specialize (IH Es W1).
+  destruct M as [before e rest s e' s' new Hstep]. cbn in *.
+  destruct e as [t p | t r]; [| destruct Hstep].
+  destruct p as [r | X o k | S B body s0 k | f arg k]; cbn in Hstep.
+  - destruct Hstep as (_ & -> & _). exact IH.
+  - destruct Hstep as [(x & [Hop E] & _ & _) | Hnamed].
+    + destruct s' as [σ' h']. cbn in *. subst h'. exact (Pop _ _ t X o x σ' IH Hop W).
+    + destruct o; cbn in Hnamed; try contradiction. destruct r as [| r]; [| contradiction].
+      destruct Hnamed as (pT & Hp & _ & _). cbn in Hp.
+      destruct (library method args) as [q |]; [| discriminate]. injection Hp as _ <-. cbn. apply Plab. exact IH.
+  - destruct Hstep as (_ & -> & _). exact IH.
+  - destruct (traced f arg); destruct Hstep as (_ & -> & _); cbn; [apply Pcall |]; exact IH.
+Qed.
+
 (** ** The law of every call, of the plain interpreter *)
 
 (** In every run of the machine with the plain interpreter, traced, that has not gone wrong: from threads no
@@ -233,7 +264,7 @@ Theorem plain_calls_follow_at (l : list running) (σ : state) (c' : config (reco
   (forall t p, In (Running t p) l -> pending p []) ->
   NoDup (map thread_id l) -> (forall th, In th l -> was_started σ (thread_id th)) ->
   reaches (recording traced I) (l, (σ, [])) c' -> s_wrong (fst (snd c')) = None ->
-  stacks (snd (snd c')) /\
+  (forall p more, snd (snd c') = p ++ more -> stacks p) /\
   forall c, c < length (begun (snd (snd c'))) ->
     exists q (at_ : nat -> stage code obj), begun_as I (snd (snd c')) c q /\ at_ 0 = Runs q /\
       forall j, j < length (snd (snd c')) ->

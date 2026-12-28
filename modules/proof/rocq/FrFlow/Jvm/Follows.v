@@ -491,12 +491,16 @@ Definition thread_ok (past : history) (e : running) : Prop :=
 
 (** What holds of the threads and the history of every configuration a run reaches. *)
 Record kept (threads : list running) (past : history) : Prop := {
-  stacked : stacks past;
+  stacked_all : forall p more, past = p ++ more -> stacks p;
   known : forall t e, In (t, e) past -> In t (map thread_id threads);
   unbegun : forall c, length (begun past) <= c -> own c past = [];
   threads_ok : Forall (thread_ok past) threads;
   all_follow : forall c, c < length (begun past) ->
     exists q st, begun_as past c q /\ steps (Runs q) (own c past) st }.
+
+(** The calls the threads are in are as `stacks` says, after the whole history. *)
+Lemma stacked (threads : list running) (past : history) : kept threads past -> stacks past.
+Proof. intros K. apply (stacked_all _ _ K past []). symmetry. apply app_nil_r. Qed.
 
 (** An event of another thread, which is nothing to the calls a thread is in, leaves the thread as the history
     says. *)
@@ -541,7 +545,7 @@ Lemma quiet_keeps (before after : list running) (t : tid) (p : program res) (e' 
   kept (before ++ Running t p :: after) past -> thread_id e' = t -> thread_ok past e' ->
   kept (before ++ e' :: after) past.
 Proof.
-  intros [St Kn Un Th Fo] Id Ok. split; try assumption.
+  intros [Sa Kn Un Th Fo] Id Ok. split; try assumption.
   - intros u e H. specialize (Kn u e H). rewrite map_app in *. cbn in *. rewrite Id. exact Kn.
   - apply Forall_app in Th. destruct Th as [Tb Ta]. inversion Ta; subst.
     apply Forall_app. split; [assumption | constructor; assumption].
@@ -564,11 +568,13 @@ Lemma event_keeps (before after : list running) (t : tid) (p : program res) (e' 
      exists q st, begun_as (past ++ [(t, e)]) c q /\ steps (Runs q) (own c (past ++ [(t, e)])) st) ->
   kept (before ++ e' :: after ++ new) (past ++ [(t, e)]).
 Proof.
-  intros [St Kn Un Th Fo] N Id He St' Ok New Aff.
+  intros K N Id He St' Ok New Aff. pose proof (stacked _ _ K) as St. destruct K as [Sa Kn Un Th Fo].
   assert (length (begun past) <= length (begun (past ++ [(t, e)]))) as Grows.
   { rewrite begun_app, length_app. lia. }
   split.
-  - exact St'.
+  - intros pre more H. destruct more as [| x more] using rev_ind.
+    + rewrite app_nil_r in H. subst pre. exact St'.
+    + rewrite app_assoc in H. apply app_inj_tail in H. destruct H as [H _]. exact (Sa pre more H).
   - intros u e0 H. rewrite !map_app. cbn. rewrite Id, map_app. apply in_app_or in H.
     destruct H as [H | [H | []]].
     + specialize (Kn u e0 H). rewrite map_app in Kn. cbn in Kn.
@@ -928,7 +934,7 @@ Qed.
 Lemma kept_start (l : list running) : (forall t p, In (Running t p) l -> pending p []) -> kept l [].
 Proof.
   intros H. split.
-  - apply stacks_start.
+  - intros p more E. symmetry in E. apply app_eq_nil in E. destruct E as [-> _]. apply stacks_start.
   - intros t e [].
   - intros c _. reflexivity.
   - apply Forall_forall. intros [t p | t r] Hin; cbn; [| reflexivity].
@@ -954,15 +960,16 @@ Proof.
   apply (run_keeps (l, (σ, [])) c' R Apart). cbn. apply kept_start. exact Start.
 Qed.
 
-(** In every such run the calls the threads are in are as `stacks` says. *)
+(** In every such run the calls the threads are in are as `stacks` says, after each part of the history from
+    its start. *)
 Theorem calls_stacked (l : list running) (σ : states I) (c' : config (recording traced I)) :
   (forall t p, In (Running t p) l -> pending p []) ->
   reaches (recording traced I) (l, (σ, [])) c' ->
   (forall c, reaches (recording traced I) (l, (σ, [])) c -> reaches (recording traced I) c c' ->
      NoDup (map thread_id (fst c))) ->
-  stacks (snd (snd c')).
+  forall p more, snd (snd c') = p ++ more -> stacks p.
 Proof.
-  intros Start R Apart. apply (stacked (fst c')).
+  intros Start R Apart. apply (stacked_all (fst c')).
   apply (run_keeps (l, (σ, [])) c' R Apart). cbn. apply kept_start. exact Start.
 Qed.
 
