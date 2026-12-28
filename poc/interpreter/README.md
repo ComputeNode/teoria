@@ -1252,12 +1252,12 @@ a function from an interpreter to a result. There are two reasons.
 | `tracing` | `Jvm/Tracing.v`: made of any interpreter, as here |
 | `Same.v` | `Jvm/Same.v`: the same two theorems, of the library's machine |
 | `ends` | `Rules/Total.v` (`ends`, `total`), of the plain interpreter only |
-| `Laws.v` | `Jvm/Laws.v`: the same law, of the library's machine. The ten laws of `Code/Conforms.v` are proven of runs with `tracing`, of generated code (`Bridge/Generated.v`) |
+| `Laws.v` | `Jvm/Laws.v`: the same law, of the library's machine. The ten laws of `Code/Conforms.v` are proven of every run of the machine that records its calls (`Bridge/Conformance.v`, `Bridge/Generated.v`) |
 
 The library's machine now has the shape of this one: thread start and thread end are operations, so the machine
-reads and changes no state itself. The library has no second machine: `Bridge/Observed.v` runs this one with
-`tracing`, and `Bridge/` proves that what such a run does meets the laws of `Code/Conforms.v`. In that proof a
-thread is read as the calls it is in (`Bridge/Frames.v`, `Bridge/Steps.v`); that reading is not run.
+reads and changes no state itself. The library has no second machine: `Bridge/` proves that the history of every run
+of this one, recording its calls, meets the laws of `Code/Conforms.v` (`Bridge/Conformance.v`), from the law
+of calls of `Jvm/Follows.v`.
 
 ## 12. What to decide next
 

@@ -4,12 +4,12 @@
 the library in another form: the machine **A** of section 1 runs with an interpreter (`Jvm/Machine.v`), the
 tracing interpreter made of any interpreter records operations and the beginning and end of calls
 (`Jvm/Tracing.v`), and the two have the same runs (`Jvm/Same.v`). `docs/SEMANTICS.md`, section 1.4, describes
-it. Steps 2 and 3 of section 5 are done too, in this form: the machine **B** is removed; `Bridge/Observed.v` is
-a function that runs **A** with the tracing interpreter and writes each turn as an event, `Bridge/Runs.v` proves
-that it takes only steps of **A**, and `machine_conforms` is proven of its events (`Bridge/Executed.v`,
-`Bridge/Generated.v`). `Bridge/`'s proof of the laws remains, as section 5 says of step 3: in it a thread is
-read as the calls it is in (`Frames.v`, `Steps.v`), which is not run. D2 is not done. The sections below
-describe the library as it was before these steps. The sizes are line counts of the files as they were, and
+it. Steps 2 and 3 of section 5 are done too, and D1 with them: the machine **B** is removed, and
+`machine_conforms` is proven of every run of **A** (`Bridge/Conformance.v`), from a law of calls proven of
+**A** itself (`Jvm/Follows.v`). The events are a function of the history **A** records (`Bridge/Events.v`), and
+the checks are a function of that history (`Bridge/Asked.v`). A function that takes steps of **A** one after
+another remains, to run programs in tests (`Bridge/Runner.v`); no theorem rests on it. D2 is not done. The
+sections below describe the library as it was before these steps. The sizes are line counts of the files as they were, and
 every estimate of work is an estimate.
 
 `docs/SEMANTICS.md` describes the library as it is. This document uses its words: **code**, **statement**,

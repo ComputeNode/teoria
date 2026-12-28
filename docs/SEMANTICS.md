@@ -413,40 +413,129 @@ the start: the threads' programs have no mark, no two threads are the same threa
 (`was_started σ u`: the state `σ` has the thread `u`, started or ended). `s_wrong (fst (snd c')) = None` says
 the state the run comes to has not gone wrong; a state that has gone wrong may be any state.
 
-This is the law `follows` of `Code/Conforms.v`, said of the machine's own history. The laws of
-`Code/Conforms.v` are not yet proven from it: today they are proven another way, below.
+This is the law `follows` of `Code/Conforms.v`, said of the machine's own history. `Follows.calls_follow_at`
+says the same thing by thing: each call recorded has a stage before each thing the history has (`at_ j`), and
+what the thing at the place `j` is to the call takes it from `at_ j` to `at_ (S j)`.
 
-The laws of `Code/Conforms.v` (`docs/EXECUTIONS.md`) are proven of runs with the tracing interpreter, of generated
-code (`Bridge/Generated.v`):
+The laws of `Code/Conforms.v` (`docs/EXECUTIONS.md`) are proven from it, of every run of the machine
+(`Bridge/Conformance.v`):
 
 ```coq
-Theorem generated_conforms (order : nat -> nat) (fuel : nat) (main : sym) v es R' :
-  no_variable_modules T = true ->
-  execute T known of_label order fuel main = (v, es, R') -> runs T known (history_of es).
+Definition machine : interpreter code obj := recording traced (plain (Conforms.run known) named).
+
+Theorem machine_conforms (l : list running) (c' : config (machine known named)) :
+  (forall t p, In (Running t p) l -> pending p []) ->
+  NoDup (map thread_id l) -> (forall th, In th l -> was_started σ0 (thread_id th)) ->
+  reaches (machine known named) (l, (σ0, [])) c' -> s_wrong (fst (snd c')) = None ->
+  asked T known σ0 (snd (snd c')) = true ->
+  runs T known (H T known σ0 (snd (snd c'))).
 ```
 
-- `T` is the table of the code, and `known` what is known of its classes with the functions generated for the
-  code (the theorem's premise, not shown: `Naming.bodies known = Anf.bodies T u`). `of_label` is the library
-  (section 1.4).
-- `execute` (`Bridge/Observed.v`) runs the machine with `tracing (plain (run known) of_label)` from the method
-  `main`: at most `fuel` turns, the thread that takes each turn chosen by `order`. A turn of a thread is its
-  steps up to the first that is an event of an execution: a call of a method, of a function or by a label, an
-  operation on an object of the code, or the mark of such a call's end. It gives how the run ended (`v`), the
-  events in order (`es`), and the names the events give to values (`R'`).
+- `T` is the table of the code, and `known` what is known of its classes with its functions. `named` is the
+  library: the program of a call named by its label (section 1.4). `σ0` is the state the run begins in, `l` its
+  threads, and `c'` any configuration the machine reaches: the threads, the state and the history.
+- `machine known named` (`Bridge/Sound.v`) is the one machine with the plain interpreter of the code and the
+  library, recording the calls an execution has. `traced f arg` (`Bridge/Events.v`) is false of two calls,
+  which are part of the call that makes them and have no event: a class's initialiser (`Init`), and an
+  argument passed by name that is evaluated where it stands (`Thunk` called with no arguments).
+- `runs T known h` (`Code/Conforms.v`) says the history `h : Z -> Event` is an execution of the code: it meets
+  the ten laws, under some naming of its values.
+- `H T known σ0 h` (`Bridge/Follow.v`) is the machine's history `h` written as such a history: the event at the
+  moment `w` is the event of the thing at the place `w` of `h`. Nothing happens (`Event_Stutter`) before the
+  history, after it, and where the thing is no event of an execution. So a moment of the execution is a place
+  of the machine's history.
+- `asked T known σ0 h` (`Bridge/Asked.v`) is a truth value computed from the history. It is described below.
+
+The event of one thing of the history (`Bridge/Events.v`), done by the thread `t` after the history `h`:
+
+```coq
+Definition event_at (R : list (Z * val)) (h : mhistory) (t : tid) (e : mevent) : Event :=
+  let a := name_of R (VTid t) in
+  let i := around h t in
+  match e with
+  | Began _ f arg =>
+      match shown f arg with
+      | Some (m, vs, _) => Event_Invoke a (Some i) (Invocation_mk m (map (name_of R) vs))
+      | None => Event_Stutter
+      end
+  | BeganLabelled _ label args => Event_Invoke a (Some i) (Invocation_mk label (map (name_of R) args))
+  | Tracing.Returned c r => Event_Respond a (moment h c) (response R r) []
+  | Performed o x => op_said a i (class_in (h ++ [(t, e)])) R o x
+  end.
+```
+
+- `mhistory` and `mevent` are the machine's history and its events, over Scala's closures and data.
+- `R` is the references the events give to the values they name (`refs h`: one for each object, function and
+  thread, in the order the history names them), and `name_of R v` is how an event writes the value `v`: itself
+  where it is a number, a truth value or a text, else its reference.
+- `around h t` is the moment the innermost call the thread `t` is in was made at, or -1 where it is in none.
+  `moment h c` is the moment the call numbered `c` was made at: the place of its beginning in `h`.
+- `shown f arg` is a call of a closure as an execution shows it: its label, the values it shows, and what it
+  runs. A method shows the object it is called on and its arguments, under the method's label; a function
+  shows itself and its arguments, under the label of the method a function is applied by.
+- `response R r` is a result as an event writes it: returned, or threw.
+- `op_said a i cls R o x` is the event of an operation on an object of the code: an object made, a field read,
+  marked or written, a name entered. `cls` gives the class of the object at each place, and `class_in h` is
+  that class as the history has it: the one the object began with, or the one it was made with. Any other
+  operation is no event.
+
+What is asked of the history (`asked`) is asked of each thing it has, after those before it:
+
+- A call begun is one an execution has (`shown` gives it a label), and it runs what the laws of calls say a call
+  of its label on its values runs, with arguments of its parameters' types (`Checks.agreed`).
+- A call that ends inside a call of the code gives a result of the type its label says.
+- An operation performed inside a call of the code is one on an object of the code; a variable is made with its
+  one field, and read and written there; what is read of a field is of the field's class.
+- An operation on an object that only the code touches is inside a call of the code.
+- Each object an event names was made, with the class it is named with.
+
+The theorem takes these of the code and of the library (`Bridge/Generated.v` proves them of generated code):
+
+- no function of the code and no definition of the library performs the mark of a call's end;
+- a method called on a function the code wrote, taken as an object, runs the function (section 6.2);
+- a method taken as what a thread runs (`Bound s on`) runs the method on the object;
+- a function runs the same on what it is called with as on the list of its arguments;
+- the state the run begins in has no variable.
+
+How it is proven:
+
+1. `Follows.calls_follow_at` gives each call the history begins its stages. `Follow.call_follows` shows that
+   the call made at the moment of its beginning follows the program of its closure, as `Conforms.follows`
+   says: an event of the call's own takes it to its next stage, and any other event leaves it.
+2. The laws of calls (`run_method_calls`, `run_module_calls`, `run_function_calls`, `run_value_calls`,
+   `run_constructor_calls`, `run_never_atomic`) follow, with what is asked of a call begun. The law of
+   responses (`run_answered_once`) follows from `traced_calls_answered_once`.
+3. The laws of objects are proven from what each step of the machine leaves of the heap, by an induction over
+   the runs of the plain interpreter (`Threads.plain_run_ind`): an object is made where none was
+   (`Sound.run_sound`, for `run_made_once`), and each read of a variable gave what the history last put there
+   (`Held.run_held`, for `run_variables_hold`). `run_fields_private` follows from what is asked of an operation.
+
+For generated code, from where a program starts (`Bridge/Generated.v`):
+
+```coq
+Theorem generated_conforms (main : sym) (c' : config (machine known of_label)) :
+  no_variable_modules T = true ->
+  reaches (machine known of_label) (start T known of_label main) c' ->
+  s_wrong (fst (snd c')) = None ->
+  asked T known (state0 T (Method main)) (snd (snd c')) = true ->
+  runs T known (H T known (state0 T (Method main)) (snd (snd c'))).
+```
+
+- `known` has the functions generated for the code (the theorem's premise, not shown:
+  `Naming.bodies known = Anf.bodies T u`). `of_label` is the library of `Scala/Library.v`.
+- `start T known of_label main` (`Bridge/Runner.v`) is where a program starts: one thread, which calls the
+  method `main` on its object and then ends, in the state `state0 T (Method main)`, with no history.
+  `state0` (`Scala/Run.v`) has the first thread, started, and each object of the code with state at its place.
 - `no_variable_modules T` says no object of the code with state is of a class named as a variable's is. It is
   decided by computing over the table.
-- `runs T known h` (`Code/Conforms.v`) says the history `h` is an execution of the code: it meets the ten laws.
-  `history_of es` is the events `es` as a history.
 
-`execute` takes a turn only where an execution has a step (`Bridge/Checks.v`): a turn that fails a check stops
-the run, and the events up to there are an execution all the same. The theorem does not say a run of real code
-passes every check; the Ox client programs are run to see that they do (`OxRunSuite`).
-
-`execute` is a function written to follow the machine, and `Bridge/Runs.v` proves that it does
-(`execute_runs`): the threads and the state a run of `execute` comes to are ones the machine reaches
-(`reaches (tracing (plain (run known) of_label))`, section 1.5) from the first thread in the state a program
-starts in, with an empty history. Not proven: that the events `es` can be computed from the history the
-tracing interpreter keeps. `execute` writes each event as it takes the turn.
+The theorem does not say that a run of real code passes what is asked, nor that it does not go wrong. That is
+checked run by run. `Bridge/Runner.v` has a function that takes steps of the machine one after another
+(`execute`: at most `fuel` turns, the thread of each turn chosen by `order`), and proves that it takes only
+steps of the machine (`execute_reaches`). The Ox client programs are run with it under four orders, and for
+each run Rocq computes that every thread ended, that the first gave what the JVM gave, that the state has not
+gone wrong and that the history passes `asked` (`OxRunSuite`). The runner is used for these tests only: no
+theorem rests on it.
 
 ### 1.5 Steps
 
@@ -908,7 +997,9 @@ Definition run (c : code) (arg : val) : program res :=
   each closure. The compiler generates it as `Anf.bodies T u`, where `u : Anf.functions` is the table of the
   code's functions (its methods, initialisers, lazy values, lambdas and thunks, each with its name).
 - `Anf.bodies T u (Method s)` finds the function the object's class has for the method `s` and runs
-  `Anf.enter` of it with the object as `this` (`Anf.member`, `Anf.on_object`).
+  `Anf.enter` of it with the object as `this` (`Anf.member`, `Anf.on_object`). Where the object is a function
+  the code wrote, the call runs the function (`Anf.closure`): it is the one call it is on the JVM, and an
+  execution has one event for it.
 - `stuck_call why` is `Chaos` for a call.
 
 A function's program ends with an `outcome`; a call gives a `res`. `leave` turns the first into the second at
@@ -1556,13 +1647,14 @@ own directory and of the directories before it. There are two exceptions, both i
 
 | file | what it has |
 |---|---|
-| `Observed.v` | `execute`: the machine with the tracing interpreter, run a turn at a time, each turn written as an event |
-| `Runs.v` | every turn of `execute` is steps of the machine (`execute_runs`) |
-| `Checks.v` | what a turn must pass for an execution to have its step |
-| `Frames.v`, `Steps.v` | a thread read as the calls it is in, and the three steps such a thread has; used only in the proof |
-| `Woven.v`, `Turns.v` | each turn of `execute` is one such step, with the same event |
-| `Kept.v`, `Stages.v`, `Heap.v`, `Names.v`, `Bridge.v` | the ten laws, of any sequence of such steps |
-| `Executed.v`, `Generated.v` | `machine_conforms`, and `generated_conforms` for generated code |
+| `Names.v` | the references a history gives to its values, and the naming they are |
+| `Checks.v` | what the laws of calls say a call of a label on its values runs (`agreed`), as a check |
+| `Events.v` | a history of the machine written as the events of an execution, one at each place |
+| `Asked.v` | what is asked of a history (`asked`) |
+| `Objects.v`, `Sound.v`, `Held.v` | what every history has of objects and of variables, from the machine's steps |
+| `Follow.v` | each call follows its program (`call_follows`), and the ten laws of the history |
+| `Conformance.v`, `Generated.v` | `machine_conforms`, and `generated_conforms` for generated code |
+| `Runner.v` | steps of the machine taken one after another (`execute`), to run programs in tests |
 
 `Base.v` is what generated files are written with. `Executions.v` is generated from a model's vocabulary.
 

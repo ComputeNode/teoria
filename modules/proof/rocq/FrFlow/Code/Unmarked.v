@@ -191,16 +191,28 @@ Lemma on_object_unmarked (T : table) (on : val) (args : list val) (s : Anf.func)
 Proof. unfold Anf.on_object, Prims.captured; unmarked. Qed.
 #[export] Hint Resolve on_object_unmarked : unmarked.
 
+(** A function made where it is written runs a program with no mark. *)
+Lemma closure_unmarked (T : table) (u : Anf.functions) (c : code) (f : val -> program res) (arg : val) :
+  Anf.closure T u c = Some f -> pending (f arg) [].
+Proof. unfold Anf.closure, option_map; each_found; unmarked. Qed.
+
 (** A member of an object, called, has no mark. *)
 Lemma member_unmarked (T : table) (u : Anf.functions) (s : sym) (on : val) (args : list val) :
   pending (Anf.member T u s on args) [].
-Proof. unfold Anf.member; unmarked. Qed.
+Proof.
+  unfold Anf.member. destruct on.
+  6: { destruct (Anf.closure T u c) as [f |] eqn:B; [exact (closure_unmarked T u c f _ B) | unmarked]. }
+  all: unmarked.
+Qed.
 #[export] Hint Resolve member_unmarked : unmarked.
 
 (** A function of the code runs a program with no mark. *)
 Theorem code_unmarked (T : table) (u : Anf.functions) (c : code) (f : val -> program res) (arg : val) :
   Anf.bodies T u c = Some f -> pending (f arg) [].
-Proof. unfold Anf.bodies, option_map; each_found; unmarked. Qed.
+Proof.
+  destruct c; cbn [Anf.bodies]; try (exact (closure_unmarked T u _ f arg));
+    unfold option_map; each_found; unmarked.
+Qed.
 
 (** ** The interpreter of generated code *)
 

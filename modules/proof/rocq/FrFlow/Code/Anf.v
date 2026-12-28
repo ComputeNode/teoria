@@ -339,12 +339,32 @@ Strategy 1 [run enter].
 Definition on_object (T : table) (on : val) (args : list val) (s : func) : program (outcome val) :=
   sc <~ Prims.captured T on ;; enter T (Some on) sc args s.
 
+(** What a function made where it is written runs: the function of its definition, begun with the variables
+    in scope where it was made. *)
+Definition closure (T : table) (u : functions) (c : code) : option (val -> program res) :=
+  match c with
+  | Fn d sc _ =>
+      match body_of d with
+      | Some (Ident s) => option_map (fun b arg =>
+          leave (key (def_sym d)) (enter T None sc (match arg with VList vs => vs | _ => [] end) b))
+          (fn_lambda u s)
+      | _ => None
+      end
+  | Thunk (Ident s) sc => option_map (fun b _ => leave "" (enter T None sc [] b)) (fn_thunk u s)
+  | _ => None
+  end.
+
 (** A member of an object, called. A method is the function of the definition the object's class has for it.
-    A value of the class is read; one computed once is computed by its function the first time. A closure used
-    as an object with one method is called. Where the code has no function for it, anything may happen. *)
+    A value of the class is read; one computed once is computed by its function the first time. A function
+    used as an object with one method is applied: the call runs the function, as the one call it is on the
+    JVM. Where the code has no function for it, anything may happen. *)
 Definition member (T : table) (u : functions) (s : sym) (on : val) (args : list val) : program res :=
   match on with
-  | VCode f => Call f (VList args) (fun r => Done r)
+  | VCode f =>
+      match closure T u f with
+      | Some p => p (VList args)
+      | None => stuck_call "a call of what the code has no function for"
+      end
   | _ =>
       match class_of_object on with
       | Some cls =>
@@ -386,13 +406,5 @@ Definition bodies (T : table) (u : functions) (c : code) : option (val -> progra
       | VList (this :: args) => leave "" (on_object T this args b)
       | _ => stuck_call "an initialiser called on no object"
       end) (fn_init u cls)
-  | Fn d sc _ =>
-      match body_of d with
-      | Some (Ident s) => option_map (fun b arg =>
-          leave (key (def_sym d)) (enter T None sc (match arg with VList vs => vs | _ => [] end) b))
-          (fn_lambda u s)
-      | _ => None
-      end
-  | Thunk (Ident s) sc => option_map (fun b _ => leave "" (enter T None sc [] b)) (fn_thunk u s)
-  | _ => None
+  | Fn _ _ _ | Thunk _ _ => closure T u c
   end.

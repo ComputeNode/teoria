@@ -72,7 +72,10 @@ Section Entry.
   Lemma enter_function (d : tree) (sc : scope) g (args : list val) s b :
     body_of d = Some (Ident s) -> Anf.fn_lambda u s = Some b ->
     Conforms.run known (Fn d sc g) (VList args) = and_then (Anf.enter T None sc args b) (left (key (def_sym d))).
-  Proof. intros Hbody Hfn. unfold Conforms.run. rewrite coded. cbn [Anf.bodies]. rewrite Hbody, Hfn. reflexivity. Qed.
+  Proof.
+    intros Hbody Hfn. unfold Conforms.run. rewrite coded. cbn [Anf.bodies Anf.closure]. rewrite Hbody, Hfn.
+    reflexivity.
+  Qed.
 
   (** A class's initialiser called on an object: its function on the object (`Anf.on_object`). *)
   Lemma enter_init_on (cls : string) (this : val) (args : list val) b :
@@ -93,6 +96,8 @@ Section Entry.
   Lemma enter_thunk (s : sym) (sc : scope) (arg : val) b :
     Anf.fn_thunk u s = Some b ->
     Conforms.run known (Thunk (Ident s) sc) arg = and_then (Anf.enter T None sc [] b) (left "").
-  Proof. intros Hfn. unfold Conforms.run. rewrite coded. cbn [Anf.bodies]. rewrite Hfn. reflexivity. Qed.
+  Proof.
+    intros Hfn. unfold Conforms.run. rewrite coded. cbn [Anf.bodies Anf.closure]. rewrite Hfn. reflexivity.
+  Qed.
 
 End Entry.

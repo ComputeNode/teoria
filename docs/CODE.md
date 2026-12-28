@@ -177,7 +177,7 @@ A call is the program operation `Call c arg`, where `c` is a closure:
 
 | Closure | What it runs (`Anf.bodies`) |
 |---|---|
-| `Method s`, on an object and arguments | `Anf.member`: the statement of the definition that the object's class has for `s` (`Table.impl`: the nearest definition that is `s` or overrides it). A member that is a value is read; one that is a `lazy val` is computed by its statement the first time. A function value used as an object with one method is called. |
+| `Method s`, on an object and arguments | `Anf.member`: the statement of the definition that the object's class has for `s` (`Table.impl`: the nearest definition that is `s` or overrides it). A member that is a value is read; one that is a `lazy val` is computed by its statement the first time. A function value used as an object with one method is applied: the call runs the function. |
 | `Bound s on` | the same, with no arguments: what a thread made from an object runs |
 | `Init cls`, on an object and arguments | the statement of the initialiser of `cls` |
 | `Fn d sc []` | the lambda's function, with the captured scope `sc` |
@@ -269,13 +269,14 @@ functions` (`FrFlow/Code/Conforms.v`). Every statement of a model about the code
    class, a function, a constructor, a member that is a value), that an object is made once and a call
    answered once, what a variable touched by one thread holds, and that only calls of the code touch the
    objects of the code (`fields_private`, 9.1).
-4. `FrFlow/Bridge/Observed.v` runs the machine (`FrFlow/Jvm/Machine.v`) with the tracing interpreter
-   (`FrFlow/Jvm/Tracing.v`), a thread a turn, and writes each turn as an event. `generated_conforms`
-   (`FrFlow/Bridge/Generated.v`) proves that the events of any such run of generated code, for any table, order
-   of turns and length, satisfy `Conforms.runs`. The proof uses the axioms `classic` and
-   `constructive_definite_description`.
-5. A turn is taken only where an execution of the code has a step, and the run stops otherwise
-   (`FrFlow/Bridge/Checks.v`).
+4. The machine (`FrFlow/Jvm/Machine.v`) with the plain interpreter records the calls an execution has
+   (`FrFlow/Jvm/Tracing.v`, `FrFlow/Bridge/Sound.v`), and its history is written as the events of an execution,
+   one at each place (`FrFlow/Bridge/Events.v`). `generated_conforms` (`FrFlow/Bridge/Generated.v`) proves that
+   the history of every run of generated code that has not gone wrong and passes what is asked of it
+   (`FrFlow/Bridge/Asked.v`) satisfies `Conforms.runs`: for any table and any order of the threads' steps. The
+   proof uses the axioms `classic`, `constructive_definite_description` and `functional_extensionality_dep`.
+5. What is asked of a history is computed from it. A run is checked by running it (`FrFlow/Bridge/Runner.v`) and
+   computing the check; the theorem is not about the runner.
 
 ### 9.1 What only the code touches
 
@@ -291,8 +292,8 @@ Basis: the JVM gives access to a private field only to the class that declares i
 compiles each field as private, with methods to read and write it. A variable captured by a function is a
 private reference of the code written where it is declared.
 
-1. The run checks the rule at each operation and at each call it keeps as the code's
-   (`Frames.op_inside`, `Checks.coded`). `machine_conforms` proves the rule of every run.
+1. What is asked of a history has the rule at each operation and at each call of a closure
+   (`Asked.op_inside`, `Checks.coded`). `machine_conforms` proves the rule of every run whose history passes.
 2. A call of a method declared in a trait, on a Scala `object`, does not name the object. The label then does
    not say whether the call is on an object of the code. Such a call counts as a call of the code if some
    object alone of its class in the code has the method. The rule therefore does not exclude that code outside

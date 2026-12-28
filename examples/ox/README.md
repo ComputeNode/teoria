@@ -503,10 +503,11 @@ is an object like any other. A handler for every `Throwable` takes whatever is t
   that is run against the JVM: that machine stops at a racing step, and that it never stops so on these fields
   would follow, but is not written out as a theorem.
 - The link to the JVM is a theorem and a test. The theorem (`FrFlow/Bridge/Generated.v`, `generated_conforms`):
-  the events written out of a run of the machine with the tracing interpreter (`FrFlow/Bridge/Observed.v`) are an
-  execution in the model's sense, for any generated code and any order of the threads' turns; the run stops where
-  a step would not be one an execution has. The test: 31 programs written against Ox, and 21 against Scala's
-  library, are run so and give what they give on the JVM, none stopping (`rocq/Ox/README.md`). Not proven: that the machine does what the
+  the history of every run of the machine that has not gone wrong and passes what is asked of it
+  (`FrFlow/Bridge/Asked.v`), written as events (`FrFlow/Bridge/Events.v`), is an execution in the model's sense,
+  for any generated code and any order of the threads' steps. The test: 31 programs written against Ox, and 21
+  against Scala's library, are run on the machine and give what they give on the JVM; each run has not gone
+  wrong and passes what is asked (`rocq/Ox/README.md`). Not proven: that the machine does what the
   JVM does; and the runs are over the whole of Ox, where the model's statements are of the files it reads with
   the rest of Ox outside them. What the model assumes of the JDK is not derived from the library the machine
   runs for it; it rests on the JDK's documentation.

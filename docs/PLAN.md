@@ -191,7 +191,7 @@ build it for the classes a proof reaches, not for the whole jar.
 **E2. The cost of stepping.** D2 removes stepping through callees. Stepping through one long function stays
 quadratic; no fix is proposed yet.
 
-## Part F. Claims about events, on the same machine as triples (proposed; no decision was asked for)
+## Part F. Claims about events, on the same machine as triples
 
 Today the rules for events (`meets`, `leads`) are proven from a definition of an execution as a history that
 meets laws (`Code/Conforms.v`). No theorem relates that definition to the machine the triples are about.
@@ -201,8 +201,8 @@ meets laws (`Code/Conforms.v`). No theorem relates that definition to the machin
 field read or written), and the events so far are part of the state. This is step 1 of `docs/ONE-MACHINE.md`.
 
 - Status: done in another form. The machine takes an interpreter; the tracing interpreter made of any
-  interpreter keeps the history (`Jvm/Tracing.v`). The laws of `Code/Conforms.v` are proven of a run with it, of
-  generated code (`Bridge/Generated.v`); `docs/SEMANTICS.md`, section 1.4.
+  interpreter keeps the history (`Jvm/Tracing.v`). The laws of `Code/Conforms.v` are proven of every run with
+  it (`Bridge/Conformance.v`), and of generated code (`Bridge/Generated.v`); `docs/SEMANTICS.md`, section 1.4.
 
 **F2. One rule of `Meets.v`, derived from the partial judgment.** With the events in the state, "what a call
 did" is "what it added to the events": a postcondition. What holds at every event, also of a call that does
@@ -216,28 +216,32 @@ not end, is an invariant. Try one rule (*not checked*).
   of threads, with one premise: no two threads are the same thread. `Jvm/Threads.v` proves that premise of the
   plain interpreter, of a run that has not gone wrong (`plain_calls_follow`). The two files are 1,298 lines and
   use no axiom but functional extensionality.
-- The re-base of `Bridge/` on that law, in progress. The theorem aimed at: for every run of the machine with
-  `recording traced (plain (run known) of_label)` that has not gone wrong and whose values are of the types the
-  code says, the events of its history are an execution of the code (`Conforms.runs`). No function runs the
-  machine in the statement. The steps:
+- The re-base of `Bridge/` on that law is done. The theorem (`Conformance.machine_conforms`): for every run
+  of the machine with `recording traced (plain (run known) named)` that has not gone wrong and whose history
+  passes what is asked of it, the events of its history are an execution of the code (`Conforms.runs`). No
+  function runs the machine in the statement or in the proof.
 
   | step | file | state |
   |---|---|---|
   | The tracing interpreter records the calls it is told to (`recording traced I`); the two laws of `Jvm/` hold for any choice | `Jvm/Tracing.v`, `Laws.v`, `Follows.v`, `Threads.v` | done |
   | The law of every call, event by event, with what holds of the calls a thread is in | `Jvm/Follows.v` (`calls_follow_at`, `stacks`) | done |
-  | The events of a history, as a function: one event for each thing the history has, so a moment is a place in the history | `Bridge/Events.v` | definitions done, not used yet |
-  | What is asked of a run, as a check of its history: arguments and results of the types the code says, each object named is one made with that class, a call of the code performs only operations on objects | `Bridge/Asked.v` | the check is defined; nothing is proven from it yet |
-  | What an operation leaves of the heap, from `opstep` | `Bridge/Objects.v` | done (`opstep_effect`) |
-  | `Conforms.follows` of every recorded call of the code, from `calls_follow_at`; then the laws of calls | new | not started |
-  | The laws of objects: made once, what a variable holds, what only the code touches | new | not started |
-  | The theorem; generated code meets its premises; the client programs are run by a function proven to take steps of the machine | `Bridge/Generated.v`, the runner | not started |
-  | Delete `Observed.v` (as it is), `Woven.v`, `Turns.v`, `Frames.v`, `Steps.v`, `Stages.v`, `Kept.v`, `Bridge.v`, `Executed.v` | | not started |
+  | The events of a history, as a function: one event for each thing the history has, so a moment is a place in the history | `Bridge/Events.v` | done |
+  | What is asked of a run, as a check of its history | `Bridge/Asked.v` | done |
+  | What every history has of objects and of variables, from the machine's steps | `Bridge/Objects.v`, `Sound.v`, `Held.v` | done |
+  | `Conforms.follows` of every recorded call of the code, from `calls_follow_at`; then the ten laws | `Bridge/Follow.v` | done |
+  | The theorem; generated code meets its premises | `Bridge/Conformance.v`, `Generated.v` | done |
+  | The client programs are run by a function proven to take steps of the machine, and each run is checked | `Bridge/Runner.v`, `OxRunSuite` | done |
+  | `Observed.v`, `Runs.v`, `Woven.v`, `Turns.v`, `Frames.v`, `Steps.v`, `Stages.v`, `Kept.v`, `Bridge.v`, `Executed.v`, `Heap.v` | | deleted |
 
-- One change to the meaning of code comes with the last steps: a method called on a function taken as an
-  object (`f.apply(x)`) runs the function's body as that call. Today it makes a second call of the machine
-  (`Anf.member`), which an execution has no event for.
-- A function that runs the machine stays, for the tests that compare the machine with the JVM. It will no
-  longer be part of the proof of the laws.
+- Sizes. `Bridge/` was 4,559 lines and is 3,832. `Jvm/Follows.v` and `Jvm/Threads.v`, which the new proof
+  rests on, are 1,336 lines. So the proof is not shorter. What changed: the laws are proven of the machine's
+  own runs, and the function that runs programs is outside the proof.
+- One change to the meaning of code came with it: a method called on a function the code wrote, taken as an
+  object (`f.apply(x)`), runs the function's body as that call (`Anf.closure`, `Anf.member`). Before, it made
+  a second call of the machine, which an execution has no event for.
+- Not done: the rules of `Meets.v` are still proven from `Code/Conforms.v` and are not restated over the
+  machine. `machine_conforms` connects the two: what `Meets.v` proves of every execution of the code holds of
+  every run of the machine that passes.
 
 **F3. Decide on the rest of `Meets.v`, and on `Live.v`.** Claims that something happens in time, among other
 threads, fit neither judgment of Part D. They keep rules of their own, proven on the machine's runs.
@@ -250,7 +254,7 @@ threads, fit neither judgment of Part D. They keep rules of their own, proven on
 4. D1, D2, D3, D4, then D5.
 5. C4, C5, C6, B5.
 6. E1, E2, once D4 shows what a larger proof costs.
-7. F2, F3, if Part F is agreed. F1 is done.
+7. F3. F1 and F2 are done.
 
 ## Decisions open
 
@@ -260,4 +264,4 @@ threads, fit neither judgment of Part D. They keep rules of their own, proven on
   is what the initialiser of `oxThreadFactory` does: it reads `customThreadFactory`, a `var` that
   `setOxThreadFactory` writes with no lock. The model does not read that file. Where the whole of Ox is read,
   `Ox/Tree/Memory.v` lists that variable as assumed to be set before the first scope is opened.
-- Part F: no decision yet.
+- F3: not decided.
