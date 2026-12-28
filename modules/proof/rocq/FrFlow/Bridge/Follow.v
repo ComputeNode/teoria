@@ -17,7 +17,7 @@ Require Import FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Table FrFlow.
 Require Import FrFlow.Scala.Meaning FrFlow.Scala.Library FrFlow.Scala.Run.
 Require Import FrFlow.Code.Outside FrFlow.Code.Conforms FrFlow.Code.Classes FrFlow.Rules.Walk FrFlow.Code.Witness.
 Require Import FrFlow.Bridge.Names FrFlow.Bridge.Checks FrFlow.Bridge.Events FrFlow.Bridge.Asked.
-Require Import FrFlow.Bridge.Objects FrFlow.Bridge.Sound.
+Require Import FrFlow.Bridge.Objects FrFlow.Bridge.Sound FrFlow.Bridge.Held.
 Require Import FrFlow.Rules.WalkBasics.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -1462,6 +1462,133 @@ Section Follow.
     cbn [asked_at] in A. apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [_ Ins].
     destruct (inside_code j t (Hcoded Ins Hpriv)) as (jc & tc & c & f & arg & Ec & ->).
     exists (Z.of_nat jc). split; [reflexivity | exact (began_of_code jc tc c f arg Ec)].
+  Qed.
+
+  (** ** What a variable holds *)
+
+  (** Each read of a variable gave what the history before it says the variable holds (`Held.run_held`). *)
+  Hypothesis reads_all : reads_hold σ0 h.
+
+  (** An object an operation's event names, where the operation makes none: its class is the one the history
+      had for it before the operation, and it is named. *)
+  Lemma object_named (j : nat) (t : tid) (X : Type) (o : op X) (x : X) (r : nat) :
+    nth_error h j = Some (t, Performed o x) -> makes (@Performed code obj X o x) = None ->
+    In (vref (class_in σ0 (firstn j h ++ [(t, Performed o x)]) r) r)
+       (op_vals (class_in σ0 (firstn j h ++ [(t, Performed o x)])) o x) ->
+    class_in σ0 (firstn j h ++ [(t, Performed o x)]) r = class_in σ0 (firstn j h) r /\
+    class_of_place σ0 (firstn j h) r = Some (class_in σ0 (firstn j h) r) /\
+    names N (name_of R (vref (class_in σ0 (firstn j h) r) r)) (vref (class_in σ0 (firstn j h) r) r).
+  Proof.
+    intros E Hm Hin.
+    assert (class_in σ0 (firstn j h ++ [(t, Performed o x)]) r = class_in σ0 (firstn j h) r) as Ec
+      by (unfold class_in; rewrite class_of_place_same by exact Hm; reflexivity).
+    pose proof (asked_here j t _ E) as A. cbn [asked_at] in A. apply andb_true_iff in A as [_ Pl].
+    pose proof (placed_some _ _ _ _ Pl Hin) as Hc. rewrite class_of_place_same in Hc by exact Hm.
+    rewrite Ec in Hc. split; [exact Ec | split; [exact Hc |]]. rewrite <- Ec.
+    apply named_all. apply (named_at j t _ _ E). right. exact Hin.
+  Qed.
+
+  (** The operation behind a read the execution has. *)
+  Lemma read_at (w : Z) a ins yo f y :
+    H w = Event_Read a ins yo f y ->
+    exists j t r f0 v, w = Z.of_nat j /\ nth_error h j = Some (t, Performed (ObjGet r f0) (inr v)) /\
+      a = who t /\ yo = name_of R (vref (class_in σ0 (firstn j h) r) r) /\
+      f = field_label T (class_in σ0 (firstn j h) r) f0 /\ y = name_of R v.
+  Proof.
+    intros He. destruct (happened w) as (j & t & e & -> & E); [rewrite He; discriminate |].
+    pose proof (object_named j t) as On. rewrite (H_at j t e E) in He. unfold event_at in He.
+    destruct e as [X o x | c f1 arg | c label args | c r0].
+    - destruct o; cbn in He; try discriminate He; destruct x as [e0 | v]; try discriminate He.
+      destruct (On _ _ _ r E eq_refl (or_introl eq_refl)) as (Ec & _). rewrite Ec in He.
+      injection He as <- _ <- <- <-. exists j, t, r, name, v. repeat split; auto.
+    - destruct (shown known f1 arg) as [[[m0 vs] act] |]; discriminate He.
+    - discriminate He.
+    - discriminate He.
+  Qed.
+
+  (** The operation behind a write the execution has. *)
+  Lemma write_at (w : Z) b ins yo f y :
+    H w = Event_Write b ins yo f y ->
+    exists j t r f0 v x, w = Z.of_nat j /\ nth_error h j = Some (t, Performed (ObjSet r f0 v) x) /\
+      yo = name_of R (vref (class_in σ0 (firstn j h) r) r).
+  Proof.
+    intros He. destruct (happened w) as (j & t & e & -> & E); [rewrite He; discriminate |].
+    pose proof (object_named j t) as On. rewrite (H_at j t e E) in He. unfold event_at in He.
+    destruct e as [X o x | c f1 arg | c label args | c r0].
+    - destruct o; cbn in He; try discriminate He; try (destruct x; discriminate He).
+      destruct (On _ _ _ r E eq_refl (or_introl eq_refl)) as (Ec & _). rewrite Ec in He.
+      injection He as _ _ <- _ _. exists j, t, r, name, v, x. repeat split; auto.
+    - destruct (shown known f1 arg) as [[[m0 vs] act] |]; discriminate He.
+    - discriminate He.
+    - discriminate He.
+  Qed.
+
+  (** Two objects named the same, each named, are one object of one class. *)
+  Lemma one_object (cls cls' : string) (r r' : nat) :
+    names N (name_of R (vref cls r)) (vref cls r) -> names N (name_of R (vref cls' r')) (vref cls' r') ->
+    name_of R (vref cls r) = name_of R (vref cls' r') -> cls = cls' /\ r = r'.
+  Proof. intros A B Eq. rewrite Eq in A. pose proof (names_one N _ _ _ A B) as X. injection X as -> ->. auto. Qed.
+
+  (** What a thread reads of a variable is what was last written there, or else what the variable was made
+      holding. *)
+  Theorem run_variables_hold : variables_hold N H.
+  Proof.
+    intros w a inside yo f y cls r He Hyo Hvar _ Hwrites.
+    destruct (read_at _ _ _ _ _ _ He) as (j & t & r0 & f0 & v & -> & E & -> & -> & -> & ->).
+    destruct (object_named j t _ _ _ r0 E eq_refl (or_introl eq_refl)) as (_ & Hc & Hn).
+    pose proof (names_one N _ _ _ Hn Hyo) as Eq. injection Eq as Ecls ->. rewrite Ecls in *.
+    pose proof (asked_here j t _ E) as A. cbn [asked_at] in A. apply andb_true_iff in A as [A _].
+    apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [_ Ok]. cbn in Ok. rewrite Ecls, Hvar in Ok.
+    cbn in Ok. apply andb_true_iff in Ok as [Ok _]. apply String.eqb_eq in Ok. subst f0.
+    pose proof (reads_all _ _ _ _ r var_field v cls (split_at h j _ E) eq_refl Hc Hvar) as Hh.
+    destruct (holds_last _ _ _ Hh) as (k & t2 & e2 & Hk & Hp & Later).
+    assert (k < j)%nat as Lk.
+    { assert (k < List.length (firstn j h))%nat as Lt by (apply nth_error_Some; rewrite Hk; discriminate).
+      pose proof (firstn_le_length j h). lia. }
+    apply nth_firstn_some in Hk.
+    assert (forall j' b ins' f' y', (k < j' < j)%nat ->
+              H (Z.of_nat j') <> Event_Write b ins' (name_of R (vref cls r)) f' y') as Quiet.
+    { intros j' b ins' f' y' [L1 L2] Hw.
+      destruct (write_at _ _ _ _ _ _ Hw) as (j0 & t' & r' & f1 & v' & x' & Ej & E' & Ey).
+      apply Nat2Z.inj in Ej. subst j0.
+      destruct (object_named j' t' _ _ _ r' E' eq_refl (or_introl eq_refl)) as (_ & _ & Hn').
+      destruct (one_object _ _ _ _ Hn Hn' Ey) as [_ <-].
+      assert (puts (Performed (ObjSet r f1 v') x') r = None) as Pn
+        by (apply (Later j' t'); [exact L1 | rewrite nth_firstn by exact L2; exact E']).
+      cbn in Pn. rewrite Nat.eqb_refl in Pn. discriminate Pn. }
+    destruct (puts_cases _ _ _ Hp) as [(c & fields & -> & Hf) | (f2 & x2 & ->)].
+    - right. pose proof (asked_here k t2 _ Hk) as Ak. cbn [asked_at] in Ak. apply andb_true_iff in Ak as [Ak _].
+      apply andb_true_iff in Ak as [Ak _]. apply andb_true_iff in Ak as [_ Okk].
+      pose proof (H_at k t2 _ Hk) as Hev. unfold event_at in Hev.
+      pose proof (fresh σ0 h sound_all _ _ _ _ r c (split_at h k _ Hk) eq_refl) as Fr.
+      assert (class_of_place σ0 (firstn (S k) h) r = Some c) as Hck.
+      { rewrite (firstn_next h k _ Hk). unfold class_of_place in *.
+        destruct (s_obj σ0 r) as [[c0 fs0] |]; [discriminate Fr |].
+        rewrite class_made_last, Fr. cbn. rewrite Nat.eqb_refl. reflexivity. }
+      pose proof (class_later (S k) j r c ltac:(lia) Hck) as Hcj. rewrite Hc in Hcj. injection Hcj as <-.
+      cbn in Okk. rewrite Hvar in Okk. cbn in Okk.
+      destruct fields as [| [f1 v1] [|]]; try discriminate Okk. apply String.eqb_eq in Okk. subst f1.
+      cbn in Hf. injection Hf as ->. cbn in Hev. split.
+      + intros k0 b ins y' Lk0 Hw.
+        destruct (write_at _ _ _ _ _ _ Hw) as (j0 & t0 & r' & f1 & v' & x' & -> & E0 & Ey).
+        destruct (object_named j0 t0 _ _ _ r' E0 eq_refl (or_introl eq_refl)) as (_ & Hc0 & Hn0).
+        destruct (one_object _ _ _ _ Hn Hn0 Ey) as [_ <-].
+        destruct (Nat.lt_total j0 k) as [L | [-> | L]].
+        * rewrite (class_later j0 k r _ ltac:(lia) Hc0) in Fr. discriminate Fr.
+        * rewrite Hev in Hw. discriminate Hw.
+        * exact (Quiet j0 b ins _ y' ltac:(lia) Hw).
+      + exists (Z.of_nat k), (who t2), (Some (around (firstn k h) t2)), cls. exact Hev.
+    - left. pose proof (asked_here k t2 _ Hk) as Ak. cbn [asked_at] in Ak. apply andb_true_iff in Ak as [Ak _].
+      apply andb_true_iff in Ak as [Ak _]. apply andb_true_iff in Ak as [_ Okk].
+      pose proof (H_at k t2 _ Hk) as Hev. unfold event_at in Hev.
+      destruct (object_named k t2 _ _ _ r Hk eq_refl (or_introl eq_refl)) as (Ec & Hck & _).
+      pose proof (class_later k j r _ ltac:(lia) Hck) as Hcj. rewrite Hc in Hcj. injection Hcj as Ek.
+      cbn in Hev. rewrite Ec, <- Ek in Hev. cbn in Okk. rewrite <- Ek, Hvar in Okk. cbn in Okk.
+      apply String.eqb_eq in Okk. subst f2. pose proof (Hwrites _ _ _ _ _ Hev) as Ea. rewrite Ea in Hev.
+      exists (Z.of_nat k), (Some (around (firstn k h) t2)). split; [lia | split; [exact Hev |]].
+      intros k' b ins' y' L1 L2 Hw.
+      destruct (write_at _ _ _ _ _ _ Hw) as (j' & _ & _ & _ & _ & _ & Ej & _). subst k'.
+      exact (Quiet j' b ins' _ y' ltac:(lia) Hw).
   Qed.
 
 End Follow.

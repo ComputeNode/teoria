@@ -61,6 +61,42 @@ Definition read_of (e : mevent) : option (nat * string * val) :=
   | _ => None
   end.
 
+(** What a variable holds was put there by an event of the history, and no later event puts anything there. *)
+Lemma holds_last (p : mhistory) (r : nat) (v : val) :
+  holds p r = Some v ->
+  exists k t e, nth_error p k = Some (t, e) /\ puts e r = Some v /\
+    forall k' t' e', (k < k')%nat -> nth_error p k' = Some (t', e') -> puts e' r = None.
+Proof.
+  induction p as [| [t e] p IH] using rev_ind; [discriminate |].
+  rewrite holds_more. destruct (puts e r) as [v' |] eqn:Ep.
+  - intros [= ->]. exists (List.length p), t, e.
+    split; [rewrite nth_error_app2, Nat.sub_diag by lia; reflexivity |]. split; [exact Ep |].
+    intros k' t' e' L Hn.
+    assert (k' < List.length (p ++ [(t, e)]))%nat as Lt by (apply nth_error_Some; rewrite Hn; discriminate).
+    rewrite length_app in Lt. cbn in Lt. lia.
+  - intros Hh. destruct (IH Hh) as (k & t0 & e0 & Hn & Hp & Later).
+    assert (k < List.length p)%nat as Lk by (apply nth_error_Some; rewrite Hn; discriminate).
+    exists k, t0, e0. split; [rewrite nth_error_app1 by lia; exact Hn |]. split; [exact Hp |].
+    intros k' t' e' L Hn'. destruct (Nat.lt_ge_cases k' (List.length p)) as [Lt | Ge].
+    + rewrite nth_error_app1 in Hn' by exact Lt. exact (Later k' t' e' L Hn').
+    + assert (k' < List.length (p ++ [(t, e)]))%nat as Lt by (apply nth_error_Some; rewrite Hn'; discriminate).
+      rewrite length_app in Lt. cbn in Lt. assert (k' = List.length p) as -> by lia.
+      rewrite nth_error_app2, Nat.sub_diag in Hn' by lia. injection Hn' as <- <-. exact Ep.
+Qed.
+
+(** An event that puts a value in a variable makes the variable holding it, or writes it there. *)
+Lemma puts_cases (e : mevent) (r : nat) (v : val) :
+  puts e r = Some v ->
+  (exists cls fields, e = Performed (ObjNew cls fields) (inr r) /\ field fields var_field = Some v) \/
+  (exists f x, e = Performed (ObjSet r f v) x).
+Proof.
+  destruct e as [X o x | | |]; try discriminate. destruct o; try discriminate; cbn.
+  - destruct x as [e0 | r']; [discriminate |]. destruct (Nat.eqb r' r) eqn:Er; [| discriminate].
+    apply Nat.eqb_eq in Er. subst r'. intros Hf. left. eauto.
+  - match goal with |- context [Nat.eqb ?a r] => destruct (Nat.eqb a r) eqn:Er end; [| discriminate].
+    apply Nat.eqb_eq in Er. subst. intros [= <-]. right. eexists _, _. reflexivity.
+Qed.
+
 (** An operation that leaves the objects, or changes only an object's marks, puts nothing in a variable. *)
 Lemma puts_nothing (X : Type) (o : op X) (x : X) (r : nat) :
   match op_effect o x with Nothing | Touched _ => True | _ => False end -> puts (Performed o x) r = None.
