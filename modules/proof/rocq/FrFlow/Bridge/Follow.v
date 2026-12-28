@@ -31,6 +31,7 @@ Local Open Scope Z_scope.
 #[local] Arguments Follows.enters {code obj} t calls e.
 #[local] Arguments begins {code obj} e.
 #[local] Arguments Follows.settles {code obj} I traced _ _.
+#[local] Arguments Follows.begun_as {code obj} I past c q.
 #[local] Arguments Follows.steps {code obj} I traced _ _ _.
 #[local] Arguments Follows.takes {code obj} I traced _ _ _.
 #[local] Arguments Follows.Did {code obj X} o x.
@@ -1066,5 +1067,209 @@ Section Follow.
     Qed.
 
   End Call.
+
+  (** ** Every call of the code *)
+
+  (** Each call the history begins has a stage before each thing the history has, and what that thing is to the
+      call takes it to its next stage (`Follows.calls_follow_at`). *)
+  Hypothesis followed : forall c, (c < List.length (begun h))%nat ->
+    exists q (at_ : nat -> Follows.stage code obj), Follows.begun_as I h c q /\ at_ 0%nat = Follows.Runs q /\
+      forall j, (j < List.length h)%nat -> Follows.steps I traced (at_ j) (Follows.part_at c h j) (at_ (S j)).
+
+  (** The number of a call begun is below the count of the calls begun. *)
+  Lemma call_number (j : nat) (t : tid) (e : mevent) (c : nat) :
+    nth_error h j = Some (t, e) -> begins e = Some c -> (c < List.length (begun h))%nat.
+  Proof.
+    intros E B. pose proof (Follows.bounded _ _ _ (stacks_before (S j)) t c) as Bd.
+    rewrite (firstn_next h j _ E), (Follows.inside_began code obj _ _ _ _ B) in Bd.
+    specialize (Bd (or_introl eq_refl)). rewrite <- (firstn_next h j _ E) in Bd.
+    rewrite <- (firstn_skipn (S j) h), begun_app, length_app. lia.
+  Qed.
+
+  (** The call of a closure begun at a place follows the closure's program. *)
+  Theorem began_follows (j : nat) (t : tid) (c : nat) (f : code) (arg : val) :
+    nth_error h j = Some (t, Began c f arg) -> follows T known N H (who t) (Z.of_nat j) (Conforms.run known f arg).
+  Proof.
+    intros E. destruct (followed c (call_number j t _ c E eq_refl)) as (q & at_ & B & A0 & St).
+    apply (call_follows c j t f arg E at_); [| exact St]. rewrite A0. f_equal.
+    destruct B as (t0 & before & after & [(f0 & arg0 & σ & Eh & ->) | (label & args & σ & σ' & Eh & _)]).
+    - assert (nth_error h (List.length before) = Some (t0, Began c f0 arg0)) as E0
+        by (rewrite Eh, nth_error_app2, Nat.sub_diag by lia; reflexivity).
+      pose proof (moment_begins _ _ _ c E0 eq_refl) as M0. rewrite (moment_begins j t _ c E eq_refl) in M0.
+      assert (List.length before = j) as El by lia. rewrite El, E in E0. injection E0 as _ <- <-. reflexivity.
+    - assert (nth_error h (List.length before) = Some (t0, BeganLabelled c label args)) as E0
+        by (rewrite Eh, nth_error_app2, Nat.sub_diag by lia; reflexivity).
+      pose proof (moment_begins _ _ _ c E0 eq_refl) as M0. rewrite (moment_begins j t _ c E eq_refl) in M0.
+      assert (List.length before = j) as El by lia. rewrite El, E in E0. discriminate E0.
+  Qed.
+
+  (** ** What a call shown runs *)
+
+  (** A method called on a function the code wrote, taken as an object, runs the function. *)
+  Hypothesis function_object : forall s f args, written known f ->
+    Conforms.run known (Method s) (VList (VCode f :: args)) = Conforms.run known f (VList args).
+
+  (** A method of an object, taken as what a thread runs, runs the method on the object. *)
+  Hypothesis bound_method :
+    forall s on arg, Conforms.run known (Bound s on) arg = Conforms.run known (Method s) (VList [on]).
+
+  (** A function runs the same on what it is called with as on the list of its arguments. *)
+  Hypothesis arguments_only :
+    forall c arg, applied c arg -> Conforms.run known c arg = Conforms.run known c (VList (arguments arg)).
+
+  (** A function a call is shown to run is one the code wrote. *)
+  Definition written_in (x : intent) : Prop :=
+    match x with AsFunction c _ => written known c | AsMethod _ _ _ => True end.
+
+  (** What a method on an object with arguments is meant to run is what the method runs. *)
+  Lemma meant_does (s : sym) (on : val) (args : list val) :
+    written_in (meant known s on args) ->
+    Conforms.run known (Method s) (VList (on :: args)) = does known (meant known s on args).
+  Proof.
+    unfold meant. destruct on; try reflexivity. destruct (applies known (label_of s)); [| reflexivity].
+    intros W. exact (function_object s _ args W).
+  Qed.
+
+  (** A call recorded runs what it is shown to run. *)
+  Lemma shown_does (f : code) (arg : val) (m : string) (vs : list val) (act : intent) :
+    shown known f arg = Some (m, vs, act) -> traced f arg = true -> written_in act ->
+    Conforms.run known f arg = does known act.
+  Proof.
+    intros Sh Tr W. destruct f as [def scope group | body scope | s | s on | cls].
+    - cbn in Sh. injection Sh as _ _ <-. apply arguments_only. destruct arg; exact Logic.I.
+    - cbn in Sh. injection Sh as _ _ <-. apply arguments_only.
+      destruct arg as [| | | | | | [| v vs0]]; try exact Logic.I. discriminate Tr.
+    - destruct arg as [| | | | | | [| on args]]; try discriminate Sh. cbn in Sh. injection Sh as _ _ <-.
+      exact (meant_does s on args W).
+    - cbn in Sh. injection Sh as _ _ <-. rewrite bound_method. exact (meant_does s on [] W).
+    - discriminate Sh.
+  Qed.
+
+  (** A call the execution has: the values it shows are named, it is agreed, and where it is shown to run
+      something, it follows that. *)
+  Lemma invoked (w : Z) (a : Value) (inside : option Z) (m : string) (ys : list Value) :
+    H w = Event_Invoke a inside (Invocation_mk m ys) ->
+    exists vs act, Forall2 (names N) ys vs /\ agreed T known m vs act = true /\
+      forall x, act = Some x -> written_in x -> follows T known N H a w (does known x).
+  Proof.
+    intros He. destruct (happened w) as (j & t & e & -> & E); [rewrite He; discriminate |].
+    rewrite (H_at j t e E) in He. unfold event_at in He. pose proof (asked_here j t e E) as A.
+    destruct e as [X o x | c f arg | c label args | c r].
+    - destruct o; cbn in He; try discriminate He; destruct x; discriminate He.
+    - assert (forall v, In v (match shown known f arg with Some (_, vs, _) => vs | None => [] end) ->
+                has_name R v) as Hn.
+      { intros v Hv. apply (named_at j t _ v E). right. exact Hv. }
+      cbn [asked_at] in A. destruct (shown known f arg) as [[[m0 vs] act] |] eqn:Sh; [| discriminate He].
+      injection He as <- <- <- <-. apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [Ag _].
+      exists vs, (Some act). split; [exact (names_map vs Hn) | split; [exact Ag |]].
+      intros x Ex W. injection Ex as <-.
+      rewrite <- (shown_does f arg m0 vs act Sh (recorded σ0 h sound_all _ _ _ _ _ _ (split_at h j _ E)) W).
+      exact (began_follows j t c f arg E).
+    - injection He as <- <- <- <-. cbn [asked_at] in A. apply andb_true_iff in A as [Ag _].
+      exists args, None. split; [| split; [exact Ag | intros x Hx; discriminate Hx]].
+      apply names_map. intros v Hv. apply (named_at j t _ v E). right. exact Hv.
+    - discriminate He.
+  Qed.
+
+  (** ** The laws of calls *)
+
+  (** Each call of a method of the code runs the method. *)
+  Theorem run_method_calls : method_calls T known N H.
+  Proof.
+    intros w a inside s cls r d y ys He Hy Hd. destruct (invoked _ _ _ _ _ He) as (vs & act & Hys & Ag & Fo).
+    inversion Hys as [| y0 v0 ys0 rest Hy0 Hrest]; subst. pose proof (names_one N _ _ _ Hy0 Hy) as ->.
+    destruct (agreed_method T known _ _ _ s cls r d rest Ag eq_refl eq_refl Hd) as [-> Hpassed].
+    exists rest. split; [exact Hrest | split; [exact Hpassed | exact (Fo _ eq_refl Logic.I)]].
+  Qed.
+
+  (** Each call of a method of an object alone of its class, with no state, runs the method on the object. *)
+  Theorem run_module_calls : module_calls T known N H.
+  Proof.
+    intros w a inside owner name signature c d ys He Hc Hmod Hat Hd.
+    destruct (invoked _ _ _ _ _ He) as (vs & act & Hys & Ag & Fo).
+    destruct (agreed_module T known _ _ _ owner name signature c d Ag eq_refl Hc Hmod Hat Hd) as [-> Hpassed].
+    exists vs. split; [exact Hys | split; [exact Hpassed | exact (Fo _ eq_refl Logic.I)]].
+  Qed.
+
+  (** Each call that applies a function the code wrote runs it. *)
+  Theorem run_function_calls : function_calls T known N H.
+  Proof.
+    intros w a inside m c y ys He Happ Hy W. destruct (invoked _ _ _ _ _ He) as (vs & act & Hys & Ag & Fo).
+    inversion Hys as [| y0 v0 ys0 rest Hy0 Hrest]; subst. pose proof (names_one N _ _ _ Hy0 Hy) as ->.
+    destruct (agreed_function T known _ _ _ c rest Ag Happ eq_refl) as [-> Hgiven].
+    exists rest. split; [exact Hrest | split; [exact Hgiven | exact (Fo _ eq_refl W)]].
+  Qed.
+
+  (** Each call of a member that is a value of the class runs what reads the value. *)
+  Theorem run_value_calls : value_calls T known N H.
+  Proof.
+    intros w a inside s cls r y He Hy Hv. destruct (invoked _ _ _ _ _ He) as (vs & act & Hys & Ag & Fo).
+    inversion Hys as [| y0 v0 ys0 rest Hy0 Hrest]; subst. inversion Hrest; subst.
+    pose proof (names_one N _ _ _ Hy0 Hy) as ->.
+    pose proof (agreed_value T known _ _ _ s cls r Ag eq_refl eq_refl Hv) as ->. exact (Fo _ eq_refl Logic.I).
+  Qed.
+
+  (** No event of the history is a call made and responded to at once. *)
+  Lemma no_atomic (w : Z) a inside inv resp spawns : H w <> Event_Atomic a inside inv resp spawns.
+  Proof.
+    intros He. destruct (happened w) as (j & t & e & -> & E); [rewrite He; discriminate |].
+    rewrite (H_at j t e E) in He. unfold event_at in He. destruct e as [X o x | c f arg | c label args | c r].
+    - destruct o; cbn in He; try discriminate He; destruct x; discriminate He.
+    - destruct (shown known f arg) as [[[m0 vs] act] |]; discriminate He.
+    - discriminate He.
+    - discriminate He.
+  Qed.
+
+  Theorem run_never_atomic : never_atomic T known N H.
+  Proof. intros w a inside m ys resp spawns He. destruct (no_atomic _ _ _ _ _ _ He). Qed.
+
+  (** The machine calls no constructor of a class of the code by its label: the object is made where it is
+      made. *)
+  Theorem run_constructor_calls : constructor_calls T known N H.
+  Proof.
+    split.
+    - intros w a inside cls c signature ys He Hc Hmod. destruct (invoked _ _ _ _ _ He) as (vs & act & _ & Ag & _).
+      destruct (agreed_made T known _ _ _ cls signature c Ag eq_refl Hc Hmod).
+    - intros w a inside cls c signature ys resp spawns He. destruct (no_atomic _ _ _ _ _ _ He).
+  Qed.
+
+  (** ** Responses *)
+
+  (** A response the execution has is the end of a call in the history, begun before it. *)
+  Lemma responded_at (k : Z) (a : Value) (called : Z) (r : Response) (spawns : list Spawn) :
+    H k = Event_Respond a called r spawns ->
+    exists j t c r0, k = Z.of_nat j /\ nth_error h j = Some (t, Tracing.Returned c r0) /\ a = who t /\
+      called = moment h c /\ In c (begun (firstn j h)).
+  Proof.
+    intros He. destruct (happened k) as (j & t & e & -> & E); [rewrite He; discriminate |].
+    rewrite (H_at j t e E) in He. unfold event_at in He. destruct e as [X o x | c f arg | c label args | c r0].
+    - destruct o; cbn in He; try discriminate He; destruct x; discriminate He.
+    - destruct (shown known f arg) as [[[m0 vs] act] |]; discriminate He.
+    - discriminate He.
+    - injection He as <- <- _ _. destruct (returned_inside j t c r0 E) as [rest Er].
+      assert (In c (begun (firstn j h))) as B0 by (apply (inside_begun t); rewrite Er; left; reflexivity).
+      exists j, t, c, r0. rewrite (moment_before j c B0). auto.
+  Qed.
+
+  (** Each call is responded to at most once, after it is made. *)
+  Theorem run_answered_once : answered_once H.
+  Proof.
+    split.
+    - intros k k' a called r r' spawns spawns' Hk Hk'.
+      destruct (responded_at _ _ _ _ _ Hk) as (j & t & c & r0 & -> & E & -> & -> & B0).
+      destruct (responded_at _ _ _ _ _ Hk') as (j' & t' & c' & r1 & -> & E' & W & M & B1).
+      pose proof (one_thread j j' t t' _ _ E E' W) as <-.
+      pose proof (moment_one h c c' (begun_whole j c B0) M) as <-.
+      destruct (Nat.lt_total j j') as [L | [-> | L]]; [| reflexivity |].
+      + destruct (ended_twice j' t c r1 (ended_before j' j t c r0 E L) E').
+      + destruct (ended_twice j t c r0 (ended_before j j' t c r1 E' L) E).
+    - intros k a called r spawns Hk.
+      destruct (responded_at _ _ _ _ _ Hk) as (j & t & c & r0 & -> & E & _ & -> & B0).
+      rewrite <- (moment_before j c B0). unfold moment.
+      destruct (place_of_some (firstn j h) c 0 B0) as [j0 E0]. rewrite E0.
+      destruct (place_of_found _ _ 0%nat j0 E0) as (_ & t0 & e0 & Hn & _).
+      assert (j0 - 0 < List.length (firstn j h))%nat as Lt by (apply nth_error_Some; rewrite Hn; discriminate).
+      pose proof (firstn_le_length j h) as Le. lia.
+  Qed.
 
 End Follow.
