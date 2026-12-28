@@ -233,7 +233,7 @@ not end, is an invariant. Try one rule (*not checked*).
   | The client programs are run by a function proven to take steps of the machine, and each run is checked | `Bridge/Runner.v`, `OxRunSuite` | done |
   | `Observed.v`, `Runs.v`, `Woven.v`, `Turns.v`, `Frames.v`, `Steps.v`, `Stages.v`, `Kept.v`, `Bridge.v`, `Executed.v`, `Heap.v` | | deleted |
 
-- Sizes. `Bridge/` was 4,559 lines and is 3786. `Jvm/Follows.v` and `Jvm/Threads.v`, which the new proof
+- Sizes. `Bridge/` was 4,559 lines and is 3,786. `Jvm/Follows.v` and `Jvm/Threads.v`, which the new proof
   rests on, are 1,336 lines. So the proof is not shorter. What changed: the laws are proven of the machine's
   own runs, and the function that runs programs is outside the proof.
 - One change to the meaning of code came with it: a method called on a function the code wrote, taken as an
