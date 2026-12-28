@@ -1317,14 +1317,6 @@ Section Follow.
 
   (** ** Objects made *)
 
-  (** An object named in a list that passes `placed` has its class in the history. *)
-  Lemma placed_some (p : mhistory) (vs : list val) (c : string) (r : nat) :
-    placed σ0 p vs = true -> In (vref c r) vs -> class_of_place σ0 p r = Some c.
-  Proof.
-    unfold placed. rewrite forallb_forall. intros Hp Hin. specialize (Hp _ Hin). cbn in Hp.
-    destruct (class_of_place σ0 p r) as [cls |]; [| discriminate Hp]. apply String.eqb_eq in Hp. subst. reflexivity.
-  Qed.
-
   (** The class the history has for an object at a part of it, it has for the object at each longer part. *)
   Lemma class_later (j j' : nat) (r : nat) (cls : string) :
     (j <= j')%nat -> class_of_place σ0 (firstn j h) r = Some cls -> class_of_place σ0 (firstn j' h) r = Some cls.
@@ -1483,7 +1475,7 @@ Section Follow.
     assert (class_in σ0 (firstn j h ++ [(t, Performed o x)]) r = class_in σ0 (firstn j h) r) as Ec
       by (unfold class_in; rewrite class_of_place_same by exact Hm; reflexivity).
     pose proof (asked_here j t _ E) as A. cbn [asked_at] in A. apply andb_true_iff in A as [_ Pl].
-    pose proof (placed_some _ _ _ _ Pl Hin) as Hc. rewrite class_of_place_same in Hc by exact Hm.
+    pose proof (placed_some _ _ _ _ _ Pl Hin) as Hc. rewrite class_of_place_same in Hc by exact Hm.
     rewrite Ec in Hc. split; [exact Ec | split; [exact Hc |]]. rewrite <- Ec.
     apply named_all. apply (named_at j t _ _ E). right. exact Hin.
   Qed.

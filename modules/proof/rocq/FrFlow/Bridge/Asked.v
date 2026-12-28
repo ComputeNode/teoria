@@ -82,6 +82,15 @@ Section Asked.
       | _ => true
       end) vs.
 
+  (** An object named in a list that passes `placed` has its class in the history. *)
+  Lemma placed_some (h : mhistory) (vs : list val) (c : string) (r : nat) :
+    placed h vs = true -> In (vref c r) vs -> class_of_place σ0 h r = Some c.
+  Proof.
+    unfold placed. rewrite forallb_forall. intros Hp Hin. specialize (Hp _ Hin). cbn in Hp.
+    destruct (class_of_place σ0 h r) as [cls |]; [| discriminate Hp]. apply String.eqb_eq in Hp. subst.
+    reflexivity.
+  Qed.
+
   (** An operation on an object is one an execution has: a variable is made with its one field, and read and
       written there; what a call of the code reads of a field is of the field's class. `out` says the thread
       is in no call of the code's; `cls` is the class of the object at each place. *)
