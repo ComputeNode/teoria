@@ -234,6 +234,49 @@ Qed.
 Lemma called_as_applied (f : code) (arg : val) : called_as f arg (applied_by f arg).
 Proof. destruct f, arg; reflexivity. Qed.
 
+(** An object an event of a history makes has a class in the history. *)
+Lemma class_made_in (p : mhistory) (t : tid) (e : mevent) (r : nat) (cls : string) :
+  In (t, e) p -> makes e = Some (r, cls) -> class_made p r <> None.
+Proof.
+  induction p as [| [t' e'] p IH]; [intros [] |]. intros [[= -> ->] | Hin] Hm; cbn.
+  - rewrite Hm, Nat.eqb_refl. discriminate.
+  - destruct (makes e') as [[r' c'] |]; [destruct (Nat.eqb r' r); [discriminate |] |]; exact (IH Hin Hm).
+Qed.
+
+(** What a part of a list holds at a place, the list holds there. *)
+Lemma nth_firstn_some {A : Type} (l : list A) (j k : nat) (x : A) :
+  nth_error (firstn j l) k = Some x -> nth_error l k = Some x.
+Proof.
+  intros E. rewrite <- (firstn_skipn j l). rewrite nth_error_app1; [exact E |].
+  apply nth_error_Some. rewrite E. discriminate.
+Qed.
+
+(** The event that begins a call in a history is at a place of it. *)
+Lemma beginning_found (p : mhistory) (c : nat) (e : mevent) :
+  beginning p c = Some e -> exists k t, nth_error p k = Some (t, e) /\ begins e = Some c.
+Proof.
+  induction p as [| [t' e'] p IH]; cbn; [discriminate |].
+  destruct (begins e') as [c' |] eqn:B.
+  - destruct (Nat.eqb c' c) eqn:Ec.
+    + intros [= <-]. apply Nat.eqb_eq in Ec. subst c'. exists 0%nat, t'. auto.
+    + intros Hb. destruct (IH Hb) as (k & t & Hn & Hb'). exists (S k), t. auto.
+  - intros Hb. destruct (IH Hb) as (k & t & Hn & Hb'). exists (S k), t. auto.
+Qed.
+
+(** A call shown to run a method is shown by the method's label. *)
+Lemma shown_method (known : classes) (f : code) (arg : val) (m : string) (vs : list val) (s : sym) (on : val)
+    (args : list val) :
+  shown known f arg = Some (m, vs, AsMethod s on args) -> m = label_of s.
+Proof.
+  assert (forall s' on' args', meant known s' on' args' = AsMethod s on args -> s' = s) as Hm.
+  { intros s' on' args'. unfold meant. destruct on'; try (intros [= -> _ _]; reflexivity).
+    destruct (applies known (label_of s')); [discriminate | intros [= -> _ _]; reflexivity]. }
+  destruct f as [def scope group | body scope | s' | s' on' | cls]; cbn; try discriminate.
+  - destruct arg as [| | | | | | [| on' args']]; try discriminate. intros [= <- _ Hx]. rewrite (Hm _ _ _ Hx).
+    reflexivity.
+  - intros [= <- _ Hx]. rewrite (Hm _ _ _ Hx). reflexivity.
+Qed.
+
 Section Follow.
 
   Variable T : table.
@@ -1270,6 +1313,155 @@ Section Follow.
       destruct (place_of_found _ _ 0%nat j0 E0) as (_ & t0 & e0 & Hn & _).
       assert (j0 - 0 < List.length (firstn j h))%nat as Lt by (apply nth_error_Some; rewrite Hn; discriminate).
       pose proof (firstn_le_length j h) as Le. lia.
+  Qed.
+
+  (** ** Objects made *)
+
+  (** An object named in a list that passes `placed` has its class in the history. *)
+  Lemma placed_some (p : mhistory) (vs : list val) (c : string) (r : nat) :
+    placed σ0 p vs = true -> In (vref c r) vs -> class_of_place σ0 p r = Some c.
+  Proof.
+    unfold placed. rewrite forallb_forall. intros Hp Hin. specialize (Hp _ Hin). cbn in Hp.
+    destruct (class_of_place σ0 p r) as [cls |]; [| discriminate Hp]. apply String.eqb_eq in Hp. subst. reflexivity.
+  Qed.
+
+  (** The class the history has for an object at a part of it, it has for the object at each longer part. *)
+  Lemma class_later (j j' : nat) (r : nat) (cls : string) :
+    (j <= j')%nat -> class_of_place σ0 (firstn j h) r = Some cls -> class_of_place σ0 (firstn j' h) r = Some cls.
+  Proof.
+    intros L Hc. replace (firstn j h) with (firstn j (firstn j' h)) in Hc by (rewrite firstn_firstn; f_equal; lia).
+    rewrite <- (firstn_skipn j (firstn j' h)). apply class_of_place_more. exact Hc.
+  Qed.
+
+  (** An object the execution says is made: the operation that made it, at a place of the history. *)
+  Lemma made_at (w : Z) b inside y cls hs :
+    H w = Event_Make b inside y cls hs ->
+    exists j t fields r, w = Z.of_nat j /\ nth_error h j = Some (t, Performed (ObjNew cls fields) (inr r)) /\
+      y = name_of R (vref cls r) /\ has_name R (vref cls r) /\
+      hs = map (fun fv => Held_mk (field_label T cls (fst fv)) (name_of R (snd fv))) fields.
+  Proof.
+    intros He. destruct (happened w) as (j & t & e & -> & E); [rewrite He; discriminate |].
+    pose proof (named_at j t e) as Hn. rewrite (H_at j t e E) in He. unfold event_at in He.
+    destruct e as [X o x | c f arg | c label args | c r0].
+    - destruct o; cbn in He; try discriminate He; destruct x as [e0 | r1]; try discriminate He.
+      injection He as _ _ <- <- <-. exists j, t, fields, r1. repeat split; try reflexivity; [exact E |].
+      apply (Hn _ E). right. left. reflexivity.
+    - destruct (shown known f arg) as [[[m0 vs] act] |]; discriminate He.
+    - discriminate He.
+    - discriminate He.
+  Qed.
+
+  (** Each object the execution says is made is an object of the code, made once. *)
+  Theorem run_made_once : made_once N H.
+  Proof.
+    split.
+    - intros w b inside y cls hs He. destruct (made_at _ _ _ _ _ _ He) as (j & t & fields & r & _ & _ & -> & Hn & _).
+      exists r. exact (named_all _ Hn).
+    - assert (forall j j' t t' cls cls' fields fields' r,
+                (j < j')%nat -> nth_error h j = Some (t, Performed (ObjNew cls fields) (inr r)) ->
+                nth_error h j' = Some (t', Performed (ObjNew cls' fields') (inr r)) -> False) as Twice.
+      { intros j j' t t' cls cls' fields fields' r L E E'.
+        pose proof (fresh σ0 h sound_all _ _ _ _ r cls' (split_at h j' _ E') eq_refl) as Fr.
+        unfold class_of_place in Fr. destruct (s_obj σ0 r) as [[c0 fs0] |]; [discriminate Fr |].
+        apply (class_made_in (firstn j' h) t (Performed (ObjNew cls fields) (inr r)) r cls);
+          [| reflexivity | exact Fr].
+        apply (nth_error_In _ j). rewrite nth_firstn by exact L. exact E. }
+      intros w w' b inside y cls hs b' inside' cls' hs' He He'.
+      destruct (made_at _ _ _ _ _ _ He) as (j & t & fields & r & -> & E & -> & Hn & _).
+      destruct (made_at _ _ _ _ _ _ He') as (j' & t' & fields' & r' & -> & E' & Ey & Hn' & _).
+      pose proof (named_all _ Hn) as A. pose proof (named_all _ Hn') as B. rewrite <- Ey in B.
+      pose proof (names_one N _ _ _ A B) as Eq. injection Eq as _ <-.
+      destruct (Nat.lt_total j j') as [L | [-> | L]]; [| reflexivity |].
+      + destruct (Twice _ _ _ _ _ _ _ _ _ L E E').
+      + destruct (Twice _ _ _ _ _ _ _ _ _ L E' E).
+  Qed.
+
+  (** ** What only the code touches *)
+
+  (** The object an operation's event is of; where only the code touches the object, what is asked of the
+      operation says it is in a call of the code. *)
+  Lemma touched_said (a : Value) (i : Z) (out : bool) (clsf : nat -> string) (X : Type) (o : op X) (x : X)
+      inside yo :
+    touched (op_said T a i clsf R o x) = Some (inside, yo) ->
+    inside = Some i /\ exists cls r, yo = name_of R (vref cls r) /\ In (vref cls r) (op_vals clsf o x) /\
+      (op_inside T out clsf o = true -> private_b T cls = true -> out = false).
+  Proof.
+    assert (forall cls, negb out || negb (private_b T cls) = true -> private_b T cls = true -> out = false) as Hin.
+    { intros cls Hx Hp. rewrite Hp in Hx. destruct out; [discriminate Hx | reflexivity]. }
+    destruct o; cbn [op_said touched op_vals op_inside]; try discriminate.
+    - destruct x as [e | r0]; [discriminate |]. intros E. injection E as <- <-. split; [reflexivity |].
+      exists cls, r0. split; [reflexivity | split; [left; reflexivity | apply Hin]].
+    - destruct x as [e | v]; [discriminate |]. intros E. injection E as <- <-. split; [reflexivity |].
+      exists (clsf r), r. split; [reflexivity | split; [left; reflexivity | apply Hin]].
+    - intros E. injection E as <- <-. split; [reflexivity |].
+      exists (clsf r), r. split; [reflexivity | split; [left; reflexivity | apply Hin]].
+    - intros E. injection E as <- <-. split; [reflexivity |].
+      exists (clsf r), r. split; [reflexivity | split; [left; reflexivity | apply Hin]].
+    - intros E. injection E as <- <-. split; [reflexivity |].
+      exists (clsf r), r. split; [reflexivity | split; [left; reflexivity | apply Hin]].
+  Qed.
+
+  (** A thread in a call of the code is in a call of a closure, begun at a place of the history: the moment
+      of the innermost call the thread is in. *)
+  Lemma inside_code (j : nat) (t : tid) :
+    outside (firstn j h) t = false ->
+    exists jc tc c f arg, nth_error h jc = Some (tc, Began c f arg) /\ around (firstn j h) t = Z.of_nat jc.
+  Proof.
+    unfold outside, around. destruct (Follows.inside t (firstn j h)) as [| c rest] eqn:Ei; [discriminate |].
+    intros Hc. apply negb_false_iff in Hc. unfold of_the_code in Hc.
+    destruct (beginning (firstn j h) c) as [e |] eqn:B; [| discriminate Hc].
+    destruct e as [X o x | c0 f arg | c0 label args | c0 r]; try discriminate Hc.
+    destruct (beginning_found _ _ _ B) as (k & tc & Hn & Hb). cbn in Hb. injection Hb as ->.
+    apply nth_firstn_some in Hn. exists k, tc, c, f, arg. split; [exact Hn |].
+    assert (In c (begun (firstn j h))) as B0 by (apply (inside_begun t); rewrite Ei; left; reflexivity).
+    rewrite (moment_before j c B0). exact (moment_begins k tc _ c Hn eq_refl).
+  Qed.
+
+  (** A call of a closure begun in the history is a call of the code, as `Conforms.of_code` says. *)
+  Lemma began_of_code (jc : nat) (tc : tid) (c : nat) (f : code) (arg : val) :
+    nth_error h jc = Some (tc, Began c f arg) -> of_code T known N H (Z.of_nat jc).
+  Proof.
+    intros E. pose proof (asked_here jc tc _ E) as A. cbn [asked_at] in A.
+    assert (forall v, In v (match shown known f arg with Some (_, vs, _) => vs | None => [] end) ->
+              names N (name_of R v) v) as Hnamed.
+    { intros v Hv. apply named_all. apply (named_at jc tc _ v E). right. exact Hv. }
+    pose proof (H_at jc tc _ E) as He. unfold event_at in He.
+    destruct (shown known f arg) as [[[m vs] y] |] eqn:Sh; [| discriminate A].
+    apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [Ag _].
+    exists (who tc), (Some (around (firstn jc h) tc)), m, (map (name_of R) vs). split; [exact He |].
+    destruct (agreed_coded T known m vs y Ag) as
+      [(o1 & n1 & g1 & cls2 & r2 & rest & d & -> & -> & Himpl) |
+       [(o1 & n1 & g1 & c1 & d & -> & Hc & Hmod & Hat & Himpl) |
+        [(o1 & n1 & g1 & cls2 & r2 & -> & -> & Hval) |
+         [(c1 & rest & Happ & -> & Hw) | (s & owner & args & c1 & d & -> & Hc & Hmod & Hat & Himpl)]]]].
+    - left. exists (Member o1 n1 g1), cls2, r2, d, (name_of R (vref cls2 r2)), (map (name_of R) rest).
+      repeat split; try reflexivity; [apply Hnamed; left; reflexivity | exact Himpl].
+    - right. left. exists o1, n1, g1, o1, c1, d. auto.
+    - right. right. right. right. exists (Member o1 n1 g1), cls2, r2, (name_of R (vref cls2 r2)).
+      repeat split; try reflexivity; [apply Hnamed; left; reflexivity | exact Hval].
+    - right. right. left. exists c1, (name_of R (VCode c1)), (map (name_of R) rest).
+      repeat split; try reflexivity; [exact Happ | apply Hnamed; left; reflexivity | exact Hw].
+    - right. left. destruct (agreed_parts T known _ _ _ Ag) as (Hm & _).
+      pose proof (shown_method known f arg m vs s _ args Sh) as Em.
+      destruct (label_parses s m (eq_sym Em) Hm) as (o1 & n1 & g1 & -> & _).
+      exists o1, n1, g1, owner, c1, d. repeat split; assumption.
+  Qed.
+
+  (** An object that only the code touches is made, read, marked, written and entered in a call of the code. *)
+  Theorem run_fields_private : fields_private T known N H.
+  Proof.
+    intros w inside yo cls r Htouch Hyo Hpriv.
+    destruct (happened w) as (j & t & e & -> & E). { intros Es. rewrite Es in Htouch. discriminate Htouch. }
+    pose proof (asked_here j t e E) as A. pose proof (named_at j t e) as Hn.
+    rewrite (H_at j t e E) in Htouch. unfold event_at in Htouch.
+    destruct e as [X o x | c f arg | c label args | c r0].
+    2: destruct (shown known f arg) as [[[m0 vs] act] |]; discriminate Htouch.
+    2, 3: discriminate Htouch.
+    destruct (touched_said _ _ (outside (firstn j h) t) _ _ _ _ _ _ Htouch) as (-> & cls1 & r1 & -> & Hin & Hcoded).
+    pose proof (names_one N _ _ _ (named_all _ (Hn _ E (or_intror Hin))) Hyo) as Eq. injection Eq as -> ->.
+    cbn [asked_at] in A. apply andb_true_iff in A as [A _]. apply andb_true_iff in A as [_ Ins].
+    destruct (inside_code j t (Hcoded Ins Hpriv)) as (jc & tc & c & f & arg & Ec & ->).
+    exists (Z.of_nat jc). split; [reflexivity | exact (began_of_code jc tc c f arg Ec)].
   Qed.
 
 End Follow.
