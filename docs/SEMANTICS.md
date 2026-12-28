@@ -414,8 +414,9 @@ the start: the threads' programs have no mark, no two threads are the same threa
 the state the run comes to has not gone wrong; a state that has gone wrong may be any state.
 
 This is the law `follows` of `Code/Conforms.v`, said of the machine's own history. `Follows.calls_follow_at`
-says the same thing by thing: each call recorded has a stage before each thing the history has (`at_ j`), and
-what the thing at the place `j` is to the call takes it from `at_ j` to `at_ (S j)`.
+says the same thing by thing: each call recorded has a stage before each thing the history has (`at_ j`, the
+stage before the thing at the place `j`), and what that thing is to the call (`part_at c h j`: nothing, or what
+the call does itself there) takes it from `at_ j` to `at_ (S j)`.
 
 The laws of `Code/Conforms.v` (`docs/EXECUTIONS.md`) are proven from it, of every run of the machine
 (`Bridge/Conformance.v`):
@@ -483,11 +484,13 @@ What is asked of the history (`asked`) is asked of each thing it has, after thos
 
 - A call begun is one an execution has (`shown` gives it a label), and it runs what the laws of calls say a call
   of its label on its values runs, with arguments of its parameters' types (`Checks.agreed`).
-- A call that ends inside a call of the code gives a result of the type its label says.
+- A method taken as what a thread runs is begun by no call of the code.
+- A call made by a call of the code gives, when it ends, a result of the type its label says.
 - An operation performed inside a call of the code is one on an object of the code; a variable is made with its
   one field, and read and written there; what is read of a field is of the field's class.
 - An operation on an object that only the code touches is inside a call of the code.
-- Each object an event names was made, with the class it is named with.
+- Each object an event names is in the history, with the class it is named with: it was there at the start,
+  or it was made.
 
 The theorem takes these of the code and of the library (`Bridge/Generated.v` proves them of generated code):
 

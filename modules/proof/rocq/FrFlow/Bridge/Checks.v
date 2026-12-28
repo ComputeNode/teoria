@@ -1,11 +1,10 @@
-(** What is checked of a step before it is taken.
+(** What an execution asks of a call, as checks.
 
     An execution of the code (`Conforms`) says more of a call than the machine's step does: that the arguments
     of a method of the code are of its parameters' types, that what a call gives is of the type its signature
-    says, and, from the label of a call and what it is made on alone, which program the call runs. A run
-    (`Observed`) has the values, so it can check each: here is each check as a computation, and that it gives what
-    `Conforms` asks (`…_sound`, `agreed_…`). A step that fails a check is refused: the run stops there, and says
-    why.
+    says, and, from the label of a call and what it is made on alone, which program the call runs. The history
+    of a run has the values, so each can be checked: here is each check as a computation, and that it gives
+    what `Conforms` asks (`…_sound`, `agreed_…`). `Asked` puts them together into what is asked of a history.
 
     - A value is of a class (`of_class_b`), arguments are a method's (`passed_b`), a result is a signature's
       (`returns_b`), a field's value is of the field's class (`field_typed_b`).
@@ -350,56 +349,6 @@ Section Checks.
     agreed_calls m vs act &&
     forallb (fun x => match act with Some y => intent_eqb x y | None => false end) (meant_values m vs) &&
     coded m vs act.
-
-  (** A value, as a run that stops says it: the class the meaning takes it for, or what kind of value it is. *)
-  Definition said_of (v : val) : string :=
-    match v with
-    | VObj (Module m) => cat "the object " m
-    | VObj Null => "no object"
-    | VCode (Fn _ _ _) => "a function"
-    | VCode (Thunk _ _) => "an argument by name"
-    | VCode _ => "a method"
-    | _ => match class_of_val v with Some c => cat "a " c | None => "a value" end
-    end.
-
-  (** The first argument that is not its parameter's. *)
-  Fixpoint ill_typed (ps : list tree) (vs : list val) : string :=
-    match ps, vs with
-    | p :: ps', v :: vs' =>
-        if param_ok p v then ill_typed ps' vs'
-        else cat (said_of v) (cat " for " (match p with
-          | ValDef _ _ t _ => match ty_class t with Some c => c | None => "a parameter" end
-          | _ => "a parameter" end))
-    | [], [] => ""
-    | _, _ => "more or fewer arguments than parameters"
-    end.
-
-  (** Why a call is not agreed, for the run to say. *)
-  Definition disagreed_calls (m : string) (vs : list val) (act : option intent) : string :=
-    let same (x : intent) := match act with Some y => intent_eqb x y | None => false end in
-    if String.eqb m "" then "a call with no label"
-    else if meant_made m then cat "the constructor of a class of the code, called by its label: " m
-    else match find (fun xd => negb (same (fst xd))) (meant_methods m vs) with
-      | Some _ => cat "a call that is of a method of the code and runs something else: " m
-      | None =>
-          match find (fun x => negb (same x)) (meant_function m vs) with
-          | Some _ => cat "a call that applies a function and runs something else: " m
-          | None =>
-              let wrong := (flat_map (fun xd => match fst xd with
-                | AsMethod _ _ args => if passed_b (snd xd) args then [] else [ill_typed (params (snd xd)) args]
-                | AsFunction _ _ => [] end) (meant_methods m vs) ++
-                flat_map (fun x => match x with
-                | AsFunction (Fn d _ _) args => if passed_b d args then [] else [ill_typed (params d) args]
-                | _ => [] end) (meant_function m vs))%list in
-              cat "an argument that is not of its parameter's type, " (cat (hd "" wrong) (cat ", in a call of " m))
-          end
-      end.
-
-  (** Why a call is not agreed (`agreed`), whichever part of it fails, for the run to say. *)
-  Definition disagreement (m : string) (vs : list val) (act : option intent) : string :=
-    if negb (agreed_calls m vs act) then disagreed_calls m vs act
-    else if coded m vs act then cat "a call of a value of a class of the code that runs something else: " m
-    else cat "a call run as the code's that no law of calls speaks of: " m.
 
   (** A call agreed has a label, is of no constructor of a class of the code, and runs what each law of a method
       and of a function says of it, with arguments of the parameters' types. *)

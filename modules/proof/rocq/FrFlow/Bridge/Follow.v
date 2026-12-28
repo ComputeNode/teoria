@@ -1,13 +1,18 @@
-(** Each call of the code does what `Conforms` says: its events are the steps of its program.
+(** The history of a run, as an execution: each call follows its program, and the ten laws hold.
 
-    `Follows.calls_follow_at` says it of the machine's history: each call recorded has a stage before each
-    thing the history has, and what that thing is to the call takes it to its next stage. `Events.events`
-    writes the history as the events of an execution, one at each place. Here the two are put together: the
-    call made at the moment `i` by the thread named `a` follows its program in the sense of `Conforms.follows`
-    (`call_follows`).
+    `Follows.calls_follow_at` says of the machine's history: each call recorded has a stage before each thing
+    the history has, and what that thing is to the call takes it to its next stage. `Events.events` writes the
+    history as the events of an execution, one at each place (`H`). Here the two are put together: the call
+    made at the moment `i` by the thread named `a` follows its program in the sense of `Conforms.follows`
+    (`call_follows`, `began_follows`). From it, and from what is asked of the history, each law of
+    `Conforms.conforms` is proven of `H`: the laws of calls (`run_method_calls`, `run_module_calls`,
+    `run_function_calls`, `run_value_calls`, `run_constructor_calls`, `run_never_atomic`), of responses
+    (`run_answered_once`), of objects made (`run_made_once`), of what only the code touches
+    (`run_fields_private`) and of what a variable holds (`run_variables_hold`).
 
-    What is used of the run is what the theorems of `Jvm/` and `Sound.run_sound` give of its history, and that
-    the history passes what is asked of it (`Asked.asked`). *)
+    What is used of the run is what the theorems of `Jvm/`, `Sound.run_sound` and `Held.run_held` give of its
+    history, and that the history passes what is asked of it (`Asked.asked`). `Conformance` gives them of every
+    run of the machine. *)
 
 From FrFlow Require Import Executions.
 From Stdlib Require Import String List ZArith Bool Lia.
