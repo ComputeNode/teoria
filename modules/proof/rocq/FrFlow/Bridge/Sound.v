@@ -110,6 +110,13 @@ Section Sound.
   (** What every step of a run keeps. *)
   Definition kept (σ : state) (h : mhistory) : Prop := sound h /\ classes_agree σ h.
 
+  (** It holds of the start. *)
+  Lemma kept_start : kept σ0 [].
+  Proof.
+    split; [split; intros before; intros; destruct before; discriminate |].
+    intros r. unfold class_of_place. cbn. destruct (s_obj σ0 r) as [[c fs] |]; reflexivity.
+  Qed.
+
   (** A call begun keeps it. *)
   Lemma kept_began (σ : state) (h : mhistory) (t : tid) (e : mevent) :
     makes e = None -> gave_result e = true -> (forall c f arg, e = Began c f arg -> traced f arg = true) ->
@@ -163,8 +170,7 @@ Section Sound.
     Machine.reaches machine (l, (σ0, [])) c' -> s_wrong (fst (snd c')) = None -> sound (snd (snd c')).
   Proof.
     intros R W. apply (Threads.plain_run_ind code obj (Conforms.run known) named traced kept l σ0); try assumption.
-    - split; [split; intros before; intros; destruct before; discriminate |].
-      intros r. unfold class_of_place. cbn. destruct (s_obj σ0 r) as [[c fs] |]; reflexivity.
+    - exact kept_start.
     - intros σ h t X o x σ' K Hop Wo. exact (kept_performed σ h t X o x σ' K Hop Wo).
     - intros σ h t c f arg Tr K. apply kept_began; [reflexivity | reflexivity | | exact K].
       intros c0 f0 arg0 [= _ <- <-]. exact Tr.
