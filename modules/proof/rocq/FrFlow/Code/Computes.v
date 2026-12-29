@@ -152,6 +152,8 @@ Section Runs.
 
   (** What each call runs: the machine's. *)
   Variable program_of : code -> val -> program res.
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** A method called on an object. *)
   Definition call (s : sym) (on : val) (args : list val) : program res :=
@@ -159,7 +161,7 @@ Section Runs.
 
   (** A call by one thread, alone, that returned: from a state, what it gave and the state it left. *)
   Definition returned (t : tid) (s : sym) (on : val) (args : list val) (σ : state) (v : val) (σ' : state) : Prop :=
-    Machine.reaches (Machine.plain program_of unnamed) ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
+    Machine.reaches (Machine.plain program_of library_runs) ([Running t (call s on args)], σ) ([Ended t (inr v)], σ').
 
   (** A state a thread can call from: it holds finitely many threads and objects, nothing has gone wrong in it,
       and the caller is a thread that has been started. *)
@@ -172,6 +174,8 @@ Section Computes.
 
   Context {S A R : Type}.
   Variable this_method : method S A R.
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** What runs each call of the code. *)
   Local Abbreviation program_of := (method_runs this_method).

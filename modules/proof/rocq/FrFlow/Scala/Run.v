@@ -132,8 +132,9 @@ Definition oprun (t : tid) (next : nat) (X : Type) (o : op X) : state -> answer 
       | None, _ => Cannot (cat "an object made as its class is not known to be: " (p_class p))
       end
   | ExtCall r method args => fun σ =>
-      match s_ext σ r with
-      | Some h =>
+      match r, s_ext σ r with
+      | 0, _ => Cannot "a call of a definition from outside that the library has no program for"
+      | _, Some h =>
           match p_call (h_protocol h) method t (interrupted σ t) (h_state h) args 0 with
           | Gives y s' => Did y (set_ext σ r (Held (h_protocol h) s'))
           | Machine.Waits => waiting t σ
@@ -141,7 +142,7 @@ Definition oprun (t : tid) (next : nat) (X : Type) (o : op X) : state -> answer 
           | Unknown => Cannot (cat "a method its class is not known to have so: "
                                  (cat (p_class (h_protocol h)) (cat "." method)))
           end
-      | None => Cannot "no such object of a class from outside"
+      | _, None => Cannot "no such object of a class from outside"
       end
   | CallEnded _ _ => fun σ => Did tt σ
   | Chaos _ why => fun σ => Cannot why
@@ -185,7 +186,8 @@ Proof.
     + destruct (Nat.eqb u t) eqn:E; [| discriminate]. apply Nat.eqb_eq in E. injection H as <- <-. auto.
   - destruct (p_new p args); [| discriminate]. destruct (s_ext σ next) eqn:E; [discriminate |].
     destruct next as [| n]; [discriminate |]. injection H as <- <-. exists (S n). auto.
-  - destruct (s_ext σ r) as [[p s] |]; [| discriminate]. cbn in H. exists 0.
+  - destruct r as [| r]; [discriminate |]. split; [discriminate |].
+    destruct (s_ext σ (S r)) as [[p s] |]; [| discriminate]. cbn in H. exists 0.
     destruct (p_call p method t (interrupted σ t) s args 0).
     + injection H as <- <-. auto.
     + unfold waiting in H. destruct (interrupted σ t) eqn:I; [| discriminate]. injection H as <- <-. auto.

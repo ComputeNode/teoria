@@ -50,23 +50,23 @@ Ltac alone_steps :=
     operation. *)
 Ltac alone_op :=
   lazymatch goal with
-  | |- @total ?i ?t ?o ?A (and_then ?p ?f) ?σ ?Q =>
+  | |- @total ?i ?t ?l ?o ?A (and_then ?p ?f) ?σ ?Q =>
       lazymatch p with context [Anf.run] => fail | _ => idtac end;
       let p' := eval lazy beta iota zeta delta -[Z.gtb Z.ltb Z.leb Z.geb Z.eqb Z.add Z.sub Z.mul Z.opp Z.div
         Z.modulo Z.pow wrap Meaning.implemented Meaning.held val_eqb Meaning.volatile Nat.eqb
         List.app List.rev] in p in
-      change (@total i t o A (and_then p' f) σ Q); cbn [and_then List.app List.rev]
+      change (@total i t l o A (and_then p' f) σ Q); cbn [and_then List.app List.rev]
   end.
 
 (** The program of a function's last operation, which nothing follows, computed as `alone_op` computes. *)
 Ltac alone_last :=
   lazymatch goal with
-  | |- @total ?i ?t ?o ?A ?p ?σ ?Q =>
+  | |- @total ?i ?t ?l ?o ?A ?p ?σ ?Q =>
       lazymatch p with context [Anf.run] => fail | _ => idtac end;
       let p' := eval lazy beta iota zeta delta -[Z.gtb Z.ltb Z.leb Z.geb Z.eqb Z.add Z.sub Z.mul Z.opp Z.div
         Z.modulo Z.pow wrap Meaning.implemented Meaning.held val_eqb Meaning.volatile Nat.eqb
         List.app List.rev and_then] in p in
-      change (@total i t o A p' σ Q); cbn [and_then List.app List.rev]
+      change (@total i t l o A p' σ Q); cbn [and_then List.app List.rev]
   end.
 
 (** A `var` read (`Meaning.held` of the object that holds it): the read of its one field. *)
@@ -95,7 +95,7 @@ Ltac alone_called_as_of T known t u lemma :=
     the call, with no others, from that state. *)
 Ltac among_step :=
   lazymatch goal with
-  | |- @total ?i ?t ?o ?A (Call ?c ?arg ?k) ?σ ?Q =>
+  | |- @total ?i ?t ?l ?o ?A (Call ?c ?arg ?k) ?σ ?Q =>
       eapply alone_apart; [reflexivity |];
       let σ1 := fresh "σ" in let F := fresh "F" in let H := fresh "Hrely" in
       intros σ1 F H; lazy beta iota delta [rely Among.stepping relies] in H;

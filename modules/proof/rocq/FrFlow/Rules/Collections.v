@@ -20,6 +20,8 @@ Section Collections.
   Variable T : table.
   Variable known : classes.
   Variable t : tid.
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** The machine's states, with Scala's code and values. *)
   Abbreviation state := (Machine.state code obj).

@@ -71,6 +71,11 @@ Definition scalar (owner name : string) : option (list bool * Run) :=
               else if called "toLong" then ok v else wrong name
           | _ => wrong name end
       | _ => wrong name end)
+  (* a `Char`, a `Short` or a `Byte` is a number of 32 bits here: two are compared as the numbers they are *)
+  else if (at_ "scala.Char" || at_ "scala.Short" || at_ "scala.Byte") && known ["<"; "<="; ">"; ">="; "=="; "!="] then
+    Some ([], fun _ v _ args => match args with
+      | [w] => match number name v w with Some r => ok r | None => wrong name end
+      | _ => wrong name end)
   (* `a.max(b)` and `a.min(b)` of two `Int`s or two `Long`s are methods of the object `Int` or `Long` (Scala 3.10),
      each `java.lang.Math`'s of the same name: the larger, the smaller of the two *)
   else if at_ "scala.Int$" && known ["max"; "min"] then

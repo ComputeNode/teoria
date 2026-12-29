@@ -29,17 +29,17 @@ Proof. vm_compute. reflexivity. Qed.
 Lemma Plain_parted : gives "frflow.project.rocq.clients.Plain$" "parted" (11111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Values_intWraps : gives "frflow.project.rocq.clients.Values$" "intWraps" (111)%Z = true.
+Lemma Values_charOrder : gives "frflow.project.rocq.clients.Values$" "charOrder" (111111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Values_bigByZero : gives "frflow.project.rocq.clients.Values$" "bigByZero" (7)%Z = true.
+Lemma Values_bigs : gives "frflow.project.rocq.clients.Values$" "bigs" (11111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Values_eithers : gives "frflow.project.rocq.clients.Values$" "eithers" (11111)%Z = true.
+Lemma Values_none : gives "frflow.project.rocq.clients.Values$" "none" (11111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Collections_listMissing : gives "frflow.project.rocq.clients.Collections$" "listMissing" (111)%Z = true.
+Lemma Collections_listAsked : gives "frflow.project.rocq.clients.Collections$" "listAsked" (111111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Collections_sets : gives "frflow.project.rocq.clients.Collections$" "sets" (111111)%Z = true.
+Lemma Collections_vectors : gives "frflow.project.rocq.clients.Collections$" "vectors" (111111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.

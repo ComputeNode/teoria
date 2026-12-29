@@ -32,14 +32,14 @@ Proof. vm_compute. reflexivity. Qed.
 Lemma Values_intOrder : gives "frflow.project.rocq.clients.Values$" "intOrder" (111111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Values_bigs : gives "frflow.project.rocq.clients.Values$" "bigs" (11111)%Z = true.
+Lemma Values_longs : gives "frflow.project.rocq.clients.Values$" "longs" (11111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Values_none : gives "frflow.project.rocq.clients.Values$" "none" (11111)%Z = true.
+Lemma Values_some : gives "frflow.project.rocq.clients.Values$" "some" (111111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Collections_listAsked : gives "frflow.project.rocq.clients.Collections$" "listAsked" (111111)%Z = true.
+Lemma Collections_listBuilt : gives "frflow.project.rocq.clients.Collections$" "listBuilt" (111111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Collections_vectors : gives "frflow.project.rocq.clients.Collections$" "vectors" (111111)%Z = true.
+Lemma Collections_listAs : gives "frflow.project.rocq.clients.Collections$" "listAs" (111)%Z = true.
 Proof. vm_compute. reflexivity. Qed.

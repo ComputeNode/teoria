@@ -16,6 +16,8 @@ Section Yields.
 
   Variable program_of : code -> val -> Machine.program code obj (Machine.res code obj).
   Variable t : tid.
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** The machine's states, with Scala's code and values. *)
   Abbreviation state := (Machine.state code obj).

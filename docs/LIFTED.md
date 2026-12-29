@@ -422,7 +422,9 @@ the property proven is the claims of the graph above the code.
 3. **A function outside a class.** A decision rule that is not a member of a structure is written with the DSL
    (`define`). Reading a plain function from its TASTy, as a class is, is not built.
 4. **Members known by their contract.** A method whose body is not read (a library's): a call of it is a call
-   outside the code, of which nothing is known. Giving it a contract to prove callers from is not built.
+   outside the code, of which nothing is known. A statement that such a method is a function of what it is
+   given can be written in Scala and used in a proof written by hand (`docs/SEMANTICS.md`, section 7.1). Giving
+   one to the claims of a model, and a contract of a method that changes state, are not built.
 5. **More of code that changes state.** Not yet: a search for the schedule that breaks a contract, and a
    contract over two calls at once (a call among others is read one call at a time).
 6. **More readings.** `Int` and `Long`, a map, a set, `Either`, a tuple of three or more: a member over one of

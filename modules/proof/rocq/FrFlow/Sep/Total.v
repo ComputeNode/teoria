@@ -29,6 +29,8 @@ From FrFlow.Rules Require Import Total.
 Section total.
   Context `{!jvmGS code obj Σ}.
   Context (program_of : code → val → Machine.program code obj (Machine.res code obj)).
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** A state of the machine. *)
   Abbreviation state := (Machine.state code obj).
@@ -37,16 +39,32 @@ Section total.
   (** `Total.ends` of a thread with no others. *)
   Abbreviation ends t := (Rules.Total.ends program_of t (others := no_others)).
 
+  (** What a program at a call of a definition from outside, which ends, was shown to do first: the library's
+      program for the call, and then what follows it. Of any other operation it says nothing. *)
+  Definition named_back {A X} t (o : Machine.op code obj X) σ (Q : A → state → Prop)
+      : (X → program A) → Prop :=
+    match o in Machine.op _ _ X return (X → program A) → Prop with
+    | ExtCall 0 label args => λ k, ∀ p, library_runs label args = Some p → ends t (and_then p k) σ Q
+    | _ => λ _, True
+    end.
+
   (** `ends`, read backwards: what a program that ends was shown to do first. *)
   Lemma ends_back {A} t (p : program A) σ (Q : A → state → Prop) :
     ends t p σ Q →
     match p with
     | Done a => Q a σ
-    | Perform o k => ∀ x σ', opstep t o σ x σ' → ends t (k x) σ' Q
+    | Perform o k => (∀ x σ', opstep t o σ x σ' → ends t (k x) σ' Q) ∧ named_back t o σ Q k
     | Loop body s k => ends t (unfold_loop body s k) σ Q
     | Call c arg k => ends t (and_then (program_of c arg) k) σ Q
     end.
-  Proof. intros H. destruct H; try assumption. discriminate. Qed.
+  Proof.
+    intros H. destruct H as [| X o k σ Q Hs Hf Hk | | | | label args k p σ Q Hp H]; try assumption.
+    - split; [exact Hk |]. destruct o; try exact I. destruct r; [| exact I]. cbn.
+      destruct Hs as (x & σ' & [H0 _]). destruct (H0 eq_refl).
+    - discriminate.
+    - split; [intros x σ' [H0 _]; destruct (H0 eq_refl) |]. cbn. intros p' Hp'. rewrite Hp in Hp'.
+      injection Hp' as <-. exact H.
+  Qed.
 
   (** What every postcondition the program ends meeting holds of: the results and states it can end with. *)
   Definition ends_with {A} t (p : program A) (σ : state) (a : A) (σ' : state) : Prop :=
@@ -56,15 +74,18 @@ Section total.
   Lemma ends_exactly {A} t (p : program A) σ (Q : A → state → Prop) :
     ends t p σ Q → ends t p σ (ends_with t p σ).
   Proof.
-    intros H. induction H as [| X o k σ Q Hs Hf Hk IH | | | c arg k σ Q Hs]; [| | | | discriminate Hs].
+    intros H. induction H as [| X o k σ Q Hs Hf Hk IH | | | c arg k σ Q Hs | label args k p σ Q Hp H IH];
+      [| | | | discriminate Hs |].
     - apply ends_done. intros Q' H'. exact (ends_back _ _ _ _ H').
     - apply ends_perform; [assumption | assumption |]. intros x σ' Hop.
       eapply ends_wand; [exact (IH x σ' Hop) |]. intros a σ'' G Q' H'.
-      apply G. exact (ends_back _ _ _ _ H' x σ' Hop).
+      apply G. exact (proj1 (ends_back _ _ _ _ H') x σ' Hop).
     - apply ends_loop. eapply ends_wand; [eassumption |]. intros a σ' G Q' H'.
       apply G. exact (ends_back _ _ _ _ H').
     - apply ends_call; [assumption |]. eapply ends_wand; [eassumption |]. intros a σ' G Q' H'.
       apply G. exact (ends_back _ _ _ _ H').
+    - eapply ends_named; [exact Hp |]. eapply ends_wand; [exact IH |]. intros a σ' G Q' H'.
+      apply G. exact (proj2 (ends_back _ _ _ _ H') p Hp).
   Qed.
 
   (** Total weakest precondition of a program: from any state the logic has an account of, the program ends,
@@ -316,11 +337,13 @@ Section total.
     twpp t (Perform (ExtCall r method args) Done) Φ.
   Proof.
     iIntros (Hanswers) "Hr HΦ". iApply twpP_op. iIntros (σ) "Hσ".
-    iDestruct (interp_ext with "Hσ Hr") as %He. iModIntro. iSplit.
+    iDestruct (interp_ext with "Hσ Hr") as %He. iDestruct (interp_no_zero with "Hσ") as %H0.
+    assert (r ≠ 0) as Hr0 by (intros ->; by rewrite H0 in He).
+    iModIntro. iSplit.
     { iPureIntro. split; [| done]. destruct (Hanswers (interrupted σ t)) as [choice Hc].
       simpl. rewrite He. destruct (p_call p method t (interrupted σ t) s args choice) as [y s' | | |] eqn:Hcall;
-        try done; eexists _, _, choice; rewrite Hcall; done. }
-    iIntros (x σ' Hop). simpl in Hop. rewrite He in Hop. destruct Hop as (choice & Hop).
+        try done; eexists _, _; (split; [exact Hr0 |]); exists choice; rewrite Hcall; done. }
+    iIntros (x σ' Hop). simpl in Hop. destruct Hop as [_ Hop]. rewrite He in Hop. destruct Hop as (choice & Hop).
     iSpecialize ("HΦ" $! (interrupted σ t) choice).
     destruct (p_call p method t (interrupted σ t) s args choice) as [y s' | | |].
     - destruct Hop as [-> ->]. iMod (interp_ext_set _ _ _ (Held p s') with "Hσ Hr") as "[$ Hr]".
@@ -364,6 +387,16 @@ Section total.
     iIntros (x σ' (z & -> & ->)). iModIntro. iFrame "Hσ". iApply "HΦ".
   Qed.
 
+  (** A call of a definition from outside, named by its label: the library's program for it, and then what
+      follows the call. *)
+  Lemma twpP_named {A} t label args (k : Machine.res code obj → program A) p Φ :
+    library_runs label args = Some p →
+    twpP t (and_then p k) Φ ⊢ twpP t (Perform (ExtCall 0 label args) k) Φ.
+  Proof.
+    iIntros (Hp) "H". iIntros (σ) "Hσ". iMod ("H" with "Hσ") as (Q) "[%E H]". iModIntro. iExists Q.
+    iSplit; [iPureIntro; eapply ends_named; [exact Hp | exact E] | done].
+  Qed.
+
 End total.
 
 (** ** From a proof in the logic to the machine *)
@@ -390,6 +423,8 @@ Qed.
 
 Section soundness.
   Context (program_of : code → val → Machine.program code obj (Machine.res code obj)).
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** The mark the logic keeps of a thread that has ended. *)
   Definition ended_of (th : option (Machine.thread code)) : option unit :=

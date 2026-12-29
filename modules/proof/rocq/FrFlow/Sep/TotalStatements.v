@@ -26,6 +26,8 @@ From FrFlow.Code Require Anf Prims.
 Section statements.
   Context `{!jvmGS code obj Σ}.
   Context (T : table) (known : classes).
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : Rules.Total.library}.
 
   (** Total weakest precondition of code: of a program, with the code's calls run by `Conforms.run known`. *)
   Abbreviation twpc := (twpP (Conforms.run known)).

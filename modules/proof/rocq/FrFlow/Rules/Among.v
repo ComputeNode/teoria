@@ -25,9 +25,10 @@ Section Among.
 
   Variable program_of : code -> val -> Machine.program code obj (Machine.res code obj).
   Variable t : tid.
+  Context {lib : library}.
 
-  (** The machine runs with the plain interpreter of the code. *)
-  Let I := Machine.plain program_of unnamed.
+  (** The machine runs with the plain interpreter of the code and the library. *)
+  Let I := Machine.plain program_of library_runs.
 
   (** The calls that are steps. *)
   Variable is_step : code -> bool.
@@ -98,7 +99,7 @@ Section Among.
     - destruct Hstep as (E & _). discriminate E.
     - destruct Hstep as [(x & _ & E & _) | Hn]; [injection E; auto |].
       destruct o; cbn in Hn; try contradiction. destruct r; [| contradiction].
-      destruct Hn as (q & Hq & _). discriminate Hq.
+      destruct Hn as (q & _ & E & _). injection E. auto.
     - destruct Hstep as (E & _). injection E. auto.
     - destruct Hstep as (E & _). injection E. auto.
   Qed.
@@ -114,10 +115,14 @@ Section Among.
     - apply moved_alone in M as (q & σ1 & -> & Hstep). eapply reaches_step; [exact (IH eq_refl _ _ eq_refl) |].
       destruct q; cbn in Hstep.
       + destruct Hstep as (E & _). discriminate E.
-      + destruct Hstep as [(x & Hop & E & Hf) | Hn]; [| apply not_named in Hn; destruct Hn].
-        injection E as ->.
-        apply (move I [] (Running t (Perform o (fun y => and_then (k0 y) k))) [] σ1
-          (Running t (and_then (k0 x) k)) σ' []). cbn. left. exists x. rewrite <- Hf. auto.
+      + destruct Hstep as [(x & Hop & E & Hf) | Hn].
+        * injection E as ->.
+          apply (move I [] (Running t (Perform o (fun y => and_then (k0 y) k))) [] σ1
+            (Running t (and_then (k0 x) k)) σ' []). cbn. left. exists x. rewrite <- Hf. auto.
+        * destruct o; cbn in Hn; try contradiction. destruct r; [| contradiction].
+          destruct Hn as (q & Hq & E & _). injection E as ->. rewrite and_then_assoc.
+          apply (move I [] (Running t (Perform (ExtCall 0 method args) (fun y => and_then (k0 y) k))) [] σ1
+            (Running t (and_then q (fun y => and_then (k0 y) k))) σ' []). cbn. right. exists q. auto.
       + destruct Hstep as (E & -> & _). injection E as ->.
         replace (and_then (unfold_loop body s k0) k) with (unfold_loop body s (fun b => and_then (k0 b) k)).
         * apply (move I [] (Running t (Loop body s (fun b => and_then (k0 b) k))) [] σ1 _ σ1 []).
@@ -176,13 +181,14 @@ Section Among.
     forall r σ' es, among p σ r σ' es -> Forall relied es -> Forall guaranteed es /\ Q r σ'.
   Proof.
     intros H. induction H as [a σ Q HQ | X o k σ Q Hsome Hf Hall IH | S B body s k σ Q H IH
-      | c arg k σ Q Hs H IH | c arg k σ Q Hs Hg Hk IH]; intros r σ' es Hrun Hrel; apply among_inv in Hrun;
-      cbn [at_step] in Hrun.
+      | c arg k σ Q Hs H IH | c arg k σ Q Hs Hg Hk IH | label args k p σ Q Hp H IH];
+      intros r σ' es Hrun Hrel; apply among_inv in Hrun; cbn [at_step] in Hrun.
     - destruct Hrun as (-> & -> & ->). auto.
     - destruct Hrun as (p' & σ1 & M & Hrun).
       apply moves_alone in M as (e' & σ2 & started & Hstep & E). cbn in Hstep.
-      destruct Hstep as [(x & Hop & -> & ->) | Hn]; [| apply not_named in Hn; destruct Hn].
-      rewrite Hf in E. injection E as -> ->. eauto.
+      destruct Hstep as [(x & Hop & -> & ->) | Hn].
+      + rewrite Hf in E. injection E as -> ->. eauto.
+      + destruct Hsome as (x & σ0 & Hop). exfalso. eapply not_named; [exact Hop | exact Hn].
     - destruct Hrun as (p' & σ1 & M & Hrun).
       apply moves_alone in M as (e' & σ2 & started & Hstep & E). cbn in Hstep.
       destruct Hstep as (-> & -> & ->). injection E as -> ->. eauto.
@@ -193,6 +199,10 @@ Section Among.
       inversion Hrel as [| e1 l1 Hrely Hrel']; subst.
       destruct (IH σ1 v σ2 Hrely Hr _ _ _ Hrun Hrel') as [Hgs HQ]. split; [| exact HQ].
       constructor; [exact (Hg σ1 v σ2 Hrely Hr) | exact Hgs].
+    - destruct Hrun as (p' & σ1 & M & Hrun).
+      apply moves_alone in M as (e' & σ2 & started & Hstep & E).
+      apply named_step in Hstep as (q & Hq & -> & -> & ->). rewrite Hp in Hq. injection Hq as <-.
+      injection E as -> ->. eauto.
   Qed.
 
 End Among.

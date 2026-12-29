@@ -1,15 +1,19 @@
 package frflow.project.rocq
 
+import frflow.core.analysis.OutsideFunction
+import frflow.core.analysis.OutsideFunction.Read
 import frflow.core.anf.{Closures, Normalize}
 import frflow.core.code.{ClassFacts, Datum}
-import frflow.dsl.compiled.source.{ReadClasses, ReadSource}
-import frflow.proof.rocq.{AnfModule, PrintData}
+import frflow.dsl.compiled.source.{Outside, ReadClasses, ReadSource}
+import frflow.proof.rocq.{AnfModule, OutsideModule, PrintData}
 import java.nio.file.{Files, Path}
 
 /** A proof about the code of a library FrFlow did not write: scodec-bits 1.2.4 (`org.scodec:scodec-bits_3:1.2.4`),
   * whole, read from the TASTy of its jar. Its trees, its functions in A-normal form and its table of classes are
-  * generated here and not kept; the proof is kept (`examples/scodec/rocq/Scodec/View.v`): `ByteVector.View.foreach`
+  * generated here and not kept; two proofs are kept. `examples/scodec/rocq/Scodec/View.v`: `ByteVector.View.foreach`
   * ends, having given a function each byte of the view, in the total judgment of `FrFlow/Sep`.
+  * `examples/scodec/rocq/Scodec/Truthy.v`: what `Bases.Alphabets.Truthy.toIndex` gives, from what is stated here,
+  * in Scala, of the two definitions of Scala's library its code calls (`stated`, generated as `Outside.v`).
   */
 class ScodecSuite extends munit.FunSuite:
   override val munitTimeout = scala.concurrent.duration.Duration(30, "min")
@@ -56,10 +60,46 @@ class ScodecSuite extends munit.FunSuite:
     assertEquals((read.size, counted.functions.size, counted.refused.size), (15, 1191, 0))
   }
 
+  /** What is stated of the two definitions from outside that `c.isWhitespace` calls: the conversion gives the
+    * character it took, and `isWhitespace` is some function of it.
+    */
+  private val stated: List[OutsideFunction] = List(
+    Outside.taken((c: Char) => Predef.charWrapper(c)),
+    Outside.function((c: scala.runtime.RichChar) => c.isWhitespace)("whitespace"))
+
+  test("what is stated of `c.isWhitespace` names the two definitions as the code read names them") {
+    assertEquals(stated.map(_.label), List("scala.LowPriorityImplicits charWrapper scala.Char:scala.Char",
+      "scala.runtime.RichChar isWhitespace :scala.Boolean"))
+    assertEquals(stated.map(f => (f.takes, f.gives)), List((List(Read.Int32), Read.Int32),
+      (List(Read.Int32), Read.Truth)))
+  }
+
+  test("what is stated is generated as a class of a library: each function named, and each statement") {
+    val fields =
+      """Class stated {lib : library} : Type := Stated {
+        |  whitespace : Z -> Prop;
+        |  stated_charWrapper :
+        |    is_function (Conforms.run Code_classes) "scala.LowPriorityImplicits charWrapper scala.Char:scala.Char"
+        |      (p_cons r_int p_nil) r_int (fun given => (fst given));
+        |  stated_isWhitespace :
+        |    is_function (Conforms.run Code_classes) "scala.runtime.RichChar isWhitespace :scala.Boolean"
+        |      (p_cons r_int p_nil) r_prop (fun given => whitespace (fst given)) }.
+        |""".stripMargin
+    assert(OutsideModule("Scodec.Code", stated).endsWith(fields))
+  }
+
   test("Rocq checks that `View.foreach` ends, having given the function each byte of the view".tag(Rocq)) {
     assume(ThreadsRocq.hasIris, "Iris is not installed: bin/setup-iris.sh")
     val proof = Files.readString(Path.of("examples/scodec/rocq/Scodec/View.v"))
     val generated = trees ++ List("Functions.v" -> AnfModule(Normalize(read.map(_._2))), "Code.v" -> code)
     val files = (generated :+ ("View.v" -> proof)).map((name, text) => s"Scodec/$name" -> text)
+    assertEquals(ThreadsRocq.failing(files, SepLogicSuite.library), None)
+  }
+
+  test("Rocq checks `Truthy.toIndex` from what is stated in Scala of the definitions it calls".tag(Rocq)) {
+    val proof = Files.readString(Path.of("examples/scodec/rocq/Scodec/Truthy.v"))
+    val generated = trees ++ List("Functions.v" -> AnfModule(Normalize(read.map(_._2))), "Code.v" -> code,
+      "Outside.v" -> OutsideModule("Scodec.Code", stated))
+    val files = (generated :+ ("Truthy.v" -> proof)).map((name, text) => s"Scodec/$name" -> text)
     assertEquals(ThreadsRocq.failing(files, SepLogicSuite.library), None)
   }

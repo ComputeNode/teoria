@@ -34,5 +34,5 @@ object SepLogicSuite:
     "Code/Naming", "Code/Conforms", "Code/Classes", "Code/Prims", "Code/Anf", "Code/Entry", "Rules/WalkBasics",
     "Rules/WalkCalls", "Rules/Walk", "Sep/Lang", "Sep/Wp", "Sep/Rules", "Sep/Adequacy", "Sep/Code", "Sep/Statements",
     "Sep/Calls", "Rules/Total", "Sep/Total", "Sep/TotalCode", "Sep/TotalStatements", "Code/Reading",
-    "Code/ReadingFacts", "Code/ReadingEnums", "Code/ReadingTactics", "Rules/Among", "Code/Computes", "Rules/Functions",
-    "Rules/AloneRules", "Rules/Alone")
+    "Code/ReadingFacts", "Code/ReadingEnums", "Code/ReadingTactics", "Rules/Among", "Code/Computes", "Code/Assumed",
+    "Rules/Functions", "Rules/AloneRules", "Rules/Alone")

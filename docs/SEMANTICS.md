@@ -191,7 +191,9 @@ Each operation is typed by what it gives: for most, an exception or a result (`e
   marked goes wrong. So a run in which nothing goes wrong has no data race on a field (JLS 17.4.5).
 - `ExtCall r method args` calls the method named `method` of the object from outside the code at the place `r`,
   with the arguments `args`. No object is at the place 0: `ExtCall 0 label args` is a call of a definition from
-  outside the code that is named by its label alone (a method of the JDK, of Scala's library).
+  outside the code that is named by its label alone (a method of the JDK, of Scala's library). It is no
+  operation the machine performs: it takes a step only where the interpreter has a program for the label
+  (section 1.5).
 - `CallEnded c r` is a mark, which code does not write. An interpreter may put it after what a call runs
   (the tracing interpreter does, below). It changes nothing.
 - `Chaos X what` is code with no meaning: it may give anything, and it marks the state as gone wrong.
@@ -1038,13 +1040,29 @@ Inductive ends {A : Type} : program A -> state -> (A -> state -> Prop) -> Prop :
       ends (unfold_loop body s k) σ Q -> ends (Loop body s k) σ Q
   | ends_call c arg (k : res -> program A) σ (Q : A -> state -> Prop) :
       steps c = false -> ends (and_then (program_of c arg) k) σ Q -> ends (Call c arg k) σ Q
-  | ends_apart ... .
+  | ends_apart ...
+  | ends_named label args (k : res -> program A) p σ (Q : A -> state -> Prop) :
+      library_runs label args = Some p -> ends (and_then p k) σ Q -> ends (Perform (ExtCall 0 label args) k) σ Q.
 ```
 
 `ends p σ Q`: the program `p`, run by the thread `t` from the state `σ`, ends, and what it gives with the state
 it leaves meets `Q`. `Q : A -> state -> Prop` is a postcondition. `t` and `program_of` are variables of the
 section. It is an inductive definition, so the program ends after finitely many steps: this is total
 correctness.
+
+The machine it speaks of runs with the plain interpreter of the code and of a library:
+
+```coq
+Class library : Type :=
+  library_runs : string -> list val -> option (Machine.program code obj (Machine.res code obj)).
+
+Instance no_library : library | 100 := unnamed.
+```
+
+- A `library` gives the program of a call of a definition from outside the code, by its label and the values
+  it is given, or nothing. It is a parameter of `ends`, found by Rocq where a statement names none.
+- `no_library` (`unnamed` is the function that gives nothing) is what Rocq finds then: no definition from
+  outside has a program, and code that calls one does not end in this sense.
 
 - `ends_done`: a program that is done meets `Q` when its result and the state do.
 - `ends_perform`: the operation can take a step, it starts no thread, and after every step it can take the
@@ -1054,6 +1072,8 @@ correctness.
 - `ends_call`: the program of the closure, then the rest. (`steps` and `ends_apart` are for a thread among
   others: a call can be marked as a step that the other threads move the state before. With no others,
   `steps c` is `false` for every `c`. See `Total.interference`.)
+- `ends_named`: a call of a definition from outside, named by its label: the library's program for it, then
+  the rest. No operation of the machine takes a step at the place 0, so this is the only rule for such a call.
 
 ```coq
 Definition finite (σ : state) : Prop :=
@@ -1067,6 +1087,93 @@ Definition total {A : Type} (p : program A) (σ : state) (Q : A -> state -> Prop
   find a free place.
 - `total p σ Q`: from a state with room, `p` ends in a state with room, meeting `Q`. Every statement about a
   method that is run by one thread is a `total`.
+
+### 7.1 A definition from outside, stated
+
+Code calls definitions the compiler does not read: methods of the JDK and of Scala's library. For some the
+meaning computes a value in place (`Scala/Library*.v`: arithmetic, comparisons, lists that do not change).
+A call of any other is the one operation `ExtCall 0 label args`, and a proof passes it only by what is
+stated of the library's program for the label. One form of statement exists (`Code/Assumed.v`):
+
+```coq
+Definition is_function (f : A -> R) : Prop :=
+  forall t σ args a,
+    cased stated_enums (s_obj σ) -> read_params given (s_obj σ) args = Some a ->
+    exists p, library_runs label args = Some p /\
+      total program_of t (others := no_others) p σ
+        (fun r σ' => σ' = σ /\ exists v, r = inr v /\ read gives (s_obj σ) v = Some (f a)).
+```
+
+- `label` is the definition's label: what declares it, its name and its signature, as the tree read from the
+  code names it.
+- `given : params A` is the readings of the values the definition is given, in order, what it is called on
+  first. A reading (`Code/Reading.v`) reads a value of the machine as a typed value: `r_int` reads an `Int`, a
+  `Char`, a `Short` or a `Byte` as the number it is, `r_prop` a truth value as the proposition that it is true,
+  `r_string` a text. `read_params given h args = Some a` says the values `args` are read as the tuple `a`, in
+  the heap `h`. `gives` is the reading of what the definition returns.
+- `cased stated_enums h` says the cases of the enums those readings read are made in `h`. With readings of
+  numbers, truth values and texts there is none, and it holds of every heap.
+- `others := no_others` says the library's program is run with no other thread taking a step.
+- The statement: called by any thread `t`, from any state `σ`, on values read as `a`, the library has a
+  program for the label, which ends, returns a value read as `f a`, and leaves the state as it was. So the
+  definition is the function `f` of what it is given.
+
+The rule a proof passes such a call by:
+
+```coq
+Lemma total_function {B} (f : A -> R) t σ args a (k : res -> program B) (Q : B -> state -> Prop) :
+  is_function f -> cased stated_enums (s_obj σ) -> read_params given (s_obj σ) args = Some a ->
+  (forall v, read gives (s_obj σ) v = Some (f a) -> total program_of t (others := no_others) (k (inr v)) σ Q) ->
+  total program_of t (others := no_others) (Perform (ExtCall 0 label args) k) σ Q.
+```
+
+The code goes on, in the same state, with a value `v` read as `f a`. The tactic `alone_stated fact` applies it.
+
+A statement is written in Scala, over real code (`frflow.dsl.compiled.source.Outside`):
+
+```scala
+val stated: List[OutsideFunction] = List(
+  Outside.taken((c: Char) => Predef.charWrapper(c)),
+  Outside.function((c: scala.runtime.RichChar) => c.isWhitespace)("whitespace"))
+```
+
+- The function written is one call of the definition on the function's parameters. It is only read, by a
+  macro: the definition is named as the tree read from the code names it, and each value is read by its type
+  (`OutsideFunction`, `frflow.core.analysis`). A value class, such as `RichChar`, is read as what it holds:
+  the JVM makes no object of it.
+- `Outside.function(code)(name)` states that the definition is some function of what it takes, named `name`,
+  of which nothing else is said. `Outside.taken(code)` states that it returns the one value it takes.
+
+`frflow.proof.rocq.OutsideModule` generates the Rocq from it, a class of what is stated of a library:
+
+```coq
+Class stated {lib : library} : Type := Stated {
+  whitespace : Z -> Prop;
+  stated_charWrapper :
+    is_function (Conforms.run Code_classes) "scala.LowPriorityImplicits charWrapper scala.Char:scala.Char"
+      (p_cons r_int p_nil) r_int (fun given => (fst given));
+  stated_isWhitespace :
+    is_function (Conforms.run Code_classes) "scala.runtime.RichChar isWhitespace :scala.Boolean"
+      (p_cons r_int p_nil) r_prop (fun given => whitespace (fst given)) }.
+```
+
+- `Code_classes` is what is known of the code's classes, with its functions (section 6.2). `p_cons r p_nil` is
+  the readings of one value, read by `r`.
+- A proof about the code is of any library with an instance of `stated`: `Context {lib : library}
+  {said : stated}`. Nothing about the two definitions is written in Rocq by hand.
+
+`examples/scodec/rocq/Scodec/Truthy.v` is such a proof: what `Bases.Alphabets.Truthy.toIndex` of scodec-bits
+gives, whose code tests `c.isWhitespace`.
+
+What this does not do:
+
+- It is a statement of one kind: a function that changes nothing. A definition that reads or changes an
+  object from outside has no statement in this form.
+- Nothing shows that the JDK or Scala's library does what is stated. A statement is an assumption.
+- Nothing shows that some library has what is stated together. For the two above one exists (a program that
+  returns its argument, and one that returns any fixed truth value); it is not generated.
+- A model (`FrModel`) cannot yet give such a statement to a claim of its own: the generator prints the class
+  for a proof written by hand, as above.
 
 The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
 postcondition) are the rules of `ends` for `total`.
@@ -1625,6 +1732,7 @@ own directory and of the directories before it. There are two exceptions, both i
 | `Naming.v`, `Conforms.v` | an execution (a history of events) and the laws that make it one of the code |
 | `Reading.v`, `ReadingFacts.v`, `ReadingEnums.v`, `ReadingTactics.v` | a machine value read as a typed value of a model |
 | `Computes.v` | a method of the code computes a function of a model |
+| `Assumed.v` | what is stated of a definition from outside: it is a function of what it is given (section 7.1) |
 | `Entry.v` | the program a call of the code is, as an equation (section 11.1) |
 | `UnmarkedLibrary.v`, `Unmarked.v` | no program of the library or of generated code performs a call-end mark (section 1.4) |
 | `WitnessWritten.v`, `WitnessGoes.v`, `Witness.v` | an execution written out, shown to be one of the code |
@@ -1665,9 +1773,11 @@ own directory and of the directories before it. There are two exceptions, both i
 
 ## 13. What the meaning does not cover
 
-- **Code the compiler does not read** is `Abort`, and **a definition from outside with no meaning in
-  `Scala/Library*.v`** is `stuck`. Both are `Chaos`. A proof cannot pass through them; it is not wrong, it is
-  missing.
+- **Code the compiler does not read** is `Abort`, which is `Chaos`. A proof cannot pass through it; it is not
+  wrong, it is missing.
+- **A definition from outside with no meaning in `Scala/Library*.v`** is a call named by its label, which
+  takes no step unless the library a proof is given has a program for it. A proof passes it only by what is
+  stated of that library (section 7.1).
 - **A variable out of scope, a jump to no join point, a condition that is no truth value, a call with the wrong
   number of arguments** are `stuck` too. Code the Scala compiler accepted does none of these; the checks are
   there so that `run` is defined on every statement, also one the compiler would never produce.
@@ -1678,7 +1788,7 @@ own directory and of the directories before it. There are two exceptions, both i
   (`Rules/Among.v`).
 - **The rules of section 11.3 have no frame rule.** A proof with them says what holds of the state as a whole.
 - **Scala's collections** have a meaning only as a list, a vector, a set or a map that do not change
-  (`Scala/LibraryCollections.v`), and a member of any other collection is `stuck`. 21 programs compare the
+  (`Scala/LibraryCollections.v`), and a member of any other collection is `stuck`. 22 programs compare the
   entries with the JVM (`OxRunSuite`); they do not cover every entry. Known to be false of the JVM: a set or a
   map made with the same element or key twice keeps both; `apply` of a set gives the element at a place;
   `List(1, 2) == Vector(1, 2)` is false; `head`, `tail` and `foreach` of a set or a map follow the order it

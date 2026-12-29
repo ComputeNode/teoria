@@ -377,8 +377,10 @@ Section Machine.
         | None => went_wrong σ'
         end
 
-    (* A method of it: what its protocol says, at some one of the things the class may do. *)
+    (* A method of it: what its protocol says, at some one of the things the class may do. A call on the place
+       0 is no operation: only the interpreter gives it a step, by its label (`runs_named`). *)
     | ExtCall r method args => fun σ x σ' =>
+        r <> 0 /\
         match s_ext σ r with
         | Some (Held p s) => exists choice,
             match p_call p method t (interrupted σ t) s args choice with
@@ -387,7 +389,7 @@ Section Machine.
             | Interrupted => x = inl InterruptedException /\ σ' = clear_intr σ t
             | Unknown => went_wrong σ'
             end
-        | None => r <> 0 /\ went_wrong σ'
+        | None => went_wrong σ'
         end
 
     (* A mark changes nothing. *)

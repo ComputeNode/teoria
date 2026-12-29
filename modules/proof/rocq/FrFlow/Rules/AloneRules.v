@@ -46,6 +46,8 @@ Section Alone.
   Variable T : table.
   Variable known : classes.
   Variable t : tid.
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** The rules of a function's steps and of the machine's operations hold whatever the others do
       (`Total.interference`); `alone` is the thread with the others of the statement, `quiet` the thread with
@@ -305,6 +307,8 @@ Section Quiet.
   Variable T : table.
   Variable known : classes.
   Variable t : tid.
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : library}.
 
   (** The machine's programs, with Scala's code and values. *)
   Abbreviation program := (Machine.program code obj).

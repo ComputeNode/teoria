@@ -11,6 +11,7 @@ object OxLibraryClients:
     "intSums" -> Values.intSums,
     "intDivision" -> Values.intDivision,
     "intOrder" -> Values.intOrder,
+    "charOrder" -> Values.charOrder,
     "intWraps" -> Values.intWraps,
     "intByZero" -> Values.intByZero,
     "longs" -> Values.longs,

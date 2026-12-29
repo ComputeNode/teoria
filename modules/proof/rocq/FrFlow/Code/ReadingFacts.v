@@ -32,6 +32,18 @@ Proof. cbn. intros H. read_cases H. injection H as <-. reflexivity. Qed.
 Lemma read_unit_inv h v x : read r_unit h v = Some x -> v = VUnit.
 Proof. cbn. intros H. read_cases H. reflexivity. Qed.
 
+(** A value read as a number of 32 bits or fewer is that number. *)
+Lemma read_int_inv h v z : read r_int h v = Some z -> v = vint z.
+Proof.
+  destruct v as [| | | | o | |]; try discriminate. destruct o; try discriminate. cbn. intros [= ->]. reflexivity.
+Qed.
+
+(** A value read as a number of 64 bits is that number. *)
+Lemma read_long_inv h v z : read r_long h v = Some z -> v = vlong z.
+Proof.
+  destruct v as [| | | | o | |]; try discriminate. destruct o; try discriminate. cbn. intros [= ->]. reflexivity.
+Qed.
+
 (** Read proposition, inverted: a value read as a proposition is a truth value, and the proposition is that it
     is true. *)
 Lemma read_prop_inv h v (P : Prop) : read r_prop h v = Some P -> exists b, v = VBool b /\ P = (b = true).

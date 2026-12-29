@@ -72,6 +72,13 @@ Definition client_Values : tree :=
             (Some (Ident (Local "n" 2)))
             []);
           (DefDef
+            (Member "frflow.project.rocq.clients.Values$" "char" "scala.Char:scala.Char")
+            ["Local"; "Method"; "Private"; "PrivateLocal"]
+            [[(ValDef (Local "c" 3) ["Param"] (TyRef "scala.Char") None)]]
+            (TyRef "scala.Char")
+            (Some (Ident (Local "c" 3)))
+            []);
+          (DefDef
             (Member "frflow.project.rocq.clients.Values$" "intSums" ":scala.Int")
             ["Method"]
             [[]]
@@ -80,7 +87,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "a" 3)
+                    (Local "a" 4)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -88,7 +95,7 @@ Definition client_Values : tree :=
                         (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                         [(Literal (CInt (7)%Z))])));
                   (ValDef
-                    (Local "b" 4)
+                    (Local "b" 5)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -111,9 +118,9 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Ident (Local "a" 3))
+                                            (Ident (Local "a" 4))
                                             (Member "scala.Int" "+" "scala.Int:scala.Int"))
-                                          [(Ident (Local "b" 4))])
+                                          [(Ident (Local "b" 5))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (12)%Z))])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -130,9 +137,9 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Ident (Local "a" 3))
+                                            (Ident (Local "a" 4))
                                             (Member "scala.Int" "-" "scala.Int:scala.Int"))
-                                          [(Ident (Local "b" 4))])
+                                          [(Ident (Local "b" 5))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (2)%Z))])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -147,8 +154,8 @@ Definition client_Values : tree :=
                                 (Apply
                                   (Select
                                     (Apply
-                                      (Select (Ident (Local "a" 3)) (Member "scala.Int" "*" "scala.Int:scala.Int"))
-                                      [(Ident (Local "b" 4))])
+                                      (Select (Ident (Local "a" 4)) (Member "scala.Int" "*" "scala.Int:scala.Int"))
+                                      [(Ident (Local "b" 5))])
                                     (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                   [(Literal (CInt (35)%Z))])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -162,9 +169,9 @@ Definition client_Values : tree :=
                           (Select
                             (Apply
                               (Select
-                                (Select (Ident (Local "a" 3)) (Member "scala.Int" "unary_-" ":scala.Int"))
+                                (Select (Ident (Local "a" 4)) (Member "scala.Int" "unary_-" ":scala.Int"))
                                 (Member "scala.Int" "+" "scala.Int:scala.Int"))
-                              [(Ident (Local "b" 4))])
+                              [(Ident (Local "b" 5))])
                             (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                           [(Literal (CInt (-2)%Z))])])])))
             []);
@@ -177,7 +184,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "a" 5)
+                    (Local "a" 6)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -185,7 +192,7 @@ Definition client_Values : tree :=
                         (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                         [(Literal (CInt (7)%Z))])));
                   (ValDef
-                    (Local "n" 6)
+                    (Local "n" 7)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -208,7 +215,7 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Ident (Local "a" 5))
+                                            (Ident (Local "a" 6))
                                             (Member "scala.Int" "/" "scala.Int:scala.Int"))
                                           [(Literal (CInt (2)%Z))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
@@ -227,7 +234,7 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Ident (Local "n" 6))
+                                            (Ident (Local "n" 7))
                                             (Member "scala.Int" "/" "scala.Int:scala.Int"))
                                           [(Literal (CInt (2)%Z))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
@@ -244,7 +251,7 @@ Definition client_Values : tree :=
                                 (Apply
                                   (Select
                                     (Apply
-                                      (Select (Ident (Local "a" 5)) (Member "scala.Int" "%" "scala.Int:scala.Int"))
+                                      (Select (Ident (Local "a" 6)) (Member "scala.Int" "%" "scala.Int:scala.Int"))
                                       [(Literal (CInt (3)%Z))])
                                     (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                   [(Literal (CInt (1)%Z))])])
@@ -258,7 +265,7 @@ Definition client_Values : tree :=
                         (Apply
                           (Select
                             (Apply
-                              (Select (Ident (Local "n" 6)) (Member "scala.Int" "%" "scala.Int:scala.Int"))
+                              (Select (Ident (Local "n" 7)) (Member "scala.Int" "%" "scala.Int:scala.Int"))
                               [(Literal (CInt (3)%Z))])
                             (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                           [(Literal (CInt (-1)%Z))])])])))
@@ -272,7 +279,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "a" 7)
+                    (Local "a" 8)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -280,7 +287,7 @@ Definition client_Values : tree :=
                         (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                         [(Literal (CInt (7)%Z))])));
                   (ValDef
-                    (Local "b" 8)
+                    (Local "b" 9)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -310,17 +317,17 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "b" 8))
+                                                    (Ident (Local "b" 9))
                                                     (Member "scala.Int" "<" "scala.Int:scala.Boolean"))
-                                                  [(Ident (Local "a" 7))])
+                                                  [(Ident (Local "a" 8))])
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                               [
                                                 (Select
                                                   (Apply
                                                     (Select
-                                                      (Ident (Local "a" 7))
+                                                      (Ident (Local "a" 8))
                                                       (Member "scala.Int" "<" "scala.Int:scala.Boolean"))
-                                                    [(Ident (Local "a" 7))])
+                                                    [(Ident (Local "a" 8))])
                                                   (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                       [(Literal (CInt (100000)%Z))])
@@ -339,17 +346,17 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "a" 7))
+                                                    (Ident (Local "a" 8))
                                                     (Member "scala.Int" "<=" "scala.Int:scala.Boolean"))
-                                                  [(Ident (Local "a" 7))])
+                                                  [(Ident (Local "a" 8))])
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                               [
                                                 (Select
                                                   (Apply
                                                     (Select
-                                                      (Ident (Local "a" 7))
+                                                      (Ident (Local "a" 8))
                                                       (Member "scala.Int" "<=" "scala.Int:scala.Boolean"))
-                                                    [(Ident (Local "b" 8))])
+                                                    [(Ident (Local "b" 9))])
                                                   (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                       [(Literal (CInt (10000)%Z))])])
@@ -368,17 +375,17 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "a" 7))
+                                                (Ident (Local "a" 8))
                                                 (Member "scala.Int" ">" "scala.Int:scala.Boolean"))
-                                              [(Ident (Local "b" 8))])
+                                              [(Ident (Local "b" 9))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                           [
                                             (Select
                                               (Apply
                                                 (Select
-                                                  (Ident (Local "a" 7))
+                                                  (Ident (Local "a" 8))
                                                   (Member "scala.Int" ">" "scala.Int:scala.Boolean"))
-                                                [(Ident (Local "a" 7))])
+                                                [(Ident (Local "a" 8))])
                                               (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                   [(Literal (CInt (1000)%Z))])])
@@ -394,17 +401,17 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Ident (Local "a" 7))
+                                            (Ident (Local "a" 8))
                                             (Member "scala.Int" ">=" "scala.Int:scala.Boolean"))
-                                          [(Ident (Local "a" 7))])
+                                          [(Ident (Local "a" 8))])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                       [
                                         (Select
                                           (Apply
                                             (Select
-                                              (Ident (Local "b" 8))
+                                              (Ident (Local "b" 9))
                                               (Member "scala.Int" ">=" "scala.Int:scala.Boolean"))
-                                            [(Ident (Local "a" 7))])
+                                            [(Ident (Local "a" 8))])
                                           (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
                               [(Literal (CInt (100)%Z))])])
@@ -419,17 +426,17 @@ Definition client_Values : tree :=
                                   (Select
                                     (Apply
                                       (Select
-                                        (Ident (Local "a" 7))
+                                        (Ident (Local "a" 8))
                                         (Member "scala.Int" "!=" "scala.Int:scala.Boolean"))
-                                      [(Ident (Local "b" 8))])
+                                      [(Ident (Local "b" 9))])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                   [
                                     (Select
                                       (Apply
                                         (Select
-                                          (Ident (Local "a" 7))
+                                          (Ident (Local "a" 8))
                                           (Member "scala.Int" "!=" "scala.Int:scala.Boolean"))
-                                        [(Ident (Local "a" 7))])
+                                        [(Ident (Local "a" 8))])
                                       (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
                           [(Literal (CInt (10)%Z))])])
@@ -447,8 +454,8 @@ Definition client_Values : tree :=
                                     (Select
                                       (Ident (Member "scala" "Int" "object"))
                                       (Member "scala.Int$" "max" "scala.Int,scala.Int:scala.Int"))
-                                    [(Ident (Local "a" 7))])
-                                  [(Ident (Local "b" 8))])
+                                    [(Ident (Local "a" 8))])
+                                  [(Ident (Local "b" 9))])
                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                               [(Literal (CInt (7)%Z))])
                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -460,10 +467,198 @@ Definition client_Values : tree :=
                                     (Select
                                       (Ident (Member "scala" "Int" "object"))
                                       (Member "scala.Int$" "min" "scala.Int,scala.Int:scala.Int"))
-                                    [(Ident (Local "a" 7))])
-                                  [(Ident (Local "b" 8))])
+                                    [(Ident (Local "a" 8))])
+                                  [(Ident (Local "b" 9))])
                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                               [(Literal (CInt (5)%Z))])])])])))
+            []);
+          (DefDef
+            (Member "frflow.project.rocq.clients.Values$" "charOrder" ":scala.Int")
+            ["Method"]
+            [[]]
+            (TyRef "scala.Int")
+            (Some
+              (Block
+                [
+                  (ValDef
+                    (Local "a" 10)
+                    []
+                    (TyRef "scala.Char")
+                    (Some
+                      (Apply
+                        (Ident (Member "frflow.project.rocq.clients.Values$" "char" "scala.Char:scala.Char"))
+                        [(Literal (CChar (98)%Z))])));
+                  (ValDef
+                    (Local "b" 11)
+                    []
+                    (TyRef "scala.Char")
+                    (Some
+                      (Apply
+                        (Ident (Member "frflow.project.rocq.clients.Values$" "char" "scala.Char:scala.Char"))
+                        [(Literal (CChar (97)%Z))])))]
+                (Apply
+                  (Select
+                    (Apply
+                      (Select
+                        (Apply
+                          (Select
+                            (Apply
+                              (Select
+                                (Apply
+                                  (Select
+                                    (Apply
+                                      (Select
+                                        (Apply
+                                          (Ident
+                                            (Member
+                                              "frflow.project.rocq.clients.Values$"
+                                              "digit"
+                                              "scala.Boolean:scala.Int"))
+                                          [
+                                            (Apply
+                                              (Select
+                                                (Apply
+                                                  (Select
+                                                    (Ident (Local "b" 11))
+                                                    (Member "scala.Char" "<" "scala.Char:scala.Boolean"))
+                                                  [(Ident (Local "a" 10))])
+                                                (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
+                                              [
+                                                (Select
+                                                  (Apply
+                                                    (Select
+                                                      (Ident (Local "a" 10))
+                                                      (Member "scala.Char" "<" "scala.Char:scala.Boolean"))
+                                                    [(Ident (Local "a" 10))])
+                                                  (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
+                                        (Member "scala.Int" "*" "scala.Int:scala.Int"))
+                                      [(Literal (CInt (100000)%Z))])
+                                    (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                                  [
+                                    (Apply
+                                      (Select
+                                        (Apply
+                                          (Ident
+                                            (Member
+                                              "frflow.project.rocq.clients.Values$"
+                                              "digit"
+                                              "scala.Boolean:scala.Int"))
+                                          [
+                                            (Apply
+                                              (Select
+                                                (Apply
+                                                  (Select
+                                                    (Ident (Local "a" 10))
+                                                    (Member "scala.Char" "<=" "scala.Char:scala.Boolean"))
+                                                  [(Ident (Local "a" 10))])
+                                                (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
+                                              [
+                                                (Select
+                                                  (Apply
+                                                    (Select
+                                                      (Ident (Local "a" 10))
+                                                      (Member "scala.Char" "<=" "scala.Char:scala.Boolean"))
+                                                    [(Ident (Local "b" 11))])
+                                                  (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
+                                        (Member "scala.Int" "*" "scala.Int:scala.Int"))
+                                      [(Literal (CInt (10000)%Z))])])
+                                (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                              [
+                                (Apply
+                                  (Select
+                                    (Apply
+                                      (Ident
+                                        (Member
+                                          "frflow.project.rocq.clients.Values$"
+                                          "digit"
+                                          "scala.Boolean:scala.Int"))
+                                      [
+                                        (Apply
+                                          (Select
+                                            (Apply
+                                              (Select
+                                                (Ident (Local "a" 10))
+                                                (Member "scala.Char" ">" "scala.Char:scala.Boolean"))
+                                              [(Ident (Local "b" 11))])
+                                            (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
+                                          [
+                                            (Select
+                                              (Apply
+                                                (Select
+                                                  (Ident (Local "a" 10))
+                                                  (Member "scala.Char" ">" "scala.Char:scala.Boolean"))
+                                                [(Ident (Local "a" 10))])
+                                              (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
+                                    (Member "scala.Int" "*" "scala.Int:scala.Int"))
+                                  [(Literal (CInt (1000)%Z))])])
+                            (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                          [
+                            (Apply
+                              (Select
+                                (Apply
+                                  (Ident
+                                    (Member "frflow.project.rocq.clients.Values$" "digit" "scala.Boolean:scala.Int"))
+                                  [
+                                    (Apply
+                                      (Select
+                                        (Apply
+                                          (Select
+                                            (Ident (Local "a" 10))
+                                            (Member "scala.Char" ">=" "scala.Char:scala.Boolean"))
+                                          [(Ident (Local "a" 10))])
+                                        (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
+                                      [
+                                        (Select
+                                          (Apply
+                                            (Select
+                                              (Ident (Local "b" 11))
+                                              (Member "scala.Char" ">=" "scala.Char:scala.Boolean"))
+                                            [(Ident (Local "a" 10))])
+                                          (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
+                                (Member "scala.Int" "*" "scala.Int:scala.Int"))
+                              [(Literal (CInt (100)%Z))])])
+                        (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                      [
+                        (Apply
+                          (Select
+                            (Apply
+                              (Ident (Member "frflow.project.rocq.clients.Values$" "digit" "scala.Boolean:scala.Int"))
+                              [
+                                (Apply
+                                  (Select
+                                    (Apply
+                                      (Select
+                                        (Ident (Local "a" 10))
+                                        (Member "scala.Char" "!=" "scala.Char:scala.Boolean"))
+                                      [(Ident (Local "b" 11))])
+                                    (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
+                                  [
+                                    (Select
+                                      (Apply
+                                        (Select
+                                          (Ident (Local "a" 10))
+                                          (Member "scala.Char" "!=" "scala.Char:scala.Boolean"))
+                                        [(Ident (Local "a" 10))])
+                                      (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
+                            (Member "scala.Int" "*" "scala.Int:scala.Int"))
+                          [(Literal (CInt (10)%Z))])])
+                    (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                  [
+                    (Apply
+                      (Ident (Member "frflow.project.rocq.clients.Values$" "digit" "scala.Boolean:scala.Int"))
+                      [
+                        (Apply
+                          (Select
+                            (Apply
+                              (Select (Ident (Local "a" 10)) (Member "scala.Char" "==" "scala.Char:scala.Boolean"))
+                              [(Ident (Local "a" 10))])
+                            (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
+                          [
+                            (Select
+                              (Apply
+                                (Select (Ident (Local "a" 10)) (Member "scala.Char" "==" "scala.Char:scala.Boolean"))
+                                [(Ident (Local "b" 11))])
+                              (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])])))
             []);
           (DefDef
             (Member "frflow.project.rocq.clients.Values$" "intWraps" ":scala.Int")
@@ -474,7 +669,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "most" 9)
+                    (Local "most" 12)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -482,7 +677,7 @@ Definition client_Values : tree :=
                         (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                         [(Literal (CInt (2147483647)%Z))])));
                   (ValDef
-                    (Local "half" 10)
+                    (Local "half" 13)
                     []
                     (TyRef "scala.Int")
                     (Some
@@ -501,7 +696,9 @@ Definition client_Values : tree :=
                                 (Apply
                                   (Select
                                     (Apply
-                                      (Select (Ident (Local "most" 9)) (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                                      (Select
+                                        (Ident (Local "most" 12))
+                                        (Member "scala.Int" "+" "scala.Int:scala.Int"))
                                       [(Literal (CInt (1)%Z))])
                                     (Member "scala.Int" "<" "scala.Int:scala.Boolean"))
                                   [(Literal (CInt (0)%Z))])])
@@ -518,9 +715,9 @@ Definition client_Values : tree :=
                                   (Select
                                     (Apply
                                       (Select
-                                        (Ident (Local "half" 10))
+                                        (Ident (Local "half" 13))
                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
-                                      [(Ident (Local "half" 10))])
+                                      [(Ident (Local "half" 13))])
                                     (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                   [(Literal (CInt (0)%Z))])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -534,7 +731,7 @@ Definition client_Values : tree :=
                           (Select
                             (Apply
                               (Select
-                                (Select (Ident (Local "most" 9)) (Member "scala.Int" "toLong" ":scala.Long"))
+                                (Select (Ident (Local "most" 12)) (Member "scala.Int" "toLong" ":scala.Long"))
                                 (Member "scala.Long" "+" "scala.Long:scala.Long"))
                               [(Literal (CLong (1)%Z))])
                             (Member "scala.Long" ">" "scala.Long:scala.Boolean"))
@@ -569,7 +766,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "a" 11)
+                    (Local "a" 14)
                     []
                     (TyRef "scala.Long")
                     (Some
@@ -577,7 +774,7 @@ Definition client_Values : tree :=
                         (Ident (Member "frflow.project.rocq.clients.Values$" "long" "scala.Long:scala.Long"))
                         [(Literal (CLong (7)%Z))])));
                   (ValDef
-                    (Local "n" 12)
+                    (Local "n" 15)
                     []
                     (TyRef "scala.Long")
                     (Some
@@ -607,9 +804,9 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "a" 11))
+                                                    (Ident (Local "a" 14))
                                                     (Member "scala.Long" "+" "scala.Long:scala.Long"))
-                                                  [(Ident (Local "n" 12))])
+                                                  [(Ident (Local "n" 15))])
                                                 (Member "scala.Long" "==" "scala.Long:scala.Boolean"))
                                               [(Literal (CLong (0)%Z))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -618,9 +815,9 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "a" 11))
+                                                    (Ident (Local "a" 14))
                                                     (Member "scala.Long" "-" "scala.Long:scala.Long"))
-                                                  [(Ident (Local "n" 12))])
+                                                  [(Ident (Local "n" 15))])
                                                 (Member "scala.Long" "==" "scala.Long:scala.Boolean"))
                                               [(Literal (CLong (14)%Z))])])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -640,9 +837,9 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "a" 11))
+                                                (Ident (Local "a" 14))
                                                 (Member "scala.Long" "*" "scala.Long:scala.Long"))
-                                              [(Ident (Local "n" 12))])
+                                              [(Ident (Local "n" 15))])
                                             (Member "scala.Long" "==" "scala.Long:scala.Boolean"))
                                           [(Literal (CLong (-49)%Z))])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -661,7 +858,7 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "n" 12))
+                                                (Ident (Local "n" 15))
                                                 (Member "scala.Long" "/" "scala.Long:scala.Long"))
                                               [(Literal (CLong (2)%Z))])
                                             (Member "scala.Long" "==" "scala.Long:scala.Boolean"))
@@ -672,7 +869,7 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "n" 12))
+                                                (Ident (Local "n" 15))
                                                 (Member "scala.Long" "%" "scala.Long:scala.Long"))
                                               [(Literal (CLong (3)%Z))])
                                             (Member "scala.Long" "==" "scala.Long:scala.Boolean"))
@@ -692,23 +889,23 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Ident (Local "n" 12))
+                                            (Ident (Local "n" 15))
                                             (Member "scala.Long" "<" "scala.Long:scala.Boolean"))
-                                          [(Ident (Local "a" 11))])
+                                          [(Ident (Local "a" 14))])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                       [
                                         (Apply
                                           (Select
-                                            (Ident (Local "a" 11))
+                                            (Ident (Local "a" 14))
                                             (Member "scala.Long" ">=" "scala.Long:scala.Boolean"))
-                                          [(Ident (Local "a" 11))])])
+                                          [(Ident (Local "a" 14))])])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Local "a" 11))
+                                        (Ident (Local "a" 14))
                                         (Member "scala.Long" "!=" "scala.Long:scala.Boolean"))
-                                      [(Ident (Local "n" 12))])])])
+                                      [(Ident (Local "n" 15))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
                           [(Literal (CInt (10)%Z))])])
                     (Member "scala.Int" "+" "scala.Int:scala.Int"))
@@ -732,9 +929,9 @@ Definition client_Values : tree :=
                           [
                             (Apply
                               (Select
-                                (Select (Ident (Local "a" 11)) (Member "scala.Long" "unary_-" ":scala.Long"))
+                                (Select (Ident (Local "a" 14)) (Member "scala.Long" "unary_-" ":scala.Long"))
                                 (Member "scala.Long" "==" "scala.Long:scala.Boolean"))
-                              [(Ident (Local "n" 12))])])])])))
+                              [(Ident (Local "n" 15))])])])])))
             []);
           (DefDef
             (Member "frflow.project.rocq.clients.Values$" "bigs" ":scala.Int")
@@ -745,7 +942,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "a" 13)
+                    (Local "a" 16)
                     []
                     (TyRef "scala.math.BigInt")
                     (Some
@@ -758,7 +955,7 @@ Definition client_Values : tree :=
                             (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                             [(Literal (CInt (7)%Z))])])));
                   (ValDef
-                    (Local "n" 14)
+                    (Local "n" 17)
                     []
                     (TyRef "scala.math.BigInt")
                     (Some
@@ -793,12 +990,12 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "a" 13))
+                                                    (Ident (Local "a" 16))
                                                     (Member
                                                       "scala.math.BigInt"
                                                       "+"
                                                       "scala.math.BigInt:scala.math.BigInt"))
-                                                  [(Ident (Local "n" 14))])
+                                                  [(Ident (Local "n" 17))])
                                                 (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                               [
                                                 (Apply
@@ -815,12 +1012,12 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "a" 13))
+                                                    (Ident (Local "a" 16))
                                                     (Member
                                                       "scala.math.BigInt"
                                                       "-"
                                                       "scala.math.BigInt:scala.math.BigInt"))
-                                                  [(Ident (Local "n" 14))])
+                                                  [(Ident (Local "n" 17))])
                                                 (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                               [
                                                 (Apply
@@ -848,9 +1045,9 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "a" 13))
+                                                (Ident (Local "a" 16))
                                                 (Member "scala.math.BigInt" "*" "scala.math.BigInt:scala.math.BigInt"))
-                                              [(Ident (Local "n" 14))])
+                                              [(Ident (Local "n" 17))])
                                             (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                           [
                                             (Apply
@@ -874,7 +1071,7 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "n" 14))
+                                                (Ident (Local "n" 17))
                                                 (Member "scala.math.BigInt" "/" "scala.math.BigInt:scala.math.BigInt"))
                                               [
                                                 (Apply
@@ -898,7 +1095,7 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "n" 14))
+                                                (Ident (Local "n" 17))
                                                 (Member "scala.math.BigInt" "%" "scala.math.BigInt:scala.math.BigInt"))
                                               [
                                                 (Apply
@@ -935,40 +1132,40 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "n" 14))
+                                                    (Ident (Local "n" 17))
                                                     (Member "scala.math.Ordered" "<" "java.lang.Object:scala.Boolean"))
-                                                  [(Ident (Local "a" 13))])
+                                                  [(Ident (Local "a" 16))])
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                               [
                                                 (Apply
                                                   (Select
-                                                    (Ident (Local "a" 13))
+                                                    (Ident (Local "a" 16))
                                                     (Member
                                                       "scala.math.Ordered"
                                                       ">="
                                                       "java.lang.Object:scala.Boolean"))
-                                                  [(Ident (Local "a" 13))])])
+                                                  [(Ident (Local "a" 16))])])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                           [
                                             (Apply
                                               (Select
-                                                (Ident (Local "a" 13))
+                                                (Ident (Local "a" 16))
                                                 (Member "scala.Any" "!=" "java.lang.Object:scala.Boolean"))
-                                              [(Ident (Local "n" 14))])])
+                                              [(Ident (Local "n" 17))])])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                       [
                                         (Apply
                                           (Select
-                                            (Ident (Local "a" 13))
+                                            (Ident (Local "a" 16))
                                             (Member "scala.math.Ordered" ">" "java.lang.Object:scala.Boolean"))
-                                          [(Ident (Local "n" 14))])])
+                                          [(Ident (Local "n" 17))])])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Local "n" 14))
+                                        (Ident (Local "n" 17))
                                         (Member "scala.math.Ordered" "<=" "java.lang.Object:scala.Boolean"))
-                                      [(Ident (Local "n" 14))])])])
+                                      [(Ident (Local "n" 17))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
                           [(Literal (CInt (10)%Z))])])
                     (Member "scala.Int" "+" "scala.Int:scala.Int"))
@@ -979,10 +1176,10 @@ Definition client_Values : tree :=
                         (Apply
                           (Select
                             (Select
-                              (Ident (Local "a" 13))
+                              (Ident (Local "a" 16))
                               (Member "scala.math.BigInt" "unary_-" ":scala.math.BigInt"))
                             (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
-                          [(Ident (Local "n" 14))])])])))
+                          [(Ident (Local "n" 17))])])])))
             []);
           (DefDef
             (Member "frflow.project.rocq.clients.Values$" "bigByZero" ":scala.Int")
@@ -1034,9 +1231,9 @@ Definition client_Values : tree :=
             (Some
               (Block
                 [
-                  (ValDef (Local "asked" 15) ["Mutable"] (TyRef "scala.Int") (Some (Literal (CInt (0)%Z))));
+                  (ValDef (Local "asked" 18) ["Mutable"] (TyRef "scala.Int") (Some (Literal (CInt (0)%Z))));
                   (DefDef
-                    (Local "yes" 16)
+                    (Local "yes" 19)
                     ["Method"]
                     [[]]
                     (TyRef "scala.Boolean")
@@ -1044,14 +1241,14 @@ Definition client_Values : tree :=
                       (Block
                         [
                           (Assign
-                            (Ident (Local "asked" 15))
+                            (Ident (Local "asked" 18))
                             (Apply
-                              (Select (Ident (Local "asked" 15)) (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                              (Select (Ident (Local "asked" 18)) (Member "scala.Int" "+" "scala.Int:scala.Int"))
                               [(Literal (CInt (1)%Z))]))]
                         (Literal (CBool true))))
                     []);
                   (ValDef
-                    (Local "both" 17)
+                    (Local "both" 20)
                     []
                     (TyRef "scala.Boolean")
                     (Some
@@ -1065,9 +1262,9 @@ Definition client_Values : tree :=
                               (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                             [(Literal (CInt (2)%Z))])
                           (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
-                        [(Apply (Ident (Local "yes" 16)) [])])));
+                        [(Apply (Ident (Local "yes" 19)) [])])));
                   (ValDef
-                    (Local "either" 18)
+                    (Local "either" 21)
                     []
                     (TyRef "scala.Boolean")
                     (Some
@@ -1081,9 +1278,9 @@ Definition client_Values : tree :=
                               (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                             [(Literal (CInt (1)%Z))])
                           (Member "scala.Boolean" "||" "scala.Boolean:scala.Boolean"))
-                        [(Apply (Ident (Local "yes" 16)) [])])));
+                        [(Apply (Ident (Local "yes" 19)) [])])));
                   (ValDef
-                    (Local "each" 19)
+                    (Local "each" 22)
                     []
                     (TyRef "scala.Boolean")
                     (Some
@@ -1097,7 +1294,7 @@ Definition client_Values : tree :=
                               (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                             [(Literal (CInt (1)%Z))])
                           (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
-                        [(Apply (Ident (Local "yes" 16)) [])])))]
+                        [(Apply (Ident (Local "yes" 19)) [])])))]
                 (Apply
                   (Select
                     (Apply
@@ -1115,12 +1312,12 @@ Definition client_Values : tree :=
                                         (Apply
                                           (Select
                                             (Select
-                                              (Ident (Local "both" 17))
+                                              (Ident (Local "both" 20))
                                               (Member "scala.Boolean" "unary_!" ":scala.Boolean"))
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
-                                          [(Ident (Local "either" 18))])
+                                          [(Ident (Local "either" 21))])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
-                                      [(Ident (Local "each" 19))])])
+                                      [(Ident (Local "each" 22))])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
                               [(Literal (CInt (1000)%Z))])
                             (Member "scala.Int" "+" "scala.Int:scala.Int"))
@@ -1133,7 +1330,7 @@ Definition client_Values : tree :=
                                   [
                                     (Apply
                                       (Select
-                                        (Ident (Local "asked" 15))
+                                        (Ident (Local "asked" 18))
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (1)%Z))])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -1147,9 +1344,9 @@ Definition client_Values : tree :=
                               [
                                 (Apply
                                   (Select
-                                    (Ident (Local "both" 17))
+                                    (Ident (Local "both" 20))
                                     (Member "scala.Boolean" "!=" "scala.Boolean:scala.Boolean"))
-                                  [(Ident (Local "either" 18))])])
+                                  [(Ident (Local "either" 21))])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
                           [(Literal (CInt (10)%Z))])])
                     (Member "scala.Int" "+" "scala.Int:scala.Int"))
@@ -1159,9 +1356,9 @@ Definition client_Values : tree :=
                       [
                         (Apply
                           (Select
-                            (Ident (Local "either" 18))
+                            (Ident (Local "either" 21))
                             (Member "scala.Boolean" "==" "scala.Boolean:scala.Boolean"))
-                          [(Ident (Local "each" 19))])])])))
+                          [(Ident (Local "each" 22))])])])))
             []);
           (DefDef
             (Member "frflow.project.rocq.clients.Values$" "some" ":scala.Int")
@@ -1172,7 +1369,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "o" 20)
+                    (Local "o" 23)
                     []
                     (TyApp (TyRef "scala.Option") [(TyRef "scala.Int")])
                     (Some
@@ -1186,27 +1383,27 @@ Definition client_Values : tree :=
                           (Apply
                             (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                             [(Literal (CInt (3)%Z))])])));
-                  (ValDef (Local "seen" 21) ["Mutable"] (TyRef "scala.Int") (Some (Literal (CInt (0)%Z))));
+                  (ValDef (Local "seen" 24) ["Mutable"] (TyRef "scala.Int") (Some (Literal (CInt (0)%Z))));
                   (Apply
                     (TypeApply
-                      (Select (Ident (Local "o" 20)) (Member "scala.Option" "foreach" "1,scala.Function1:scala.Unit"))
+                      (Select (Ident (Local "o" 23)) (Member "scala.Option" "foreach" "1,scala.Function1:scala.Unit"))
                       [(TyRef "scala.Unit")])
                     [
                       (Block
                         [
                           (DefDef
-                            (Local "$anonfun" 22)
+                            (Local "$anonfun" 25)
                             ["Artifact"; "Method"; "Synthetic"]
-                            [[(ValDef (Local "x" 23) ["Param"] (TyRef "scala.Int") None)]]
+                            [[(ValDef (Local "x" 26) ["Param"] (TyRef "scala.Int") None)]]
                             (TyRef "scala.Unit")
                             (Some
                               (Assign
-                                (Ident (Local "seen" 21))
+                                (Ident (Local "seen" 24))
                                 (Apply
-                                  (Select (Ident (Local "seen" 21)) (Member "scala.Int" "+" "scala.Int:scala.Int"))
-                                  [(Ident (Local "x" 23))])))
+                                  (Select (Ident (Local "seen" 24)) (Member "scala.Int" "+" "scala.Int:scala.Int"))
+                                  [(Ident (Local "x" 26))])))
                             [])]
-                        (Closure (Ident (Local "$anonfun" 22)) None))])]
+                        (Closure (Ident (Local "$anonfun" 25)) None))])]
                 (Apply
                   (Select
                     (Apply
@@ -1231,18 +1428,18 @@ Definition client_Values : tree :=
                                                 (Apply
                                                   (Select
                                                     (Select
-                                                      (Ident (Local "o" 20))
+                                                      (Ident (Local "o" 23))
                                                       (Member "scala.Option" "isDefined" ":scala.Boolean"))
                                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                                   [
                                                     (Select
-                                                      (Ident (Local "o" 20))
+                                                      (Ident (Local "o" 23))
                                                       (Member "scala.Option" "nonEmpty" ":scala.Boolean"))])
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                               [
                                                 (Select
                                                   (Select
-                                                    (Ident (Local "o" 20))
+                                                    (Ident (Local "o" 23))
                                                     (Member "scala.Option" "isEmpty" ":scala.Boolean"))
                                                   (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -1262,7 +1459,7 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Apply
                                                   (Select
-                                                    (Select (Ident (Local "o" 20)) (Member "scala.Option" "get" ":"))
+                                                    (Select (Ident (Local "o" 23)) (Member "scala.Option" "get" ":"))
                                                     (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                                   [(Literal (CInt (3)%Z))])
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -1272,7 +1469,7 @@ Definition client_Values : tree :=
                                                     (Apply
                                                       (TypeApply
                                                         (Select
-                                                          (Ident (Local "o" 20))
+                                                          (Ident (Local "o" 23))
                                                           (Member
                                                             "scala.Option"
                                                             "getOrElse"
@@ -1299,25 +1496,25 @@ Definition client_Values : tree :=
                                             (Apply
                                               (TypeApply
                                                 (Select
-                                                  (Ident (Local "o" 20))
+                                                  (Ident (Local "o" 23))
                                                   (Member "scala.Option" "map" "1,scala.Function1:scala.Option"))
                                                 [(TyRef "scala.Int")])
                                               [
                                                 (Block
                                                   [
                                                     (DefDef
-                                                      (Local "$anonfun" 24)
+                                                      (Local "$anonfun" 27)
                                                       ["Artifact"; "Method"; "Synthetic"]
-                                                      [[(ValDef (Local "x" 25) ["Param"] (TyRef "scala.Int") None)]]
+                                                      [[(ValDef (Local "x" 28) ["Param"] (TyRef "scala.Int") None)]]
                                                       (TyRef "scala.Int")
                                                       (Some
                                                         (Apply
                                                           (Select
-                                                            (Ident (Local "x" 25))
+                                                            (Ident (Local "x" 28))
                                                             (Member "scala.Int" "+" "scala.Int:scala.Int"))
                                                           [(Literal (CInt (1)%Z))]))
                                                       [])]
-                                                  (Closure (Ident (Local "$anonfun" 24)) None))])
+                                                  (Closure (Ident (Local "$anonfun" 27)) None))])
                                             (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                           [
                                             (Apply
@@ -1341,22 +1538,22 @@ Definition client_Values : tree :=
                                       (Apply
                                         (TypeApply
                                           (Select
-                                            (Ident (Local "o" 20))
+                                            (Ident (Local "o" 23))
                                             (Member "scala.Option" "flatMap" "1,scala.Function1:scala.Option"))
                                           [(TyRef "scala.Int")])
                                         [
                                           (Block
                                             [
                                               (DefDef
-                                                (Local "$anonfun" 26)
+                                                (Local "$anonfun" 29)
                                                 ["Artifact"; "Method"; "Synthetic"]
-                                                [[(ValDef (Local "x" 27) ["Param"] (TyRef "scala.Int") None)]]
+                                                [[(ValDef (Local "x" 30) ["Param"] (TyRef "scala.Int") None)]]
                                                 (TyApp (TyRef "scala.Option") [(TyRef "scala.Int")])
                                                 (Some
                                                   (If
                                                     (Apply
                                                       (Select
-                                                        (Ident (Local "x" 27))
+                                                        (Ident (Local "x" 30))
                                                         (Member "scala.Int" ">" "scala.Int:scala.Boolean"))
                                                       [(Literal (CInt (5)%Z))])
                                                     (Apply
@@ -1368,10 +1565,10 @@ Definition client_Values : tree :=
                                                             "apply"
                                                             "1,java.lang.Object:scala.Some"))
                                                         [(TyRef "scala.Int")])
-                                                      [(Ident (Local "x" 27))])
+                                                      [(Ident (Local "x" 30))])
                                                     (Ident (Member "scala" "None" "object"))))
                                                 [])]
-                                            (Closure (Ident (Local "$anonfun" 26)) None))])
+                                            (Closure (Ident (Local "$anonfun" 29)) None))])
                                       (Member "scala.Option" "isEmpty" ":scala.Boolean"))])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
                               [(Literal (CInt (100)%Z))])])
@@ -1390,7 +1587,7 @@ Definition client_Values : tree :=
                                           (Apply
                                             (TypeApply
                                               (Select
-                                                (Ident (Local "o" 20))
+                                                (Ident (Local "o" 23))
                                                 (Member
                                                   "scala.Option"
                                                   "fold"
@@ -1401,18 +1598,18 @@ Definition client_Values : tree :=
                                             (Block
                                               [
                                                 (DefDef
-                                                  (Local "$anonfun" 28)
+                                                  (Local "$anonfun" 31)
                                                   ["Artifact"; "Method"; "Synthetic"]
-                                                  [[(ValDef (Local "x" 29) ["Param"] (TyRef "scala.Int") None)]]
+                                                  [[(ValDef (Local "x" 32) ["Param"] (TyRef "scala.Int") None)]]
                                                   (TyRef "scala.Int")
                                                   (Some
                                                     (Apply
                                                       (Select
-                                                        (Ident (Local "x" 29))
+                                                        (Ident (Local "x" 32))
                                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                                       [(Literal (CInt (2)%Z))]))
                                                   [])]
-                                              (Closure (Ident (Local "$anonfun" 28)) None))])
+                                              (Closure (Ident (Local "$anonfun" 31)) None))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (6)%Z))])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -1422,7 +1619,7 @@ Definition client_Values : tree :=
                                         (Apply
                                           (TypeApply
                                             (Select
-                                              (Ident (Local "o" 20))
+                                              (Ident (Local "o" 23))
                                               (Member "scala.Option" "orElse" "1,scala.Function0:scala.Option"))
                                             [(TyRef "scala.Int")])
                                           [
@@ -1454,7 +1651,7 @@ Definition client_Values : tree :=
                             (Apply
                               (Select
                                 (Select
-                                  (Ident (Local "o" 20))
+                                  (Ident (Local "o" 23))
                                   (Member "scala.Option" "toList" ":scala.collection.immutable.List"))
                                 (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                               [
@@ -1474,7 +1671,7 @@ Definition client_Values : tree :=
                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                           [
                             (Apply
-                              (Select (Ident (Local "seen" 21)) (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
+                              (Select (Ident (Local "seen" 24)) (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                               [(Literal (CInt (3)%Z))])])])])))
             []);
           (DefDef
@@ -1486,7 +1683,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "o" 30)
+                    (Local "o" 33)
                     []
                     (TyApp (TyRef "scala.Option") [(TyRef "scala.Int")])
                     (Some
@@ -1507,12 +1704,12 @@ Definition client_Values : tree :=
                           [(Literal (CInt (3)%Z))])
                         (Ident (Member "scala" "None" "object")))));
                   (ValDef
-                    (Local "got" 31)
+                    (Local "got" 34)
                     []
                     (TyRef "scala.Int")
                     (Some
                       (Try
-                        (Select (Ident (Local "o" 30)) (Member "scala.Option" "get" ":"))
+                        (Select (Ident (Local "o" 33)) (Member "scala.Option" "get" ":"))
                         [
                           (CaseDef
                             (Typed
@@ -1546,20 +1743,20 @@ Definition client_Values : tree :=
                                               (Select
                                                 (Select
                                                   (Select
-                                                    (Ident (Local "o" 30))
+                                                    (Ident (Local "o" 33))
                                                     (Member "scala.Option" "isDefined" ":scala.Boolean"))
                                                   (Member "scala.Boolean" "unary_!" ":scala.Boolean"))
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                               [
                                                 (Select
                                                   (Select
-                                                    (Ident (Local "o" 30))
+                                                    (Ident (Local "o" 33))
                                                     (Member "scala.Option" "nonEmpty" ":scala.Boolean"))
                                                   (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                           [
                                             (Select
-                                              (Ident (Local "o" 30))
+                                              (Ident (Local "o" 33))
                                               (Member "scala.Option" "isEmpty" ":scala.Boolean"))])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                   [(Literal (CInt (10000)%Z))])
@@ -1578,7 +1775,7 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Ident (Local "got" 31))
+                                                (Ident (Local "got" 34))
                                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                               [(Literal (CInt (7)%Z))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -1588,7 +1785,7 @@ Definition client_Values : tree :=
                                                 (Apply
                                                   (TypeApply
                                                     (Select
-                                                      (Ident (Local "o" 30))
+                                                      (Ident (Local "o" 33))
                                                       (Member
                                                         "scala.Option"
                                                         "getOrElse"
@@ -1613,25 +1810,25 @@ Definition client_Values : tree :=
                                           (Apply
                                             (TypeApply
                                               (Select
-                                                (Ident (Local "o" 30))
+                                                (Ident (Local "o" 33))
                                                 (Member "scala.Option" "map" "1,scala.Function1:scala.Option"))
                                               [(TyRef "scala.Int")])
                                             [
                                               (Block
                                                 [
                                                   (DefDef
-                                                    (Local "$anonfun" 32)
+                                                    (Local "$anonfun" 35)
                                                     ["Artifact"; "Method"; "Synthetic"]
-                                                    [[(ValDef (Local "x" 33) ["Param"] (TyRef "scala.Int") None)]]
+                                                    [[(ValDef (Local "x" 36) ["Param"] (TyRef "scala.Int") None)]]
                                                     (TyRef "scala.Int")
                                                     (Some
                                                       (Apply
                                                         (Select
-                                                          (Ident (Local "x" 33))
+                                                          (Ident (Local "x" 36))
                                                           (Member "scala.Int" "+" "scala.Int:scala.Int"))
                                                         [(Literal (CInt (1)%Z))]))
                                                     [])]
-                                                (Closure (Ident (Local "$anonfun" 32)) None))])
+                                                (Closure (Ident (Local "$anonfun" 35)) None))])
                                           (Member "scala.Option" "isEmpty" ":scala.Boolean"))
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                       [
@@ -1639,16 +1836,16 @@ Definition client_Values : tree :=
                                           (Apply
                                             (TypeApply
                                               (Select
-                                                (Ident (Local "o" 30))
+                                                (Ident (Local "o" 33))
                                                 (Member "scala.Option" "flatMap" "1,scala.Function1:scala.Option"))
                                               [(TyRef "scala.Int")])
                                             [
                                               (Block
                                                 [
                                                   (DefDef
-                                                    (Local "$anonfun" 34)
+                                                    (Local "$anonfun" 37)
                                                     ["Artifact"; "Method"; "Synthetic"]
-                                                    [[(ValDef (Local "x" 35) ["Param"] (TyRef "scala.Int") None)]]
+                                                    [[(ValDef (Local "x" 38) ["Param"] (TyRef "scala.Int") None)]]
                                                     (TyApp (TyRef "scala.Option") [(TyRef "scala.Int")])
                                                     (Some
                                                       (Apply
@@ -1660,9 +1857,9 @@ Definition client_Values : tree :=
                                                               "apply"
                                                               "1,java.lang.Object:scala.Some"))
                                                           [(TyRef "scala.Int")])
-                                                        [(Ident (Local "x" 35))]))
+                                                        [(Ident (Local "x" 38))]))
                                                     [])]
-                                                (Closure (Ident (Local "$anonfun" 34)) None))])
+                                                (Closure (Ident (Local "$anonfun" 37)) None))])
                                           (Member "scala.Option" "isEmpty" ":scala.Boolean"))])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
                               [(Literal (CInt (100)%Z))])])
@@ -1681,7 +1878,7 @@ Definition client_Values : tree :=
                                           (Apply
                                             (TypeApply
                                               (Select
-                                                (Ident (Local "o" 30))
+                                                (Ident (Local "o" 33))
                                                 (Member
                                                   "scala.Option"
                                                   "fold"
@@ -1692,18 +1889,18 @@ Definition client_Values : tree :=
                                             (Block
                                               [
                                                 (DefDef
-                                                  (Local "$anonfun" 36)
+                                                  (Local "$anonfun" 39)
                                                   ["Artifact"; "Method"; "Synthetic"]
-                                                  [[(ValDef (Local "x" 37) ["Param"] (TyRef "scala.Int") None)]]
+                                                  [[(ValDef (Local "x" 40) ["Param"] (TyRef "scala.Int") None)]]
                                                   (TyRef "scala.Int")
                                                   (Some
                                                     (Apply
                                                       (Select
-                                                        (Ident (Local "x" 37))
+                                                        (Ident (Local "x" 40))
                                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                                       [(Literal (CInt (2)%Z))]))
                                                   [])]
-                                              (Closure (Ident (Local "$anonfun" 36)) None))])
+                                              (Closure (Ident (Local "$anonfun" 39)) None))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (0)%Z))])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -1713,7 +1910,7 @@ Definition client_Values : tree :=
                                         (Apply
                                           (TypeApply
                                             (Select
-                                              (Ident (Local "o" 30))
+                                              (Ident (Local "o" 33))
                                               (Member "scala.Option" "orElse" "1,scala.Function0:scala.Option"))
                                             [(TyRef "scala.Int")])
                                           [
@@ -1742,7 +1939,7 @@ Definition client_Values : tree :=
                       [
                         (Select
                           (Select
-                            (Ident (Local "o" 30))
+                            (Ident (Local "o" 33))
                             (Member "scala.Option" "toList" ":scala.collection.immutable.List"))
                           (Member "scala.collection.immutable.List" "isEmpty" ":scala.Boolean"))])])))
             []);
@@ -1755,7 +1952,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "r" 38)
+                    (Local "r" 41)
                     []
                     (TyApp
                       (TyRef "scala.util.Either")
@@ -1784,7 +1981,7 @@ Definition client_Values : tree :=
                             [(TyRef "java.lang.String"); (TyRef "scala.Nothing")])
                           [(Literal (CString "no"))]))));
                   (ValDef
-                    (Local "l" 39)
+                    (Local "l" 42)
                     []
                     (TyApp
                       (TyRef "scala.util.Either")
@@ -1836,25 +2033,25 @@ Definition client_Values : tree :=
                                                 (Apply
                                                   (Select
                                                     (Select
-                                                      (Ident (Local "r" 38))
+                                                      (Ident (Local "r" 41))
                                                       (Member "scala.util.Either" "isRight" ":scala.Boolean"))
                                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                                   [
                                                     (Select
                                                       (Select
-                                                        (Ident (Local "r" 38))
+                                                        (Ident (Local "r" 41))
                                                         (Member "scala.util.Either" "isLeft" ":scala.Boolean"))
                                                       (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])
                                                 (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                               [
                                                 (Select
-                                                  (Ident (Local "l" 39))
+                                                  (Ident (Local "l" 42))
                                                   (Member "scala.util.Either" "isLeft" ":scala.Boolean"))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                           [
                                             (Select
                                               (Select
-                                                (Ident (Local "l" 39))
+                                                (Ident (Local "l" 42))
                                                 (Member "scala.util.Either" "isRight" ":scala.Boolean"))
                                               (Member "scala.Boolean" "unary_!" ":scala.Boolean"))])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -1877,7 +2074,7 @@ Definition client_Values : tree :=
                                                 (Apply
                                                   (TypeApply
                                                     (Select
-                                                      (Ident (Local "r" 38))
+                                                      (Ident (Local "r" 41))
                                                       (Member
                                                         "scala.util.Either"
                                                         "getOrElse"
@@ -1893,7 +2090,7 @@ Definition client_Values : tree :=
                                                 (Apply
                                                   (TypeApply
                                                     (Select
-                                                      (Ident (Local "l" 39))
+                                                      (Ident (Local "l" 42))
                                                       (Member
                                                         "scala.util.Either"
                                                         "getOrElse"
@@ -1919,7 +2116,7 @@ Definition client_Values : tree :=
                                             (Apply
                                               (TypeApply
                                                 (Select
-                                                  (Ident (Local "r" 38))
+                                                  (Ident (Local "r" 41))
                                                   (Member
                                                     "scala.util.Either"
                                                     "map"
@@ -1929,18 +2126,18 @@ Definition client_Values : tree :=
                                                 (Block
                                                   [
                                                     (DefDef
-                                                      (Local "$anonfun" 40)
+                                                      (Local "$anonfun" 43)
                                                       ["Artifact"; "Method"; "Synthetic"]
-                                                      [[(ValDef (Local "x" 41) ["Param"] (TyRef "scala.Int") None)]]
+                                                      [[(ValDef (Local "x" 44) ["Param"] (TyRef "scala.Int") None)]]
                                                       (TyRef "scala.Int")
                                                       (Some
                                                         (Apply
                                                           (Select
-                                                            (Ident (Local "x" 41))
+                                                            (Ident (Local "x" 44))
                                                             (Member "scala.Int" "+" "scala.Int:scala.Int"))
                                                           [(Literal (CInt (1)%Z))]))
                                                       [])]
-                                                  (Closure (Ident (Local "$anonfun" 40)) None))])
+                                                  (Closure (Ident (Local "$anonfun" 43)) None))])
                                             (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                           [
                                             (Apply
@@ -1960,7 +2157,7 @@ Definition client_Values : tree :=
                                             (Apply
                                               (TypeApply
                                                 (Select
-                                                  (Ident (Local "l" 39))
+                                                  (Ident (Local "l" 42))
                                                   (Member
                                                     "scala.util.Either"
                                                     "map"
@@ -1970,18 +2167,18 @@ Definition client_Values : tree :=
                                                 (Block
                                                   [
                                                     (DefDef
-                                                      (Local "$anonfun" 42)
+                                                      (Local "$anonfun" 45)
                                                       ["Artifact"; "Method"; "Synthetic"]
-                                                      [[(ValDef (Local "x" 43) ["Param"] (TyRef "scala.Int") None)]]
+                                                      [[(ValDef (Local "x" 46) ["Param"] (TyRef "scala.Int") None)]]
                                                       (TyRef "scala.Int")
                                                       (Some
                                                         (Apply
                                                           (Select
-                                                            (Ident (Local "x" 43))
+                                                            (Ident (Local "x" 46))
                                                             (Member "scala.Int" "+" "scala.Int:scala.Int"))
                                                           [(Literal (CInt (1)%Z))]))
                                                       [])]
-                                                  (Closure (Ident (Local "$anonfun" 42)) None))])
+                                                  (Closure (Ident (Local "$anonfun" 45)) None))])
                                             (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                           [
                                             (Apply
@@ -2010,7 +2207,7 @@ Definition client_Values : tree :=
                                         (Apply
                                           (TypeApply
                                             (Select
-                                              (Ident (Local "r" 38))
+                                              (Ident (Local "r" 41))
                                               (Member
                                                 "scala.util.Either"
                                                 "fold"
@@ -2020,34 +2217,34 @@ Definition client_Values : tree :=
                                             (Block
                                               [
                                                 (DefDef
-                                                  (Local "$anonfun" 44)
+                                                  (Local "$anonfun" 47)
                                                   ["Artifact"; "Method"; "Synthetic"]
                                                   [
                                                     [
                                                       (ValDef
-                                                        (Local "_$1" 45)
+                                                        (Local "_$1" 48)
                                                         ["Param"]
                                                         (TyAlias "scala.Predef$.String" (TyRef "java.lang.String"))
                                                         None)]]
                                                   (TyRef "scala.Int")
                                                   (Some (Literal (CInt (0)%Z)))
                                                   [])]
-                                              (Closure (Ident (Local "$anonfun" 44)) None));
+                                              (Closure (Ident (Local "$anonfun" 47)) None));
                                             (Block
                                               [
                                                 (DefDef
-                                                  (Local "$anonfun" 46)
+                                                  (Local "$anonfun" 49)
                                                   ["Artifact"; "Method"; "Synthetic"]
-                                                  [[(ValDef (Local "x" 47) ["Param"] (TyRef "scala.Int") None)]]
+                                                  [[(ValDef (Local "x" 50) ["Param"] (TyRef "scala.Int") None)]]
                                                   (TyRef "scala.Int")
                                                   (Some
                                                     (Apply
                                                       (Select
-                                                        (Ident (Local "x" 47))
+                                                        (Ident (Local "x" 50))
                                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                                       [(Literal (CInt (2)%Z))]))
                                                   [])]
-                                              (Closure (Ident (Local "$anonfun" 46)) None))])
+                                              (Closure (Ident (Local "$anonfun" 49)) None))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (6)%Z))])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
@@ -2057,7 +2254,7 @@ Definition client_Values : tree :=
                                         (Apply
                                           (TypeApply
                                             (Select
-                                              (Ident (Local "l" 39))
+                                              (Ident (Local "l" 42))
                                               (Member
                                                 "scala.util.Either"
                                                 "fold"
@@ -2067,12 +2264,12 @@ Definition client_Values : tree :=
                                             (Block
                                               [
                                                 (DefDef
-                                                  (Local "$anonfun" 48)
+                                                  (Local "$anonfun" 51)
                                                   ["Artifact"; "Method"; "Synthetic"]
                                                   [
                                                     [
                                                       (ValDef
-                                                        (Local "e" 49)
+                                                        (Local "e" 52)
                                                         ["Param"]
                                                         (TyAlias "scala.Predef$.String" (TyRef "java.lang.String"))
                                                         None)]]
@@ -2087,26 +2284,26 @@ Definition client_Values : tree :=
                                                       [
                                                         (Apply
                                                           (Select
-                                                            (Ident (Local "e" 49))
+                                                            (Ident (Local "e" 52))
                                                             (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                                           [(Literal (CString "no"))])]))
                                                   [])]
-                                              (Closure (Ident (Local "$anonfun" 48)) None));
+                                              (Closure (Ident (Local "$anonfun" 51)) None));
                                             (Block
                                               [
                                                 (DefDef
-                                                  (Local "$anonfun" 50)
+                                                  (Local "$anonfun" 53)
                                                   ["Artifact"; "Method"; "Synthetic"]
-                                                  [[(ValDef (Local "x" 51) ["Param"] (TyRef "scala.Int") None)]]
+                                                  [[(ValDef (Local "x" 54) ["Param"] (TyRef "scala.Int") None)]]
                                                   (TyRef "scala.Int")
                                                   (Some
                                                     (Apply
                                                       (Select
-                                                        (Ident (Local "x" 51))
+                                                        (Ident (Local "x" 54))
                                                         (Member "scala.Int" "*" "scala.Int:scala.Int"))
                                                       [(Literal (CInt (2)%Z))]))
                                                   [])]
-                                              (Closure (Ident (Local "$anonfun" 50)) None))])
+                                              (Closure (Ident (Local "$anonfun" 53)) None))])
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (1)%Z))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2124,7 +2321,7 @@ Definition client_Values : tree :=
                                   (TypeApply
                                     (Select
                                       (Select
-                                        (Ident (Local "l" 39))
+                                        (Ident (Local "l" 42))
                                         (Member "scala.util.Either" "left" ":scala.util.Either$.LeftProjection"))
                                       (Member
                                         "scala.util.Either$.LeftProjection"
@@ -2142,7 +2339,7 @@ Definition client_Values : tree :=
                                   (TypeApply
                                     (Select
                                       (Select
-                                        (Ident (Local "r" 38))
+                                        (Ident (Local "r" 41))
                                         (Member "scala.util.Either" "left" ":scala.util.Either$.LeftProjection"))
                                       (Member
                                         "scala.util.Either$.LeftProjection"
@@ -2162,7 +2359,7 @@ Definition client_Values : tree :=
               (Block
                 [
                   (ValDef
-                    (Local "two" 52)
+                    (Local "two" 55)
                     []
                     (TyApp (TyRef "scala.Tuple2") [(TyRef "scala.Int"); (TyRef "scala.Int")])
                     (Some
@@ -2180,7 +2377,7 @@ Definition client_Values : tree :=
                             (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                             [(Literal (CInt (2)%Z))])])));
                   (ValDef
-                    (Local "three" 53)
+                    (Local "three" 56)
                     []
                     (TyApp (TyRef "scala.Tuple3") [(TyRef "scala.Int"); (TyRef "scala.Int"); (TyRef "scala.Int")])
                     (Some
@@ -2204,7 +2401,7 @@ Definition client_Values : tree :=
                             (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                             [(Literal (CInt (3)%Z))])])));
                   (ValDef
-                    (Local "four" 54)
+                    (Local "four" 57)
                     []
                     (TyApp
                       (TyRef "scala.Tuple4")
@@ -2233,7 +2430,7 @@ Definition client_Values : tree :=
                             (Ident (Member "frflow.project.rocq.clients.Values$" "int" "scala.Int:scala.Int"))
                             [(Literal (CInt (4)%Z))])])));
                   (ValDef
-                    (Local "five" 55)
+                    (Local "five" 58)
                     []
                     (TyApp
                       (TyRef "scala.Tuple5")
@@ -2295,14 +2492,14 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Select (Ident (Local "two" 52)) (Member "scala.Tuple2" "_1" ""))
+                                                (Select (Ident (Local "two" 55)) (Member "scala.Tuple2" "_1" ""))
                                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                               [(Literal (CInt (1)%Z))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                           [
                                             (Apply
                                               (Select
-                                                (Select (Ident (Local "two" 52)) (Member "scala.Tuple2" "_2" ""))
+                                                (Select (Ident (Local "two" 55)) (Member "scala.Tuple2" "_2" ""))
                                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                               [(Literal (CInt (2)%Z))])])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2322,14 +2519,14 @@ Definition client_Values : tree :=
                                           (Select
                                             (Apply
                                               (Select
-                                                (Select (Ident (Local "three" 53)) (Member "scala.Tuple3" "_1" ""))
+                                                (Select (Ident (Local "three" 56)) (Member "scala.Tuple3" "_1" ""))
                                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                               [(Literal (CInt (1)%Z))])
                                             (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                           [
                                             (Apply
                                               (Select
-                                                (Select (Ident (Local "three" 53)) (Member "scala.Tuple3" "_3" ""))
+                                                (Select (Ident (Local "three" 56)) (Member "scala.Tuple3" "_3" ""))
                                                 (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                               [(Literal (CInt (3)%Z))])])])
                                     (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2346,14 +2543,14 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Select (Ident (Local "four" 54)) (Member "scala.Tuple4" "_2" ""))
+                                            (Select (Ident (Local "four" 57)) (Member "scala.Tuple4" "_2" ""))
                                             (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                           [(Literal (CInt (2)%Z))])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                       [
                                         (Apply
                                           (Select
-                                            (Select (Ident (Local "four" 54)) (Member "scala.Tuple4" "_4" ""))
+                                            (Select (Ident (Local "four" 57)) (Member "scala.Tuple4" "_4" ""))
                                             (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                           [(Literal (CInt (4)%Z))])])])
                                 (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2371,21 +2568,21 @@ Definition client_Values : tree :=
                                       (Select
                                         (Apply
                                           (Select
-                                            (Select (Ident (Local "five" 55)) (Member "scala.Tuple5" "_1" ""))
+                                            (Select (Ident (Local "five" 58)) (Member "scala.Tuple5" "_1" ""))
                                             (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                           [(Literal (CInt (1)%Z))])
                                         (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                       [
                                         (Apply
                                           (Select
-                                            (Select (Ident (Local "five" 55)) (Member "scala.Tuple5" "_5" ""))
+                                            (Select (Ident (Local "five" 58)) (Member "scala.Tuple5" "_5" ""))
                                             (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                           [(Literal (CInt (5)%Z))])])
                                     (Member "scala.Boolean" "&&" "scala.Boolean:scala.Boolean"))
                                   [
                                     (Apply
                                       (Select
-                                        (Select (Ident (Local "five" 55)) (Member "scala.Tuple5" "_3" ""))
+                                        (Select (Ident (Local "five" 58)) (Member "scala.Tuple5" "_3" ""))
                                         (Member "scala.Int" "==" "scala.Int:scala.Boolean"))
                                       [(Literal (CInt (3)%Z))])])])
                             (Member "scala.Int" "*" "scala.Int:scala.Int"))
@@ -2401,7 +2598,7 @@ Definition client_Values : tree :=
                               (Select
                                 (Apply
                                   (Select
-                                    (Ident (Local "two" 52))
+                                    (Ident (Local "two" 55))
                                     (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                                   [
                                     (Apply
@@ -2418,7 +2615,7 @@ Definition client_Values : tree :=
                               [
                                 (Apply
                                   (Select
-                                    (Ident (Local "two" 52))
+                                    (Ident (Local "two" 55))
                                     (Member "scala.Any" "!=" "java.lang.Object:scala.Boolean"))
                                   [
                                     (Apply
@@ -2435,7 +2632,7 @@ Definition client_Values : tree :=
                           [
                             (Apply
                               (Select
-                                (Ident (Local "five" 55))
+                                (Ident (Local "five" 58))
                                 (Member "scala.Any" "==" "java.lang.Object:scala.Boolean"))
                               [
                                 (Apply

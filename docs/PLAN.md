@@ -75,7 +75,7 @@ the table is true of.
 compared with what the model computes, as `OxRunSuite` does for Ox.
 
 - Done when: every entry of `Library.pure` has a test, and a wrong entry fails it.
-- Status: started. 21 programs (`OxLibraryClients`: `clients/Values.scala`, `clients/Collections.scala`) are
+- Status: started. 22 programs (`OxLibraryClients`: `clients/Values.scala`, `clients/Collections.scala`) are
   run as the Ox client programs are and compared with the JVM. They do not cover every entry, and no check
   lists the entries without a test. They found five faults, now fixed: `:::` joined in the wrong order;
   `Int.max` had no entry; two sets, or two maps, were equal only when built in the same order; a call `f()` of
@@ -99,6 +99,24 @@ assumption about an outside member to the rule for calls.
 
 - Done when: the proof about `Truthy.toIndex` uses a statement of `isWhitespace` written in Scala, with no
   hypothesis written in Rocq.
+- Status: done for a proof written by hand; not done for the claims of a model.
+  - The total judgment takes a library (`Total.library`): what runs for a call of a definition from outside,
+    by its label. `ends_named` is the rule for such a call. With no library named, Rocq finds the empty one,
+    and every earlier statement means what it meant. The rules of code (`Rules/`), `Computes` and the total
+    separation logic (`Sep/Total*.v`) hold for any library.
+  - The machine: a call on the place 0 is no operation; only the interpreter gives it a step.
+  - `Code/Assumed.v`: `is_function`, the statement that a definition from outside is a function of what it is
+    given and changes nothing, and `total_function`, the rule that passes a call of it.
+  - Scala: `Outside.function` and `Outside.taken` (`frflow.dsl.compiled.source`) state it over real code, read
+    by a macro; `OutsideModule` (`frflow.proof.rocq`) prints the Rocq, a class `stated` of a library.
+  - `examples/scodec/rocq/Scodec/Truthy.v` proves what `Truthy.toIndex` gives from the statements of
+    `Predef.charWrapper` and `RichChar.isWhitespace` written in `ScodecSuite`. Nothing about them is written
+    in Rocq.
+  - The library now compares two `Char`s, two `Short`s and two `Byte`s (`LibraryValues.scalar`), which the code
+    of `ignore` does; a client program tests it against the JVM (`Values.charOrder`).
+  - Not done: a model's claim cannot take such a statement. For that the generator must add the hypothesis to
+    the obligation of a claim whose code calls the definition, and the model's types must include `Char` and
+    `Int` (C3). A statement of a definition that changes state is C2.
 
 **C2. An outside object with state.** Generate the Rocq for a structure that is `provided`: a trait, its
 `Declaration`, and assumptions on its members. The model accepts this today; the Rocq is not generated.

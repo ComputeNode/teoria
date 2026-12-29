@@ -181,6 +181,14 @@ Definition r_prop : reading Prop :=
 Definition r_Z : reading Z :=
   r_value (fun v => match v with VObj (Big z) => Some z | _ => None end) vbig (fun _ => eq_refl).
 
+(** A number of 32 bits or fewer (`Int`, `Short`, `Byte`, `Char`), as the number it is. *)
+Definition r_int : reading Z :=
+  r_value (fun v => match v with VObj (Int z) => Some z | _ => None end) vint (fun _ => eq_refl).
+
+(** A number of 64 bits (`Long`), as the number it is. *)
+Definition r_long : reading Z :=
+  r_value (fun v => match v with VObj (Long z) => Some z | _ => None end) vlong (fun _ => eq_refl).
+
 (** Reading of a text. *)
 Definition r_string : reading string :=
   r_value (fun v => match v with VObj (Str s) => Some s | _ => None end) vstr (fun _ => eq_refl).

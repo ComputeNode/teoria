@@ -284,7 +284,7 @@ Section rules.
     iDestruct (interp_ext with "Hσ Hr") as %He. iDestruct (interp_no_zero with "Hσ") as %H0.
     iApply fupd_mask_intro; [set_solver |]. iIntros "Hclose".
     iSplit; [iPureIntro; destruct r; [by rewrite H0 in He | done] |]. iIntros "!>" (x σ' Hop).
-    simpl in Hop. rewrite He in Hop. destruct Hop as (choice & Hop). iMod "Hclose" as "_".
+    simpl in Hop. destruct Hop as [_ Hop]. rewrite He in Hop. destruct Hop as (choice & Hop). iMod "Hclose" as "_".
     iSpecialize ("HΦ" $! (interrupted σ t) choice).
     destruct (p_call p method t (interrupted σ t) s args choice) as [y s' | | |].
     - destruct Hop as [-> ->]. iMod (interp_ext_set _ _ _ (Held p s') with "Hσ Hr") as "[$ Hr]".

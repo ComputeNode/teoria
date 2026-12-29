@@ -11,6 +11,7 @@ object Values:
   /** A number the compiler does not compute with before the code runs. */
   private def int(n: Int): Int = n
   private def long(n: Long): Long = n
+  private def char(c: Char): Char = c
 
   /** `Int`: sums, differences, products, the opposite. */
   def intSums(): Int =
@@ -30,6 +31,13 @@ object Values:
     val b = int(5)
     digit(b < a && !(a < a)) * 100000 + digit(a <= a && !(a <= b)) * 10000 + digit(a > b && !(a > a)) * 1000 +
       digit(a >= a && !(b >= a)) * 100 + digit(a != b && !(a != a)) * 10 + digit(a.max(b) == 7 && a.min(b) == 5)
+
+  /** `Char`: two are compared as the numbers they are. */
+  def charOrder(): Int =
+    val a = char('b')
+    val b = char('a')
+    digit(b < a && !(a < a)) * 100000 + digit(a <= a && !(a <= b)) * 10000 + digit(a > b && !(a > a)) * 1000 +
+      digit(a >= a && !(b >= a)) * 100 + digit(a != b && !(a != a)) * 10 + digit(a == a && !(a == b))
 
   /** `Int` holds 32 bits: a sum and a product past them wrap, and a `Long` made of one does not. */
   def intWraps(): Int =

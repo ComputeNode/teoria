@@ -19,6 +19,8 @@ From FrFlow.Rules Require Import Walk.
 Section code.
   Context `{!jvmGS code obj Σ}.
   Context (T : table) (known : classes).
+  (** What runs for a call of a definition from outside the code. *)
+  Context {lib : Rules.Total.library}.
 
   (** A program of the machine, over the code's closures and data. *)
   Abbreviation program := (Machine.program code obj).
