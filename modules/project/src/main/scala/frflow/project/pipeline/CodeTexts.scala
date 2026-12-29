@@ -27,3 +27,4 @@ object CodeTexts:
     case Code.Executing(us)   => s"an execution of the code read from ${us.map(_.name).mkString(", ")}"
     case Code.Among(m, _)     => s"every call of the code read for ${m.value}, made among other calls"
     case Code.Scheduled(m, _) => s"the code read for ${m.value}, run among the calls a schedule gives"
+    case Code.Outside(m, _)   => s"what ${m.owner}.${m.name}, from outside the code, gives: assumed a function"

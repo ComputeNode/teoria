@@ -1172,8 +1172,49 @@ What this does not do:
 - Nothing shows that the JDK or Scala's library does what is stated. A statement is an assumption.
 - Nothing shows that some library has what is stated together. For the two above one exists (a program that
   returns its argument, and one that returns any fixed truth value); it is not generated.
-- A model (`FrModel`) cannot yet give such a statement to a claim of its own: the generator prints the class
-  for a proof written by hand, as above.
+- Rocq shows no example of code that calls such a definition: it has no program for it. Examples of such code
+  are judged on the JVM, where the definition itself runs.
+
+In a model (`FrModel`), a word is given a definition from outside:
+
+```scala
+val capitals = Declaration[String => String]("a text in capitals")
+
+val aNameIsShownInCapitals = Node.claim("A label shows a name in capitals.")(
+  forall((name: Term[String]) => labels.shown(name) === capitals(name)))
+
+val model: FrModel = FrModel("Labels")(aNameIsShownInCapitals, labels.define(lifted[Capitals]),
+  capitals.outside((s: String) => s.toUpperCase))
+```
+
+- `labels` is a structure whose class `Capitals` is read from its TASTy; its method `shown` is
+  `name.toUpperCase`.
+- `capitals.outside(code)` says the word `capitals` is what `String.toUpperCase` gives. The function written is
+  one call of the definition on its parameters, typed as the word is. It names the definition for Rocq, and it
+  is what runs for the word when an example is judged on the JVM.
+- A statement that binds the word binds a library first, and takes of that library that the definition is the
+  word (`Assumed.function_of`, which is `is_function` with the library written out). The obligation generated
+  for the claim:
+
+```coq
+Definition aNameIsShownInCapitals_Obl_impl : Prop :=
+  forall (the_library : Total.library),
+  forall (labels_shown : Labelling -> string -> string), forall (capitals : string -> string),
+  forall (o_labels_shown_0 : Computes.computed Code_labels_shown
+            (fun state arguments => (labels_shown state (fst arguments), state))),
+  forall (o_capitals_0 : Assumed.function_of Code_run the_library
+            "java.lang.String toUpperCase :java.lang.String"%string
+            (Computes.p_cons Reading.r_string Computes.p_nil) Reading.r_string
+            (fun given => capitals (fst given))),
+  aNameIsShownInCapitals_claim labels_shown capitals.
+```
+
+- `Computes.computed Code_labels_shown f` says `f` is what the method `shown` of the code read computes
+  (`Code/Computes.v`), on the machine with the library bound. `Code_run` is `Conforms.run` of the model's code.
+- The proof is written by hand (`modules/testing/src/test/rocq/Proofs/Labels`): the method is stepped through,
+  and the call of `toUpperCase` is passed by `o_capitals_0` (`alone_stated`).
+- A word whose type has a value with no reading (an `Int`, a `Char`) gets no such hypothesis, and a claim that
+  needs it is not provable.
 
 The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
 postcondition) are the rules of `ends` for `total`.

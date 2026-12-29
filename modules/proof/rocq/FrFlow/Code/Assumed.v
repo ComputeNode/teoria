@@ -60,6 +60,11 @@ Section Assumed.
 
 End Assumed.
 
+(** The same statement, of the library named: what a generated statement, which binds its library, writes. *)
+Definition function_of (program_of : code -> val -> program res) (lib : library) {A R : Type} (label : string)
+    (given : params A) (gives : reading R) (f : A -> R) : Prop :=
+  is_function program_of (lib := lib) label given gives f.
+
 (** A call of a definition from outside, passed by what is stated of it (`fact`, an `is_function`): the goal
     is left at what follows the call, with a value read as the function's. *)
 Ltac alone_stated fact :=

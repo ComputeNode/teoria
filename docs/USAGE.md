@@ -161,6 +161,7 @@ listed.
 | `granted.define(grantIfFree)`, `granted.define { (held, request) => … }`, `limits.define(lifted[RecordedLimits])` | a `define`, lifted code, a define written there, or a class read for a structure | proven of the code in Rocq |
 | `trashKeeps.defineValue(BigInt(30 * 86400))` | a value | stated with the value |
 | `grants.provided` | a value given where the code runs | stated for every value provided |
+| `capitals.outside((s: String) => s.toUpperCase)` | a definition from outside the code: the function written is one call of it on its parameters | stated for every function the definition may be; a statement about code read that calls it takes that the definition is that function and changes nothing, which nothing proves |
 
 A `define` is its own meaning, and needs no listing. `.withGenerator(gen.describedAs("…"))` gives the searches' values of a type
 (`Gen.oneOf`, `for` over generators); the values drawn meet every `always` on their type.

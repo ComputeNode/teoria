@@ -111,4 +111,4 @@ object Validate:
 
   /** A value with no prover type provided where the code runs (a connection), or a structure's member given a class. */
   private def providedToCode(t: Theory, s: SymbolName, c: Code): Boolean =
-    t.code.unclaimed(s) || (Constrained.isCodeOnly(t, s) && c == Code.Provided)
+    t.code.unclaimed(s) || (Constrained.isCodeOnly(t, s) && c.provided)

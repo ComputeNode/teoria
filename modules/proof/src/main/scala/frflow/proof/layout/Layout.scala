@@ -44,4 +44,5 @@ object Layout:
     * never imported, so that no name of a model is read as the library's.
     */
   val ofCode: List[ModuleName] = List("Code" -> "Computes", "Code" -> "Reading", "Code" -> "ReadingEnums",
-    "Code" -> "Conforms", "Scala" -> "Tree").map((in, m) => ModuleName(Names.path("FrFlow", in, m)))
+    "Code" -> "Conforms", "Scala" -> "Tree", "Code" -> "Assumed", "Rules" -> "Total")
+    .map((in, m) => ModuleName(Names.path("FrFlow", in, m)))

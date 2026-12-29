@@ -1,7 +1,6 @@
 package frflow.core.analysis.outside
 
 import frflow.core.analysis.resolution.{Callees, SaysWhat}
-import frflow.core.code.Code
 import frflow.core.name.{NodeId, SymbolName}
 import frflow.core.spec.{Node, NodeKind, Range}
 import frflow.core.Theory
@@ -53,5 +52,5 @@ object Premises:
 
   /** The types of the values provided where the code runs. */
   private def provided(t: Theory): List[Ty] = t.code.attached.toList.collect {
-    case (s, a) if a.code == Code.Provided => t.vocabulary.symbol(s).map(_.ty)
+    case (s, a) if a.code.provided => t.vocabulary.symbol(s).map(_.ty)
   }.flatten.collect { case SymbolType.Typed(ty) => ty }

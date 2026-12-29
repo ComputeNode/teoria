@@ -69,5 +69,6 @@ object RocqNames:
     * the modules are loaded, not imported (`RocqProject`).
     */
   private def ofCode: List[String] = List("Code.Computes.computed", "Code.Computes.among_all",
-    "Code.Computes.calls_of", "Code.Computes.vals", "Scala.Tree.Member") ++
+    "Code.Computes.calls_of", "Code.Computes.vals", "Scala.Tree.Member", "Code.Computes.p_nil",
+    "Code.Computes.p_cons", "Code.Assumed.function_of", "Rules.Total.library") ++
     List("Z", "string", "prop", "unit", "list", "option", "pair").map(r => s"Code.Reading.r_$r")

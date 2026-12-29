@@ -62,6 +62,7 @@ object Texts:
     case Code.Executing(_)  => s"stated of every execution of the code read for $d"
     case Code.Among(_, _)   => s"stated of every call of the code read for $d, made among other calls"
     case Code.Scheduled(_, _) => s"stated for every value of $d, which only a run of the code gives"
+    case Code.Outside(m, _) => s"stated for every function $d that ${m.owner}.${m.name} is assumed to be"
 
   private def premise(p: Premise): String = p match
     case Premise.FromOutside(ty) => s"what each ${typeName(ty)} from outside meets"

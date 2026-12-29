@@ -187,13 +187,13 @@ final class LowerProp[E](table: TermTable, env: LowerEnv, naming: Naming, values
 
   private def binders(opens: OpenTerms): List[Binding[E]] =
     Option.when(opens.sorts.nonEmpty)(Binding.Several(opens.sorts.map(n => Names.ident(n.value)), name("Type")))
-      .toList ++ opens.symbols.map(s => Binding.Explicit(Names.ident(s.value), types.binder(table.typeOf(s))))
+      .toList ++ Option.when(opens.symbols.exists(values.stated))(LowerComputes.ofLibrary[E]).toList ++
+      opens.symbols.map(s => Binding.Explicit(Names.ident(s.value), types.binder(table.typeOf(s))))
 
 object LowerProp:
-  /** What always holds of a value provided where the code runs, whether a Definition has a meaning of its own, of
-    * a member of a structure a method of the code read computes, that it does, and what stands for what holds of
-    * a member's calls among others.
+  /** What always holds of a value from outside; whether a Definition has a meaning of its own; of a member, that
+    * its method computes it; what holds of its calls among others; whether a definition from outside gives a word.
     */
   final case class Values[E](fromOutside: SymbolName => List[E], meant: SymbolName => Boolean = _ => false,
       computed: SymbolName => List[E] = (_: SymbolName) => Nil,
-      among: SymbolName => Option[E] = (_: SymbolName) => None)
+      among: SymbolName => Option[E] = (_: SymbolName) => None, stated: SymbolName => Boolean = _ => false)

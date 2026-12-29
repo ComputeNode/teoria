@@ -5,7 +5,7 @@ import frflow.core.code.{Effect, Method}
 import frflow.core.name.{KbName, SymbolName, TypeName}
 import frflow.proof.prover.ast.{Binding, Names, ProverName, Syntax}
 import frflow.core.analysis.ReadAs
-import frflow.proof.terms.{Among, Computes}
+import frflow.proof.terms.{Among, Computes, Stated}
 
 /** That a member of a structure is what a method of the code read computes (`FrFlow/Code/Computes.v`):
   * `(Computes.computed Code_<member> (fun state arguments => …))`, the first the method as the model's module of
@@ -52,6 +52,21 @@ final class LowerComputes[E](kb: KbName, naming: Naming)(using syntax: Syntax[E]
         call(const("FrFlow.Code.Computes.calls_of"), List(table, syntax.listLit(a.steps.map(member)))),
         call(const("FrFlow.Code.Computes.vals"), List(table)), syntax.name(st), args))))
 
+  /** That a word is what a definition from outside the code gives (`FrFlow/Code/Assumed.v`):
+    * `(Assumed.function_of K.Code.Code_run library "label" readings reading (fun given => word given.1 …))`: of
+    * the library the statement binds, the definition is that function of the values it is given, one pair inside
+    * another.
+    */
+  def stated(s: Stated): E =
+    val given_ = Naming.helper("given", Set.empty).runA(naming).value
+    val taken = s.takes.indices.toList.map(i =>
+      syntax.dot(List.fill(i)("2").foldLeft(syntax.name(given_))(syntax.dot(_, _)), "1"))
+    val readings = s.takes.foldRight(const("FrFlow.Code.Computes.p_nil"))((r, rest) =>
+      call(const("FrFlow.Code.Computes.p_cons"), List(reading(r), rest)))
+    call(const("FrFlow.Code.Assumed.function_of"), List(syntax.const(Names.path(kb.value, "Code", "run")),
+      syntax.name(LowerComputes.library), syntax.str(s.label), readings, reading(s.gives),
+      syntax.paren(syntax.fun(List(Binding.Bare(given_)), call(syntax.name(Names.ident(s.word.value)), taken)))))
+
   /** A reading, from the library's and the model's own of its domain types (`r_<Type>`). */
   def reading(r: ReadAs): E = r match
     case ReadAs.Number       => const("FrFlow.Code.Reading.r_Z")
@@ -66,6 +81,15 @@ final class LowerComputes[E](kb: KbName, naming: Naming)(using syntax: Syntax[E]
 object LowerComputes:
   /** The name of the description of a member's method, as the model's module of readings declares it. */
   def described(member: SymbolName): ProverName = Names.ident(member.value)
+
+  /** The library a statement binds where it binds a word that a definition from outside gives. */
+  val library: ProverName = Names.builtin("the_library")
+
+  /** Its binder, before the words: what the statement takes of them, and of the code read, is of that library
+    * (`FrFlow/Rules/Total.v`, `library`).
+    */
+  def ofLibrary[E](using syntax: Syntax[E]): Binding[E] =
+    Binding.Explicit(library, new Atoms(syntax).const("FrFlow.Rules.Total.library"))
 
   /** The name of a domain type's reading, as the model's module of readings declares it. */
   def reading(n: TypeName): ProverName = Names.builtin("r_" + Names.ident(n.value).text)

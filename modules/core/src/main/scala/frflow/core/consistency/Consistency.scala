@@ -67,12 +67,12 @@ object Consistency:
   def provided(t: Theory, id: NodeId): List[SymbolName] =
     Callees.reaching(t, Constrained.of(t, id)).filter(isProvided(t, _))
 
-  private def isProvided(t: Theory, s: SymbolName): Boolean = t.code.attached.get(s).exists(_.code == Code.Provided)
+  private def isProvided(t: Theory, s: SymbolName): Boolean = t.code.attached.get(s).exists(_.code.provided)
 
   /** A value fixed in the model or provided, or what the code's runs fix (`Code.Among`). */
   private def fixed(c: Code): Boolean = c match
-    case Code.Valued(_) | Code.Provided | Code.Among(_, _) => true
-    case _                                                 => false
+    case Code.Valued(_) | Code.Among(_, _) => true
+    case other                             => other.provided
 
   /** Joined by open values and by the provided values an assumption pins: every statement mentioning a pinned value
     * is in its group, which solves it once (two groups choosing it apart would not show they hold together), and an

@@ -130,7 +130,8 @@ them.
   A Definition is a Declaration with a meaning; list it in the `FrModel` beside the nodes
   (`FrModel("Rooms")(bookWhenFree, …, bookings.define(lifted[StoredBookings]))`). A word gets one, once:
   `d.define(code)` or `d.define { (a, b) => … }` (a `define`, lifted code, a class read for a structure: proven),
-  `d.defineValue(v)`, `d.provided`. `define { … }` is a Definition
+  `d.defineValue(v)`, `d.provided`, `d.outside((s: String) => s.toUpperCase)` (what a definition of a library
+  the code read calls gives: assumed a function that changes nothing). `define { … }` is a Definition
   declared and defined at once, named as its val; it needs no listing. A word the model gives no meaning is known
   by the statements about it: if code calls it, it is a function from outside (say what is assumed of it).
   Type what calls a word by `Declaration`; never write `Definition[A]("…")` or `implement…`, which no longer

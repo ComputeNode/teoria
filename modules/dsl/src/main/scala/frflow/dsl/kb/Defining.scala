@@ -3,7 +3,7 @@ package frflow.dsl.kb
 import frflow.core.code.{Attachment, Code, ReadUnit}
 import frflow.core.name.RelPath
 import frflow.dsl.build.{Deferred, Site, Source}
-import frflow.dsl.compiled.source.ReadCode
+import frflow.dsl.compiled.source.{Outside, ReadCode}
 import frflow.dsl.compiled.steps.ClassSyntax
 import frflow.dsl.node.Spans
 import frflow.dsl.structure.{Lifted, StructureDeclaration}
@@ -49,6 +49,15 @@ object Defining:
       */
     inline def provided: Definition[A] = Defined(d, Implementing.attach(FrModel.part, d.word,
       Deferred.pure(Attachment(Code.Provided, Spans.relative(Source.file)))))
+
+    /** `d` is what a definition from outside the code gives: `upper.outside((s: String) => s.toUpperCase)`. The
+      * code is one call of the definition on its parameters; it is read to name the definition, and an example
+      * runs it. The definition is assumed to be a function of what it is given that changes nothing: a statement
+      * about code that calls it takes that, and nothing proves it.
+      */
+    inline def outside(inline code: A): Definition[A] =
+      Defined(d, Implementing.attach(FrModel.part, d.word, Deferred.pure(Attachment(
+        Code.Outside(Outside.method(code), Outside.onJvm(code)), Spans.relative(Source.file)))))
 
     /** `d` is an execution of the code of the classes named (`history.executing(lifted[Latch])`), each read from
       * its TASTy: every statement about `d` is stated of an execution of that code. Nothing of the code is

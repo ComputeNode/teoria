@@ -1,6 +1,7 @@
 package frflow.dsl.compiled.source
 
 import frflow.core.analysis.OutsideFunction
+import frflow.core.code.Method
 
 /** What is stated of a definition from outside the code, written over real code: a function whose body is one
   * call of the definition on its parameters, what it is called on first. The definition is named as the tree read
@@ -18,3 +19,16 @@ object Outside:
     */
   inline def taken[F](inline code: F): OutsideFunction =
     ${ OutsideMacros.stated[F]('code, '{ OutsideFunction.Is.Taken }) }
+
+  /** The definition the code calls, as the tree read from the code names it. */
+  inline def method[F](inline code: F): Method = ${ OutsideMacros.method[F]('code) }
+
+  /** A function of Scala as one of the list of what it is given, for what runs the definition on the JVM. */
+  def onJvm(function: Any): List[Any] => Any = function match
+    case f: Function1[Any, Any] @unchecked           => { case List(a) => f(a); case other => unfit(other) }
+    case f: Function2[Any, Any, Any] @unchecked      => { case List(a, b) => f(a, b); case other => unfit(other) }
+    case f: Function3[Any, Any, Any, Any] @unchecked => { case List(a, b, c) => f(a, b, c); case other => unfit(other) }
+    case other                                       => _ => other
+
+  private def unfit(given_ : List[Any]): Nothing =
+    throw IllegalStateException(s"FrFlow bug: a definition from outside given ${given_.size} values")

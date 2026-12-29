@@ -41,7 +41,10 @@ final case class Method(owner: String, name: String, signature: String, effect: 
   * what holds of every call of a member made among other calls (`Among`: the member's word, and the words of the
   * members a call of which is one of its steps), or a member run among the calls one schedule gives
   * (`Scheduled`: the class's own method, run on the JVM with the others' doings put between its steps; what an
-  * example about one interleaving is judged by, and nothing in Rocq says what it gives).
+  * example about one interleaving is judged by, and nothing in Rocq says what it gives), or what a definition
+  * from outside the code gives (`Outside`: the definition as the code read names it, and that definition itself,
+  * called on the JVM; it is assumed to be a function of what it is given that changes nothing, and a statement
+  * about code that calls it takes that).
   */
 enum Code:
   case Proven(define: DefName)
@@ -51,6 +54,7 @@ enum Code:
   case Executing(units: List[ReadUnit])
   case Among(member: SymbolName, steps: List[SymbolName])
   case Scheduled(member: SymbolName, onJvm: List[Any] => Any)
+  case Outside(method: Method, onJvm: List[Any] => Any)
 
   /** The define that says what it gives, if any. */
   def proven: Option[DefName] = this match
@@ -72,3 +76,10 @@ enum Code:
 
   /** Whether proven code says what it gives: a define, or the code read alone. */
   def coded: Boolean = proven.nonEmpty || codeAlone
+
+  /** Whether it is a value from outside the model: one provided where the code runs, or what a definition from
+    * outside the code gives.
+    */
+  def provided: Boolean = this match
+    case Provided | Outside(_, _) => true
+    case _                        => false

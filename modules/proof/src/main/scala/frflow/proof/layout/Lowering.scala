@@ -14,7 +14,7 @@ import frflow.proof.obligation.Prop
 import frflow.proof.prover.ast.{LExpr, ModuleName, Names}
 import frflow.proof.prover.lower.{LowerComputes, LowerEnv, LowerProp, Naming}
 import frflow.proof.prover.term.Printed
-import frflow.proof.terms.{Among, Computes, TermTable}
+import frflow.proof.terms.{Among, Computes, Stated, TermTable}
 
 /** How one FrModel is lowered, computed once for every module: its environment, the names a binder may not take
   * (every symbol, every domain type), what always holds of what each statement is about, and the lowering of
@@ -43,10 +43,11 @@ final class Lowering(val resolved: Resolved, val table: TermTable, canonical: Bo
   def provided(n: NodeId): List[(SymbolName, Ty)] = Reads.provided(resolved.theory, n)
   val props: LowerProp[LExpr] = LowerProp[LExpr](table, env, naming, LowerProp.Values(fromOutside,
     s => resolved.theory.code.attached.get(s).exists(a => a.code.coded || (a.code match
-      case Code.Valued(_) | Code.Provided | Code.Among(_, _) => true
-      case _                                                 => false)),
+      case Code.Valued(_) | Code.Among(_, _) => true
+      case other                             => other.provided)),
     s => Computes.of(resolved.theory, s).map(LowerComputes[LExpr](kb, naming)(_)).toList,
-    s => Among.of(resolved.theory, s).map(LowerComputes[LExpr](kb, naming).among(_))))
+    s => Among.of(resolved.theory, s).map(LowerComputes[LExpr](kb, naming).among(_)),
+    s => Stated.of(resolved.theory, s).nonEmpty))
 
   /** What a module holding these statements imports for those of the code read: the code, how its values are
     * read, and the library's modules they name.
@@ -54,7 +55,7 @@ final class Lowering(val resolved: Resolved, val table: TermTable, canonical: Bo
   def ofCode(statements: List[Prop]): List[ModuleName] =
     val any = statements.exists {
       case Prop.OfCode(_, _) => true
-      case _                 => false
+      case p                 => props.opens(p).symbols.exists(s => Stated.of(resolved.theory, s).nonEmpty)
     }
     if any then layout.code :: layout.readings :: Layout.ofCode else Nil
 
@@ -65,7 +66,8 @@ final class Lowering(val resolved: Resolved, val table: TermTable, canonical: Bo
   /** What a statement takes of a value where it binds it: of an execution of code read, that it is one (`runs`);
     * of a value provided where the code runs, what always holds of it.
     */
-  private def fromOutside(s: SymbolName): List[LExpr] = runs(s).toList ++ always(s)
+  private def fromOutside(s: SymbolName): List[LExpr] = runs(s).toList ++ always(s) ++
+    Stated.of(resolved.theory, s).map(LowerComputes[LExpr](kb, naming).stated(_)).toList
 
   /** `(Code.runs s)`, of a word that is an execution of the code read: what the generated `Code` module says. */
   private def runs(s: SymbolName): Option[LExpr] =
@@ -76,7 +78,7 @@ final class Lowering(val resolved: Resolved, val table: TermTable, canonical: Bo
   /** What always holds of a value provided where the code runs, at its symbol: a value from outside (owner §21). */
   private def always(s: SymbolName): List[LExpr] =
     val t = resolved.theory
-    val provided = t.code.attached.get(s).exists(_.code == Code.Provided)
+    val provided = t.code.attached.get(s).exists(_.code.provided)
     v.symbol(s).map(_.ty).collect { case SymbolType.Typed(ty) if provided => ty }.toList.flatMap(ty =>
       Guards.byAlways(t).filter((n, _) => t.node(n).flatMap(_.statement.range).exists {
         case Range.Made(u) => Guards.applies(t, u, ty)
