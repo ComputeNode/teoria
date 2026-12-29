@@ -74,7 +74,7 @@ object RocqProject:
   private def imported(m: ModuleName): String =
     if m.dotted == "FrFlow" then "From FrFlow Require Export Base.\n"
     else if m == ExecutionsLibrary.module then "From FrFlow Require Export Executions.\n"
-    else if Layout.ofCode.contains(m) then s"Require ${logical(m)}.\n"
+    else if Layout.ofCode.contains(m) || Layout.ofOutside.contains(m) then s"Require ${logical(m)}.\n"
     else s"Require Export ${logical(m)}.\n"
 
   /** Every constant a module declares, by its whole path. */
