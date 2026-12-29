@@ -60,6 +60,28 @@ Section Assumed.
 
 End Assumed.
 
+(** Such a statement can hold. Where the values given are read the same in every heap, and each typed result is
+    read of some value in every heap (as numbers, texts and truth values are), some library makes the definition
+    the function `f`: the one whose program for the label gives that value at once. *)
+Lemma function_possible {A R : Type} (program_of : code -> val -> program res) (label : string) (given : params A)
+    (gives : reading R) (f : A -> R) (to : R -> val) :
+  (forall h h' args, read_params given h args = read_params given h' args) ->
+  (forall h x, read gives h (to x) = Some x) ->
+  exists lib : library, is_function program_of (lib := lib) label given gives f.
+Proof.
+  intros Hsame Hto.
+  exists (fun l args =>
+    if String.eqb l label then
+      match read_params given (fun _ => None) args with
+      | Some a => Some (Done (inr (to (f a))))
+      | None => None
+      end
+    else None).
+  intros t σ args a _ Ha. exists (Done (inr (to (f a)))). split.
+  - unfold library_runs. rewrite String.eqb_refl, (Hsame _ (s_obj σ)), Ha. reflexivity.
+  - apply total_done. split; [reflexivity |]. exists (to (f a)). split; [reflexivity | apply Hto].
+Qed.
+
 (** The same statement, of the library named: what a generated statement, which binds its library, writes. *)
 Definition function_of (program_of : code -> val -> program res) (lib : library) {A R : Type} (label : string)
     (given : params A) (gives : reading R) (f : A -> R) : Prop :=

@@ -118,7 +118,9 @@ assumption about an outside member to the rule for calls.
     (`Code.Outside`). A statement that binds the word binds a library and takes that the definition is the word
     (`Stated`, `LowerComputes.stated`). The sample `LabelsModel` (a class that calls `String.toUpperCase`) is
     proven end to end from it (`PricesRocqSuite`), and its examples hold on the JVM, where the definition runs.
-  - Limits. The statement is assumed, and nothing checks that some library has every statement of a model.
+  - Limits. The statement is assumed. One such statement can hold (`Assumed.function_possible`); nothing checks
+    that some library has every statement of a model. The hypothesis is generated only where the word gives a
+    plain value (a number of any size, a text, a truth value, nothing).
     Rocq shows no example of code that calls such a definition. A word of a type with no reading (`Int`,
     `Char`: C3) gets no hypothesis, so the scodec proof is still stated by hand. A definition that changes
     state is C2.

@@ -16,11 +16,17 @@ final case class Stated(word: SymbolName, method: Method, takes: List[ReadAs], g
   def label: String = s"${method.owner} ${method.name} ${method.signature}"
 
 object Stated:
-  /** Of a word given a definition from outside (`Code.Outside`) that is a function whose inputs and result have
-    * a reading. None of any other word.
+  /** Of a word given a definition from outside (`Code.Outside`) that is a function whose inputs have a reading
+    * and whose result is a plain value: a number, a text, a truth value or nothing. None of any other word. A
+    * result that is an object would have to be there before the call, since the definition is taken to change
+    * nothing: of such a result the statement could not hold, and anything would follow from it.
     */
   def of(t: Theory, s: SymbolName): Option[Stated] =
     (t.code.attached.get(s).map(_.code), t.vocabulary.symbol(s).map(_.ty)).tupled.collect {
       case (Code.Outside(m, _), SymbolType.Typed(Ty.FnOf(ins, out))) =>
-        (ins.traverse(ReadAs.of(t, _)), ReadAs.of(t, out)).mapN(Stated(s, m, _, _))
+        (ins.traverse(ReadAs.of(t, _)), ReadAs.of(t, out).filter(plain)).mapN(Stated(s, m, _, _))
     }.flatten
+
+  private def plain(r: ReadAs): Boolean = r match
+    case ReadAs.Number | ReadAs.Text | ReadAs.Truth | ReadAs.Nothing => true
+    case _                                                           => false

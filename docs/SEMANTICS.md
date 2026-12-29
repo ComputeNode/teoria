@@ -1170,8 +1170,10 @@ What this does not do:
 - It is a statement of one kind: a function that changes nothing. A definition that reads or changes an
   object from outside has no statement in this form.
 - Nothing shows that the JDK or Scala's library does what is stated. A statement is an assumption.
-- Nothing shows that some library has what is stated together. For the two above one exists (a program that
-  returns its argument, and one that returns any fixed truth value); it is not generated.
+- One such statement can hold: where the values given are read the same in every heap and each typed result
+  is read of some value in every heap, as numbers, texts and truth values are, some library makes the
+  definition the function `f` (`function_possible`). Nothing shows that one library has every statement a
+  proof takes together.
 - Rocq shows no example of code that calls such a definition: it has no program for it. Examples of such code
   are judged on the JVM, where the definition itself runs.
 
@@ -1213,8 +1215,11 @@ Definition aNameIsShownInCapitals_Obl_impl : Prop :=
   (`Code/Computes.v`), on the machine with the library bound. `Code_run` is `Conforms.run` of the model's code.
 - The proof is written by hand (`modules/testing/src/test/rocq/Proofs/Labels`): the method is stepped through,
   and the call of `toUpperCase` is passed by `o_capitals_0` (`alone_stated`).
-- A word whose type has a value with no reading (an `Int`, a `Char`) gets no such hypothesis, and a claim that
-  needs it is not provable.
+- The hypothesis is generated where each value the word takes has a reading and what it gives is a number of
+  any size, a text, a truth value or nothing. A result that is an object would have to be in the state before
+  the call, since the definition is taken to change nothing: of such a result the statement could not hold. A
+  word of any other type (an `Int`, a `Char`, a record) gets no hypothesis, and a claim that needs it is not
+  provable.
 
 The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
 postcondition) are the rules of `ends` for `total`.
