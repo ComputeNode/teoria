@@ -96,10 +96,11 @@ class ScodecSuite extends munit.FunSuite:
     assertEquals(ThreadsRocq.failing(files, SepLogicSuite.library), None)
   }
 
+  /** The proof uses the rules without ownership: it needs no file of the separation logic, and so no Iris. */
   test("Rocq checks `Truthy.toIndex` from what is stated in Scala of the definitions it calls".tag(Rocq)) {
     val proof = Files.readString(Path.of("examples/scodec/rocq/Scodec/Truthy.v"))
     val generated = trees ++ List("Functions.v" -> AnfModule(Normalize(read.map(_._2))), "Code.v" -> code,
       "Outside.v" -> OutsideModule("Scodec.Code", stated))
     val files = (generated :+ ("Truthy.v" -> proof)).map((name, text) => s"Scodec/$name" -> text)
-    assertEquals(ThreadsRocq.failing(files, SepLogicSuite.library), None)
+    assertEquals(ThreadsRocq.failing(files, SepLogicSuite.library.filterNot(_.startsWith("Sep/"))), None)
   }

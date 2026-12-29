@@ -87,8 +87,9 @@ Each of the two calls of the library is passed by its statement. It takes about 
 | `Scodec/Code.v` | the table of the jar's classes, computed from the trees, and what is known of the classes they mention |
 | `Scodec/Outside.v` | what is stated of the two definitions of Scala's library, from the statements in Scala |
 
-None of these is kept in the repository. The suite then has Rocq check `View.v` and `Truthy.v` over them. It is one of the
-suites `sbt rocqTest` runs, and needs Iris (`bin/setup-iris.sh`).
+None of these is kept in the repository. The suite then has Rocq check `View.v` and `Truthy.v` over them. It is
+one of the suites `sbt rocqTest` runs. `View.v` needs Iris (`bin/setup-iris.sh`) and is skipped without it;
+`Truthy.v` does not.
 
 ## What is not proven
 
