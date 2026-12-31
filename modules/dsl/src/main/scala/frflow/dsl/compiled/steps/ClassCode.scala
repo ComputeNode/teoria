@@ -35,7 +35,7 @@ object ClassCode:
     val parts = wiring.toList.map((field, word) => StructureCode.Held(word.name, word.words,
       StructureDeclaration.held(state, word.name, word.rocqType), part(q, state)(cls, field)))
     new StructureCode[Any](cls.name, state, parts, StructureCode.Ran(
-      ReadCode.reaching(lifted.cls, (trt :: held.map(_._2)).map(_.fullName).toSet),
+      ReadCode.reaching(lifted.cls :: lifted.beside, (trt :: held.map(_._2)).map(_.fullName).toSet),
       methods(q, wiring)(cls, trt), alone.call, among.call))
 
   /** What the class holds in a field given a word: a function of the class's state, the field's part of it. */

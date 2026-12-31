@@ -19,16 +19,21 @@ object ReadCode:
       else name.takeWhile(_ != '$')
     top.replace('.', '/') + ".tasty"
 
-  /** The file of a class and, however far, those of the classes of the same place its code names, but the classes
-    * `left`: what a call of a method of the class may run.
+  /** The file of the first class and, however far, those of the classes its code names that are in its place or
+    * in the place of one of the other classes given, but the classes `left`: what a call of a method of the
+    * class may run.
     */
-  def reaching(cls: Class[?], left: Set[String]): List[ReadUnit] =
-    val skipped = left.map(fileOf)
-    val root = rootOf(cls)
-    def named(tree: Datum): Set[String] = ReadClasses.mentioned(tree).map(fileOf).toSet -- skipped
-    ReadSource.reaching(cls, p => relative(root, p) == fileOf(cls.getName))(tree =>
-      val files = named(tree)
-      p => files(relative(root, p))).map((path, tree) => unit(relative(root, path), tree, cls.getClassLoader))
+  def reaching(from: List[Class[?]], left: Set[String]): List[ReadUnit] = from match
+    case Nil      => Nil
+    case cls :: _ =>
+      val skipped = left.map(fileOf)
+      val roots = from.flatMap(rootOf).distinct
+      def within(path: String): String = roots.find(path.startsWith).fold(path)(r => path.drop(r.length))
+        .dropWhile(_ == '/')
+      def named(tree: Datum): Set[String] = ReadClasses.mentioned(tree).map(fileOf).toSet -- skipped
+      ReadSource.reaching(from, p => within(p) == fileOf(cls.getName))(tree =>
+        val files = named(tree)
+        p => files(within(p))).map((path, tree) => unit(within(path), tree, cls.getClassLoader))
 
   /** The files whose paths, from the root of the classes, `keep` takes. */
   def of(cls: Class[?], keep: String => Boolean): List[ReadUnit] =

@@ -160,6 +160,7 @@ listed.
 | Written | Code | Claims mentioning it are |
 |---|---|---|
 | `granted.define(grantIfFree)`, `granted.define { (held, request) => … }`, `limits.define(lifted[RecordedLimits])` | a `define`, lifted code, a define written there, or a class read for a structure | proven of the code in Rocq |
+| `load.define(lifted[DoubledLoad].withCodeOf[Doubling])` | a class read with the code of another place it calls into: the directory or jar `Doubling` was compiled into | proven of the code in Rocq, the code read there included |
 | `trashKeeps.defineValue(BigInt(30 * 86400))` | a value | stated with the value |
 | `grants.provided` | a value given where the code runs | stated for every value provided |
 | `warehouse.provided`, of a structure | no class is read: an object from a library or behind a remote call | stated for every such object; a statement about a class that holds it takes that each member it calls is the model's word of it and changes that object alone |

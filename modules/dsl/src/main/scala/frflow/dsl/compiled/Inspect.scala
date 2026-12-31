@@ -22,12 +22,20 @@ object Inspect:
     * classes, only the files `keep` takes are read; a jar is read whole.
     */
   def files[A](cls: Class[?], keep: String => Boolean)(
+      reading: (q: Quotes) => List[(String, q.reflect.Tree)] => A): A = places(List(cls), keep)(reading)
+
+  /** The same, of the places several classes were loaded from, read together: the first class names what is read
+    * where something is refused.
+    */
+  def places[A](classes: List[Class[?]], keep: String => Boolean)(
       reading: (q: Quotes) => List[(String, q.reflect.Tree)] => A): A =
+    val cls = classes.headOption.getOrElse(throw NotRead("FrFlow: no class is named to be read"))
     val out = mutable.ListBuffer.empty[Either[Throwable, A]]
     val inspector = new Inspector:
       def inspect(using q: Quotes)(tastys: List[Tasty[q.type]]): Unit =
         out += (try Right(reading(q)(tastys.map(t => t.path -> t.ast))) catch case NonFatal(e) => Left(e))
-    val (found, jars) = written(cls, keep)
+    val (found, jars) = classes.map(written(_, keep)).unzip match
+      case (files, archives) => (files.flatten.distinct, archives.flatten.distinct)
     val read = try TastyInspector.inspectAllTastyFiles(found, jars, classpath(cls.getClassLoader))(inspector)
       catch case NonFatal(e) => throw NotRead(s"FrFlow: the TASTy of ${cls.getName} is not read: $e")
     out.headOption match

@@ -14,13 +14,13 @@ object ClassSyntax:
     * structure's word is defined by (`limits.define(lifted[RecordedLimits])`), each member is checked against
     * every claim on it; as the code of an execution (`history.executing(lifted[Latch])`), it is the code run.
     */
-  def lifted[C](using c: ClassTag[C]): Lifted[C] = Lifted[C](c.runtimeClass, Nil)
+  def lifted[C](using c: ClassTag[C]): Lifted[C] = Lifted[C](c.runtimeClass, Nil, Nil)
 
   /** The same of a class that holds structures, given the word of each in the order its constructor takes them
     * (`lifted[StreamPaymentHandler](limits, ledger, offsets)`).
     */
   def lifted[C](words: StructureDeclaration[?]*)(using c: ClassTag[C]): Lifted[C] =
-    Lifted[C](c.runtimeClass, words.toList)
+    Lifted[C](c.runtimeClass, words.toList, Nil)
 
   /** The class read, member by member, as a structure's Definition. Scala that is not read is a `NotRead` here,
     * with its file and line.

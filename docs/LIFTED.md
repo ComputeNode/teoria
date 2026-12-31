@@ -161,6 +161,9 @@ FrModel("Shortener")(…, shortener.define(lifted[RetiringLinks]))
 - A claim is said of the structure in every state: "the structure as it stands" is a variable the claim is closed
   over. So a claim is one that code holding the structure can rely on, whatever state it holds it in; and a fact
   of every state ("no card is over its limit") is stated as what each call keeps.
+- `lifted[C].withCodeOf[D]` reads the class with the code of the place `D` was compiled into (a library the
+  class calls into, named by one of its classes): a call into it runs the code read there. Without it, a call
+  into another place is a call outside the code.
 - `lifted[RecordedLimits]` reads the class from the TASTy the Scala compiler wrote beside its class file, as
   the model is built ("The pipeline", above). Its state is a record named as the trait, a field for each of the
   constructor's. `limits.define(…)` gives each member's word its method of the code read, and Rocq proves the
