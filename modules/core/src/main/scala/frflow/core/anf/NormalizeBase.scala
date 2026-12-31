@@ -8,6 +8,8 @@ import scala.collection.mutable
 private[anf] trait NormalizeBase[A, S]:
   val table: Defined
   val alg: Anf[A, S]
+  /** The methods of the code that stand for definitions from outside it (`Normalize.standing`). */
+  val stands: Map[(String, String), (String, String)]
 
   type R = Result[A, S]
   type Scope = Env[A]

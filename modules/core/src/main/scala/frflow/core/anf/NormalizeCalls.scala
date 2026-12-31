@@ -46,10 +46,11 @@ private[anf] trait NormalizeCalls[A, S] extends NormalizeExprs[A, S]:
       case Kind.Lazy      => bind(on, "on")(v => does(alg.callMethod(s, v, Nil)))
       case Kind.Module(c) => does(alg.moduleObject(c))
       case Kind.Inner     => abort(s"an object declared in a class, one for each object of the class: $name")
-      case Kind.Outside   => universal(owner -> name)(on, targs, args).getOrElse(bind(on, "on")(v =>
-        if table.implementedSomewhere(s) || (args.isEmpty && table.heldSomewhere(s)) then
-          evaluated(Nil, args)(vs => does(alg.callOverride(s, v, targs, vs)))
-        else outside(s, v, targs, args)))
+      case Kind.Outside   => stood(owner -> name, on, args).orElse(universal(owner -> name)(on, targs, args))
+        .getOrElse(bind(on, "on")(v =>
+          if table.implementedSomewhere(s) || (args.isEmpty && table.heldSomewhere(s)) then
+            evaluated(Nil, args)(vs => does(alg.callOverride(s, v, targs, vs)))
+          else outside(s, v, targs, args)))
     case _                          => abort("a member that is no member")
 
   def ident(s: Sym, targs: List[Datum], args: List[Given])(using Scope): R = s match
@@ -62,6 +63,15 @@ private[anf] trait NormalizeCalls[A, S] extends NormalizeExprs[A, S]:
           .getOrElse(outside(s, alg.unit, targs, args))
       case _              => select(thisOf(owner), s, targs, args)
     case Sym.NoSym                       => abort("a name that names nothing")
+
+  /** A call of a definition from outside that a method of the code stands for: the method, called on its
+    * object, given what the call is made on and then the arguments.
+    */
+  private def stood(member: (String, String), on: R, args: List[Given])(using Scope): Option[R] =
+    stands.get(member).flatMap((cls, name) => table.methodOf(cls, name).map(cls -> _)).map { (cls, d) =>
+      bind(does(alg.moduleObject(cls)), "model")(model => bind(on, "on")(v =>
+        evaluated(takenByName(d).drop(1), args)(vs => does(alg.callMethod(d.s, model, v :: vs)))))
+    }
 
   /** A function written in the code, called. One of an enclosing method, called from a class written inside
     * it, is found among what the class captured.

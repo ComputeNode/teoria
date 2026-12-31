@@ -1,7 +1,7 @@
 package frflow.project.rocq
 
 import frflow.core.code.{ClassFacts, Datum}
-import frflow.core.anf.Normalize
+import frflow.core.anf.{Normalize, OutsideCalls, Sym}
 import frflow.dsl.compiled.source.{ReadClasses, ReadSource}
 import frflow.proof.rocq.{AnfModule, PrintData}
 import java.nio.file.{Files, Path}
@@ -31,8 +31,11 @@ class OxRunSuite extends munit.FunSuite:
   private lazy val known: ClassFacts =
     code.map(ReadClasses.of(_, getClass.getClassLoader)).foldLeft(ClassFacts.none)(_ ++ _)
 
-  /** Ox's code and the programs' in A-normal form: computed from the trees, and not kept. */
-  private lazy val normalized: (String, String) = "Functions.v" -> AnfModule(Normalize(code))
+  /** Ox's code and the programs' in A-normal form: computed from the trees, and not kept. The members of Scala's
+    * library that `clients.Models` writes as plain Scala are run as that code, in every program and in Ox.
+    */
+  private lazy val normalized: (String, String) =
+    "Functions.v" -> AnfModule(Normalize.standing(code, ModelsSuite.stands))
 
   /** The programs' trees, and the files that say what each program gave on the JVM, now. */
   private lazy val files: List[(String, String)] =
@@ -59,6 +62,16 @@ class OxRunSuite extends munit.FunSuite:
     "Rules/WalkBasics", "Rules/WalkCalls", "Rules/Walk", "Code/WitnessWritten", "Code/WitnessGoes",
     "Code/Witness", "Bridge/Names", "Bridge/Checks", "Bridge/Events", "Bridge/Asked", "Bridge/Objects",
     "Bridge/Sound", "Bridge/Held", "Bridge/Follow", "Bridge/Conformance", "Bridge/Runner", "Bridge/Generated")
+
+  test("a member of the library that a method of the code stands for is called as that method") {
+    val outside = OutsideCalls.of(Normalize.standing(code, ModelsSuite.stands)).map(_._1)
+    val before = OutsideCalls.of(Normalize(code)).map(_._1)
+    val fold = Sym.Member("scala.collection.LinearSeqOps", "foldLeft",
+      "1,java.lang.Object,scala.Function2:java.lang.Object")
+    assert(before.contains(fold), before.filter(_.key.contains("foldLeft")))
+    assert(!outside.contains(fold), outside.filter(_.key.contains("foldLeft")))
+    assert(normalized._2.contains("\"frflow.project.rocq.clients.Models$\" \"foldLeft\""))
+  }
 
   test("Rocq runs each program, and it gives what the JVM gave".tag(Rocq)) {
     val (lemmas, before) = files.partition((name, _) => OxClients.together(name))

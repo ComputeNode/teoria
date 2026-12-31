@@ -10,11 +10,19 @@ import scala.collection.mutable
   * interpreter is given the same calls. A function that is not normalised is left out, with the reason.
   */
 object Normalize:
-  def apply(files: List[Datum]): Code =
-    val table = Defined(files.map(Tree.of))
-    [A, S] => (alg: Anf[A, S]) => Normalizer(table, alg).all()
+  def apply(files: List[Datum]): Code = standing(files, Map.empty)
 
-  private final class Normalizer[A, S](val table: Defined, val alg: Anf[A, S]) extends NormalizePatterns[A, S]:
+  /** The same, where methods of the code stand for definitions from outside it: a call of a definition `stands`
+    * names (by what declares it and its name) runs the method given for it (by its object's class and its
+    * name), on what the call is made on and then its arguments. A member of Scala's library that runs a function
+    * it is given is written so, as plain Scala, and read as the rest of the code is.
+    */
+  def standing(files: List[Datum], stands: Map[(String, String), (String, String)]): Code =
+    val table = Defined(files.map(Tree.of))
+    [A, S] => (alg: Anf[A, S]) => Normalizer(table, alg, stands).all()
+
+  private final class Normalizer[A, S](val table: Defined, val alg: Anf[A, S],
+      val stands: Map[(String, String), (String, String)]) extends NormalizePatterns[A, S]:
     import Tree.*
     private val found: mutable.ListBuffer[AnfFunction[S]] = mutable.ListBuffer.empty
     private val refused: mutable.ListBuffer[(String, String)] = mutable.ListBuffer.empty

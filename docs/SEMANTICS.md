@@ -1336,6 +1336,32 @@ Limits:
 - An example of code that calls such a member is not run: nothing gives the JVM an object of the structure.
 - The rule is for a thread with no others.
 
+### 7.3 A member of the library written as plain Scala
+
+A member that runs a function it is given (`foldLeft`) cannot be stated as a function of values: what it gives
+depends on code. Such a member can be written as plain Scala and read as the rest of the code is. Where the
+code is normalised, a method of the code then stands for the definition from outside
+(`frflow.core.anf.Normalize.standing`): a call of the definition becomes a call of the method, on what the
+call is made on and then its arguments.
+
+```scala
+object Models:
+  def foldLeft[A, B](xs: List[A], z: B, f: (B, A) => B): B =
+    var folded = z
+    var rest = xs
+    while rest.nonEmpty do
+      folded = f(folded, rest.head)
+      rest = rest.tail
+    folded
+```
+
+- With `("scala.collection.LinearSeqOps", "foldLeft")` standing as `Models.foldLeft`, the code
+  `xs.foldLeft(0)(f)` is normalised as `PCallMethod (Member "...Models$" "foldLeft" ...) model [xs; 0; f]`,
+  where it was `PCallExtern (Member "scala.collection.LinearSeqOps" "foldLeft" ...)`. Rocq is given the code
+  only: nothing in the machine changes.
+- This is used by one test only (`OxRunSuite`: the client programs give in Rocq what they give on the JVM, the
+  fold run as this code). A model's own code is normalised with no stand-in.
+
 The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
 postcondition) are the rules of `ends` for `total`.
 

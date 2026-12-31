@@ -88,6 +88,13 @@ compared with what the model computes, as `OxRunSuite` does for Ox.
 **B5. List the state of each outside definition a model uses.** A command prints, for a model, each outside
 definition its code calls and its state. What is stated and not proven is listed as an assumption.
 
+- Status: not done. What exists: the definitions from outside the code read calls are computed where the
+  code is normalised (`OutsideCalls`) and written in the generated code (`Code_outside`); a word given such a
+  definition says so where a node's content is shown (`CodeTexts`: "assumed a function", "known by what is
+  assumed"). What is missing: whether FrFlow's library computes a definition is known in Rocq only
+  (`Library.pure`), so the tool cannot tell "computed by the library" from "nothing known" without asking
+  Rocq; no command does.
+
 ## Part C. Statements about outside definitions, written in Scala (finding 1)
 
 The Ox example already writes assumptions about JDK calls in Scala (`theCurrentScopeIsReadAndSet`,
@@ -164,13 +171,40 @@ in place of the library's code, and test it against the real member on the JVM.
 
 - First: check that the front end can run one function in place of another (*not checked*).
 - Open: whether proofs through these models stay as short as today's `alone_map` and `alone_fold`.
-- Decided: each such member gets a model written as plain Scala. Not started.
+- Decided: each such member gets a model written as plain Scala.
+- Status: the first step is done, for one member; the rest is not.
+  - Done. The front end runs a method of the code in place of a definition from outside
+    (`Normalize.standing`): a call of the definition is normalised as a call of the method, on what the call
+    is made on and then its arguments. `foldLeft` of a list is written as plain Scala (`clients.Models`, a
+    loop over `nonEmpty`, `head` and `tail`), compared with `List.foldLeft` on the JVM (`ModelsSuite`), and
+    run in its place in every client program and in Ox's code: each program still gives in Rocq what it gives
+    on the JVM (`OxRunSuite`).
+  - Not done. Only `foldLeft` has a model, and it is a test's: a model's code (`lifted[Class]`) is still
+    normalised with no stand-in, so its proofs use the library's `foldLeft` and `alone_fold` as before.
+    `map`, `foreach` and the other members have no model. The open question is not answered: no proof goes
+    through a model yet.
+  - Found. An object that holds a model must hold nothing else: its initialiser runs where a program first
+    calls it, and one that builds a `Map` calls definitions Rocq has no meaning for.
 
 **C5. Read the code of Scala libraries a jar depends on.** A call from cats-core into cats-kernel
 (`Semigroup.combine`) is unknown today. Read the dependency's TASTy as the code's own.
 
+- Status: done for a dependency the model names; not tried on cats.
+  - `lifted[C].withCodeOf[D]` reads the class with the code of the place `D` was compiled into (a directory
+    of classes, a jar): the files of the classes the code names are read from either place, however far
+    (`ReadCode.reaching`, `Inspect.places`). A call into that place is then a call of the code, entered in a
+    proof as any other. The sample `LoadsModel` (a class that inherits a method from a class compiled into
+    another module's tests) is proven through the method read there (`LoadsSuite`, `Proofs/Loads`).
+  - Not done. No dependency is read unless named. cats-kernel was not read: finding 4 (the table of classes
+    of cats-kernel took 11.4 GB) stands, and reading from one class only what it reaches was not measured
+    there.
+
 **C6. Reduce `Scala/Library*.v` to primitives.** After C2 to C4, remove from its 1,000 lines what is now stated
 or modelled in Scala.
+
+- Status: not started. Nothing can be removed yet: C2 moved no record of `Scala/LibraryJdk.v` to Scala, and
+  C4 has one model that only a test uses. The entries stay until a model's code runs the Scala models and its
+  proofs go through them.
 
 ## Part D. One logic for code with a heap (finding 2)
 

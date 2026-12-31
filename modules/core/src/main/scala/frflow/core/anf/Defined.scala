@@ -39,6 +39,14 @@ final class Defined(files: List[Tree]):
     case Sym.Member(owner, _, what) if !Defined.foreign(owner) && what != "package" => members.get(s)
     case _                                                                          => None
 
+  /** The method of the class `cls` named `name`, where it has exactly one with a body. */
+  def methodOf(cls: String, name: String): Option[DefDef] =
+    classOf(cls).toList.flatMap(_.body).collect {
+      case d @ DefDef(Sym.Member(_, `name`, _), _, _, Some(_), _) => d
+    } match
+      case List(d) => Some(d)
+      case _       => None
+
   def isModule(c: ClassDef): Boolean = c.flags.contains("Module")
 
   /** What declares a member is a package or an object. */
