@@ -53,13 +53,16 @@ final class Lowering(val resolved: Resolved, val table: TermTable, canonical: Bo
     * read, and the library's modules they name.
     */
   def ofCode(statements: List[Prop]): List[ModuleName] =
-    val stated = statements.exists(p => props.opens(p).symbols.exists(s => Stated.of(resolved.theory, s).nonEmpty))
+    val stated = statements.exists(bindsLibrary)
     val any = stated || statements.exists {
       case Prop.OfCode(_, _) => true
       case _                 => false
     }
     if any then layout.code :: layout.readings :: Layout.ofCode ++ (if stated then Layout.ofOutside else Nil)
     else Nil
+
+  /** Whether a statement binds a library: it binds a word a definition from outside the code gives. */
+  def bindsLibrary(p: Prop): Boolean = props.opens(p).symbols.exists(s => Stated.of(resolved.theory, s).nonEmpty)
 
   def node(n: NodeId): Boolean = resolved.theory.node(n).nonEmpty
   def isDefine(name: String): Boolean = v.defines.exists(d => d.name.value == name ||

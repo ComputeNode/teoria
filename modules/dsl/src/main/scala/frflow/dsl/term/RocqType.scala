@@ -32,6 +32,7 @@ object RocqType:
   given RocqType[Unit] = of(Ty.Unit)
   given RocqType[Int] = of(Ty.Num(NumKind.Int32))
   given RocqType[Long] = of(Ty.Num(NumKind.Int64))
+  given RocqType[Char] = of(Ty.Num(NumKind.Char16))
   given RocqType[BigInt] = of(Ty.Num(NumKind.Big))
   given [A](using a: RocqType[A]): RocqType[List[A]] = of(Ty.ListOf(a.ty), a)
   given option[A](using a: RocqType[A]): RocqType[Option[A]] = of(Ty.OptionOf(a.ty), a)

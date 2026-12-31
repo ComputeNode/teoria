@@ -87,8 +87,8 @@ object Order:
 ```
 
 - `derives FrSpec` (or `FrSpec.derived[T]`) gives a case class or an enum its spec with no contract, as
-  `derives RocqType` gives its `RocqType`. The standard types' specs are given (`Boolean`, `BigInt`, `String`,
-  `Unit`, and `List`, `Option`, `Set`, `Map`, pairs and `Either` of types that have one).
+  `derives RocqType` gives its `RocqType`. The standard types' specs are given (`Boolean`, `BigInt`, `Int`, `Long`,
+  `Char`, `String`, `Unit`, and `List`, `Option`, `Set`, `Map`, pairs and `Either` of types that have one).
 - An id has a type of its own: `opaque type PaymentId = String` with
   `object PaymentId extends FrSpec.Opaque[PaymentId, String]`, both at the top level of one file. The companion
   makes a value (`PaymentId("p1")`), reads it (`id.value`) and gives the spec, that of the type it is over: Scala
@@ -111,9 +111,8 @@ structure's code. What limits a member is its types:
 
 - the class's state holds values of types that have an `FrSpec`;
 - a member's inputs, its result and the state have a reading (the table under "A claim proven of the code as it
-  runs"): `Boolean`, `BigInt`, `String`, `Unit`, a list, an option, a pair, a case class, an enum, an opaque
-  type over one of these, and the class given for a structure. `Int` and `Long` have none: they wrap around,
-  and Rocq's `Z` does not.
+  runs"): `Boolean`, `BigInt`, `Int`, `Long`, `Char`, `String`, `Unit`, a list, an option, a pair, a case
+  class, an enum, an opaque type over one of these, and the class given for a structure.
 
 [ROCQ.md](ROCQ.md) says how a statement's terms read in Rocq.
 
@@ -225,13 +224,17 @@ per type of the model that has one:
 |---|---|
 | `String`, an opaque type over it | `string` |
 | `BigInt` | `Z` |
+| `Int`, `Long`, `Char` | `Z`: the number it is (a `Char`, the number of its code unit) |
 | `Boolean` | `Prop` |
 | `Unit` | `unit` |
 | `List[A]`, `Option[A]`, a pair | the list, option or pair of what `A` is read as |
 | a case class, the class given for a structure | a record: an object of the class, each field read |
 | an enum | an inductive type: an object of the class of one of its cases; of a case with no field, the object the enum's module holds for it |
 
-A type with no reading: `Int`, `Long`, a map, a set, `Either`, a tuple of three or more, a function, a sealed
+The code read adds, subtracts and compares `Int`s and `Long`s as the JVM does, wrapping around; a statement
+compares two of them for equality only, since the `Z` it reads them as does not wrap.
+
+A type with no reading: an array, a map, a set, `Either`, a tuple of three or more, a function, a sealed
 trait with an `object` among its cases. A member that takes, gives or holds a value of such a type is refused when
 the model is built (`MemberNotRead`).
 
@@ -425,12 +428,11 @@ the property proven is the claims of the graph above the code.
    outside the code, of which nothing is known unless the model says it. A word can be given such a method
    (`capitals.outside((s: String) => s.toUpperCase)`): it is taken to be a function of what it is given that
    changes nothing, and a statement about a class whose code calls it takes that as a hypothesis
-   (`docs/SEMANTICS.md`, section 7.1). Not built: a contract of a method that changes state; a method of types
-   with no reading (`Int`, `Char`); showing an example of such code in Rocq, which has no program for the method.
+   (`docs/SEMANTICS.md`, section 7.1). Not built: a contract of a method that changes state; showing an example of such code in Rocq, which has no program for the method.
 5. **More of code that changes state.** Not yet: a search for the schedule that breaks a contract, and a
    contract over two calls at once (a call among others is read one call at a time).
-6. **More readings.** `Int` and `Long`, a map, a set, `Either`, a tuple of three or more: a member over one of
-   them is refused. That an enum's module, once named, holds its cases as `e_<Type>` says is not proven by
+6. **More readings.** An array, a map, a set, `Either`, a tuple of three or more: a member over one of
+   them is refused. A statement has no order and no arithmetic on an `Int`, a `Long` or a `Char`. That an enum's module, once named, holds its cases as `e_<Type>` says is not proven by
    FrFlow: it is what a call is taken from. It can be proven of a model's enum by running the module's
    initialiser (`Proofs/Rates/Lemmas.v`, `Lemmas_Delivery_made`, in FrFlow's tests); no obligation asks it.
 7. **More of other callers.** A claim over other callers (`call.amongOthers`) is stated over the code as it

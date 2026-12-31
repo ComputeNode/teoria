@@ -63,6 +63,8 @@ Ltac read_plain :=
   repeat match goal with
     | H : read r_string _ ?v = Some _ |- _ => is_var v; apply read_string_inv in H; subst v
     | H : read r_Z _ ?v = Some _ |- _ => is_var v; apply read_Z_inv in H; subst v
+    | H : read r_int _ ?v = Some _ |- _ => is_var v; apply read_int_inv in H; subst v
+    | H : read r_long _ ?v = Some _ |- _ => is_var v; apply read_long_inv in H; subst v
     | H : read r_unit _ ?v = Some _ |- _ => is_var v; apply read_unit_inv in H; subst v
     | H : read r_prop _ ?v = Some ?P |- _ => is_var v; is_var P; apply read_prop_inv in H as (? & -> & ->)
     end.

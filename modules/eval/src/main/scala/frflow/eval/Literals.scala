@@ -17,6 +17,7 @@ final class Literals(e: Elaborated):
       case NumKind.Big   => n
       case NumKind.Int64 => n.toLong
       case NumKind.Int32 => n.toInt
+      case NumKind.Char16 => n.toChar
 
   private def scala(v: Value, t: Ty): Any = (v, t) match
     case (Value.Bool(b), _)                => b

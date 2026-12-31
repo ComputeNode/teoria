@@ -23,8 +23,7 @@ final case class Contract[A](rule: Term[A] => Term[Boolean], written: AsWritten)
   * `derived`, or given here, has no contract.
   */
 @implicitNotFound("FrFlow: ${A} is used in code FrFlow reads but has no FrSpec: add `derives FrSpec` to its " +
-  "declaration, or give one in its companion (`given FrSpec[…] = FrSpec.derived[…].where(v => …)`). Scala's Int and " +
-  "Long have none (they wrap around; the prover's numbers do not): use BigInt")
+  "declaration, or give one in its companion (`given FrSpec[…] = FrSpec.derived[…].where(v => …)`)")
 final class FrSpec[A] private (of: RocqType[A], val contract: Option[Contract[A]]) extends RocqType[A]:
   def ty: Ty = of.ty
   def declares: Declarations = of.declares
@@ -96,6 +95,9 @@ object FrSpec:
 
   given FrSpec[Boolean] = of(RocqType[Boolean])
   given FrSpec[BigInt] = of(RocqType[BigInt])
+  given FrSpec[Int] = of(RocqType[Int])
+  given FrSpec[Long] = of(RocqType[Long])
+  given FrSpec[Char] = of(RocqType[Char])
   given FrSpec[String] = of(RocqType[String])
   given FrSpec[Unit] = of(RocqType[Unit])
   given [A](using a: FrSpec[A]): FrSpec[List[A]] = of(RocqType[List[A]])

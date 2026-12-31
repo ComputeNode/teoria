@@ -30,7 +30,7 @@ final class ClassTypes[Q <: Quotes & Singleton](val q: Q, loader: ClassLoader):
   def spec(t: TypeRepr, at: Tree, records: Map[String, FrSpec[Any]]): FrSpec[Any] =
     structureOf(t).map(s => records.getOrElse(s.fullName, FrSpec.named[Any](s.name))).orElse(data(t)).getOrElse(
       NotRead.raise(using q)(s"FrFlow: a class read cannot hold a value of type ${t.show}, which has no FrSpec: " +
-        "derive one (`derives FrSpec`) or give one in its companion; Scala's Int and Long have none (use BigInt)",
+        "derive one (`derives FrSpec`) or give one in its companion",
         Some(at)))
 
   /** The spec of a type of data: a standard type's, or the one the type's companion gives. */
@@ -39,6 +39,9 @@ final class ClassTypes[Q <: Quotes & Singleton](val q: Q, loader: ClassLoader):
     val standard: Option[FrSpec[?]] = t.dealias match
       case s if s =:= TypeRepr.of[Boolean]                    => Some(FrSpec[Boolean])
       case s if s =:= TypeRepr.of[BigInt]                     => Some(FrSpec[BigInt])
+      case s if s =:= TypeRepr.of[Int]                        => Some(FrSpec[Int])
+      case s if s =:= TypeRepr.of[Long]                       => Some(FrSpec[Long])
+      case s if s =:= TypeRepr.of[Char]                       => Some(FrSpec[Char])
       case s if s =:= TypeRepr.of[String]                     => Some(FrSpec[String])
       case s if s =:= TypeRepr.of[Unit]                       => Some(FrSpec[Unit])
       case AppliedType(c, List(a, b)) if named(c, "scala.Tuple2") => (of(a), of(b)).mapN(FrSpec.pair[Any](_, _))

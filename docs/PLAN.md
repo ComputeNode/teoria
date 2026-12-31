@@ -121,9 +121,9 @@ assumption about an outside member to the rule for calls.
   - Limits. The statement is assumed. One such statement can hold (`Assumed.function_possible`); nothing checks
     that some library has every statement of a model. The hypothesis is generated only where the word gives a
     plain value (a number of any size, a text, a truth value, nothing).
-    Rocq shows no example of code that calls such a definition. A word of a type with no reading (`Int`,
-    `Char`: C3) gets no hypothesis, so the scodec proof is still stated by hand. A definition that changes
-    state is C2.
+    Rocq shows no example of code that calls such a definition. The scodec proof is still stated by hand: its
+    code calls `c.isWhitespace`, two calls of Scala's library, and a word is given one call. A definition that
+    changes state is C2.
 
 **C2. An outside object with state.** Generate the Rocq for a structure that is `provided`: a trait, its
 `Declaration`, and assumptions on its members. The model accepts this today; the Rocq is not generated.
@@ -134,6 +134,16 @@ assumption about an outside member to the rule for calls.
 
 **C3. Terms for the types these statements speak of.** `Int`, `Long`, `Char`, arrays, and tuples above two are
 not readable today.
+
+- Status: done for `Int`, `Long` and `Char`; not done for arrays and tuples above two.
+  - A class read may hold and take them (`FrSpec[Int]`, `FrSpec[Long]`, `FrSpec[Char]`), and each is read as the
+    number it is (`ReadAs.Int32`, `ReadAs.Int64`; `Reading.r_int`, `r_long`). The sample `LabelsModel` holds an
+    `Int` and a `Char`, compares two `Int`s, and calls `Character.isWhitespace` of a `Char`; its claims are
+    proven (`PricesRocqSuite`).
+  - A statement compares two of them for equality only. Order and arithmetic on them are not in the terms: the
+    code's wrap around, and `Z` does not.
+  - An array is an object that changes, so reading one needs the heap; a tuple of three or more needs a reading
+    of an object of `scala.Tuple3` and above. Neither is built.
 
 **C4. Members that run a function they are given** (`map`, `foldLeft`, `foreach`). A statement cannot say what
 they return, because the function is code. Give each a model written as plain Scala, read from TASTy and run

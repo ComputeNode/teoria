@@ -41,4 +41,5 @@ object Values:
   private def num(k: NumKind): String = k match
     case NumKind.Int32 => "Int"
     case NumKind.Int64 => "Long"
+    case NumKind.Char16 => "Char"
     case NumKind.Big   => "BigInt"

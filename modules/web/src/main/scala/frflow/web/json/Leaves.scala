@@ -43,7 +43,8 @@ object Leaves:
     case Value.Inject(Side.Value, e) => s"Right(${value(e)})"
 
   def ty(t: Ty): String = t match
-    case Ty.Num(k)         => k match { case NumKind.Int32 => "Int"; case NumKind.Int64 => "Long"; case _ => "BigInt" }
+    case Ty.Num(k)         => k match { case NumKind.Int32 => "Int"; case NumKind.Int64 => "Long"
+      case NumKind.Char16 => "Char"; case _ => "BigInt" }
     case Ty.ListOf(a)      => s"List[${ty(a)}]"
     case Ty.OptionOf(a)    => s"Option[${ty(a)}]"
     case Ty.EitherOf(e, a) => s"Either[${ty(e)}, ${ty(a)}]"

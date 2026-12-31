@@ -1215,11 +1215,11 @@ Definition aNameIsShownInCapitals_Obl_impl : Prop :=
   (`Code/Computes.v`), on the machine with the library bound. `Code_run` is `Conforms.run` of the model's code.
 - The proof is written by hand (`modules/testing/src/test/rocq/Proofs/Labels`): the method is stepped through,
   and the call of `toUpperCase` is passed by `o_capitals_0` (`alone_stated`).
-- The hypothesis is generated where each value the word takes has a reading and what it gives is a number of
-  any size, a text, a truth value or nothing. A result that is an object would have to be in the state before
+- The hypothesis is generated where each value the word takes has a reading and what it gives is a number
+  (a `BigInt`, an `Int`, a `Long`, a `Char`), a text, a truth value or nothing. A result that is an object would have to be in the state before
   the call, since the definition is taken to change nothing: of such a result the statement could not hold. A
-  word of any other type (an `Int`, a `Char`, a record) gets no hypothesis, and a claim that needs it is not
-  provable.
+  word of any other type (one that gives a record, a list) gets no hypothesis, and a claim that needs it is
+  not provable.
 
 The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
 postcondition) are the rules of `ends` for `total`.

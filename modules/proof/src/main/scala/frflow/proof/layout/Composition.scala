@@ -5,6 +5,7 @@ import frflow.core.analysis.resolution.SaysWhat
 import frflow.core.graph.Walk
 import frflow.core.name.{ProverNames, NodeId, SymbolName}
 import frflow.proof.prover.ast.*
+import frflow.proof.prover.lower.LowerComputes
 import frflow.proof.obligation.{Hyp, Made, Obligation, ObligationName, Prop, Required, Substitute}
 
 /** How a node's claim is proven from what is below it, as terms over the theorems the node modules declare: `holds`
@@ -146,5 +147,6 @@ final class Composition(l: Lowering):
     val sorts = opens.sorts.map(s => Names.ident(s.value) -> LExpr.Name(Names.ident(s.value)))
     val symbols = opens.symbols.map(s => Names.ident(s.value) -> l.props.standing(s, σ))
     val outside = l.props.taken(statement).map(n => n -> LExpr.Name(n))
-    val args = sorts ++ symbols ++ outside ++ hyps.map((h, e) => Names.builtin(h) -> e)
+    val library = Option.when(l.bindsLibrary(statement))(LowerComputes.library -> LExpr.Name(LowerComputes.library))
+    val args = sorts ++ library ++ symbols ++ outside ++ hyps.map((h, e) => Names.builtin(h) -> e)
     LExpr.Paren(args.foldLeft(f)((g, a) => LExpr.Named(g, a._1, a._2)))

@@ -7,21 +7,27 @@ import frflow.core.name.TypeName
 import frflow.core.ty.{DataType, NumKind, Ty}
 
 /** How a value of the machine the code read runs on is read as a typed value (`FrFlow/Code/Reading.v`): a number
-  * of any size, a text, a truth value, nothing; a list, an option, a pair of what is read; a value of a domain
+  * of any size, a number of 32 bits or fewer (an `Int`, a `Char`) or of 64 (a `Long`), each as the number it is,
+  * a text, a truth value, nothing; a list, an option, a pair of what is read; a value of a domain
   * type: a record, an object of its class read field by field; an enum, an object of the class of one of its
   * cases, or, of a case that holds nothing, the object the enum's module holds for it.
   */
 enum ReadAs:
-  case Number, Text, Truth, Nothing
+  case Number, Int32, Int64, Text, Truth, Nothing
+
+  /** Whether what is read is no object: a number, a text, a truth value or nothing. */
+  def plain: Boolean = this match
+    case Number | Int32 | Int64 | Text | Truth | Nothing => true
+    case _                                               => false
   case ListOf(of: ReadAs)
   case OptionOf(of: ReadAs)
   case PairOf(first: ReadAs, second: ReadAs)
   case Data(name: TypeName)
 
 object ReadAs:
-  /** The reading of a type's values; none of a type with a value the library has no reading of yet: a number of
-    * a fixed size, a map, a set, an either, a tuple of more than two, a function, an opaque type, a sealed trait
-    * with an object among its cases.
+  /** The reading of a type's values; none of a type with a value the library has no reading of yet: a map, a
+    * set, an either, a tuple of more than two, a function, an opaque type, a sealed trait with an object among
+    * its cases.
     */
   def of(t: Theory, ty: Ty): Option[ReadAs] = within(t, Set.empty)(ty)
 
@@ -30,6 +36,8 @@ object ReadAs:
     case Ty.Str                   => Some(Text)
     case Ty.Unit                  => Some(Nothing)
     case Ty.Num(NumKind.Big)      => Some(Number)
+    case Ty.Num(NumKind.Int64)    => Some(Int64)
+    case Ty.Num(_)                => Some(Int32)
     case Ty.ListOf(a)             => within(t, inside)(a).map(ListOf(_))
     case Ty.OptionOf(a)           => within(t, inside)(a).map(OptionOf(_))
     case Ty.TupleOf(List(a, b))   => (within(t, inside)(a), within(t, inside)(b)).mapN(PairOf(_, _))
@@ -56,7 +64,7 @@ object ReadAs:
 
   /** The domain types a reading reads, each after those its fields are read as, once. */
   def data(t: Theory, r: ReadAs): List[TypeName] = r match
-    case Number | Text | Truth | Nothing => Nil
+    case Number | Int32 | Int64 | Text | Truth | Nothing => Nil
     case ListOf(a)                       => data(t, a)
     case OptionOf(a)                     => data(t, a)
     case PairOf(a, b)                    => (data(t, a) ++ data(t, b)).distinct

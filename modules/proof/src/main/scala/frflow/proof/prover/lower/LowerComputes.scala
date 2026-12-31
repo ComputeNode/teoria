@@ -70,6 +70,8 @@ final class LowerComputes[E](kb: KbName, naming: Naming)(using syntax: Syntax[E]
   /** A reading, from the library's and the model's own of its domain types (`r_<Type>`). */
   def reading(r: ReadAs): E = r match
     case ReadAs.Number       => const("FrFlow.Code.Reading.r_Z")
+    case ReadAs.Int32        => const("FrFlow.Code.Reading.r_int")
+    case ReadAs.Int64        => const("FrFlow.Code.Reading.r_long")
     case ReadAs.Text         => const("FrFlow.Code.Reading.r_string")
     case ReadAs.Truth        => const("FrFlow.Code.Reading.r_prop")
     case ReadAs.Nothing      => const("FrFlow.Code.Reading.r_unit")

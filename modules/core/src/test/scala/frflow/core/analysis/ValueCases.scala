@@ -73,15 +73,17 @@ object ValueCases:
   private val notAll = claim("notAll")(Lang.formula([T[_]] => (l: Lang[T]) =>
     l.s.not(l.forall[Int]("x", int)(x => l.s.eq(x, x)))))
 
-  private val sized = Ty.FnOf(List(int), Ty.Bool)
-  /** `∀ (x : Int), fits(x)`: a member of a class read that takes a Scala `Int`. */
+  private val keys = Ty.SetOf(Ty.Str)
+  private val sized = Ty.FnOf(List(keys), Ty.Bool)
+  /** `∀ (x : Set[String]), fits(x)`: a member of a class read that takes a set, which has no reading. */
   private val ofSized = claim("ofSized")(Lang.formula([T[_]] => (l: Lang[T]) =>
-    l.forall[Int]("x", int)(x => l.call(l.sym[Int => Boolean]("fits", sized), x))))
-  private val fits = Code.Computed(Method("shop.Till", "fits", "(I)Z", Effect.Asks), Nil, Nil, _ => true)
+    l.forall[Set[String]]("x", keys)(x => l.call(l.sym[Set[String] => Boolean]("fits", sized), x))))
+  private val fits = Code.Computed(Method("shop.Till", "fits", "(Lscala/collection/immutable/Set;)Z", Effect.Asks),
+    Nil, Nil, _ => true)
 
   val all: List[ProblemCase] = List(
     ProblemCase(Kb.of(ofSized).naming(definition("fits", sized)).coding(name("fits") -> fits),
-      List(Problem.MemberNotRead(name("fits"), int))),
+      List(Problem.MemberNotRead(name("fits"), keys))),
     ProblemCase(Kb.of(notAll).naming(declaration("count", Ty.ListOf(int))),
       List(Problem.SaidToExist(int, Problem.Place.Variable(id("notAll"))),
         Problem.SaidToExist(Ty.ListOf(int), Problem.Place.Value("count")))),

@@ -124,9 +124,11 @@ import scala.annotation.experimental
 
   test("a type with a value the library has no reading of has no reading") {
     val v = payments.decided.theory
-    List(Ty.SetOf(Ty.Str), Ty.MapOf(Ty.Str, Ty.Bool), Ty.EitherOf(Ty.Str, Ty.Bool), Ty.Num(NumKind.Int32),
+    List(Ty.SetOf(Ty.Str), Ty.MapOf(Ty.Str, Ty.Bool), Ty.EitherOf(Ty.Str, Ty.Bool),
       Ty.TupleOf(List(Ty.Str, Ty.Str, Ty.Str)), Ty.FnOf(List(Ty.Str), Ty.Bool)).foreach(t =>
       assertEquals(ReadAs.of(v, t), None, t.toString))
+    assertEquals(List(NumKind.Int32, NumKind.Char16, NumKind.Int64, NumKind.Big).map(k => ReadAs.of(v, Ty.Num(k))),
+      List(ReadAs.Int32, ReadAs.Int32, ReadAs.Int64, ReadAs.Number).map(Some(_)))
     assertEquals(ReadAs.of(v, Ty.ListOf(Ty.OptionOf(Ty.Str))), Some(ReadAs.ListOf(ReadAs.OptionOf(ReadAs.Text))))
   }
 

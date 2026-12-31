@@ -15,6 +15,8 @@ object Reify:
       case (Ty.Str, s: String)            => Right(Value.Str(s))
       case (Ty.Num(_), n: BigInt)         => Right(Value.Num(n))
       case (Ty.Num(_), n: Int)            => Right(Value.Num(BigInt(n)))
+      case (Ty.Num(_), n: Long)           => Right(Value.Num(BigInt(n)))
+      case (Ty.Num(_), c: Char)           => Right(Value.Num(BigInt(c.toInt)))
       case (Ty.Unit, ())                  => Right(Value.Unit)
       case (Ty.ListOf(e), xs: List[?])    => xs.traverse(value(e, _)).map(Value.Many(_))
       case (Ty.OptionOf(e), o: Option[?]) => o.traverse(value(e, _)).map(Value.Maybe(_))

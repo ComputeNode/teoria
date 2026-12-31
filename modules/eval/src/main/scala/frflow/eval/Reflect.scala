@@ -14,6 +14,7 @@ final class Reflect(e: Elaborated):
     case (n: BigInt, _)                      => Value.Num(n)
     case (n: Long, _)                        => Value.Num(BigInt(n))
     case (n: Int, _)                         => Value.Num(BigInt(n))
+    case (c: Char, _)                        => Value.Num(BigInt(c.toInt))
     case ((), _)                             => Value.Unit
     case (o: Option[?], Ty.OptionOf(a))      => Value.Maybe(o.map(of(_, a)))
     case (xs: List[?], Ty.ListOf(a))         => Value.Many(xs.map(of(_, a)))
