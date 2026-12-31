@@ -45,7 +45,9 @@ object Commands:
     command("stands", "what NODE (or each root) stands on at the bottom: the assumptions it is proven from, and " +
       "the claims below it that are not proven")(node().orNone.map(Command.Stands(_))),
     command("find", "the nodes that govern a file, or whose words mention some words")(
-      words("WORDS|PATH").map(Command.Find(_))))
+      words("WORDS|PATH").map(Command.Find(_))),
+    command("outside", "the definitions from outside the code read calls: what the model takes of each, which " +
+      "nothing proves, or that it states nothing of it")(Opts(Command.Outside)))
 
   private val deciding = List(
     command("review", "decide what waits, node by node: [a]ccept [r]eject [s]kip [v]iew [q]uit (layers add keys)")(

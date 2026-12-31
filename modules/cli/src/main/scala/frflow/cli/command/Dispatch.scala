@@ -37,6 +37,7 @@ final class Dispatch(api: FrFlowApi[IO], host: Host[IO], term: Terminal, st: Sty
     case Command.Stands(Some(id))  => viewed((v, _) => v.node(id).fold(gone(v, id))(_ => ok(StandsText.of(v, id, st))))
     case Command.Find(q)           => (api.reading.find(q), api.reading.view).flatMapN((f, v) =>
         ok(ReportText.found(q, f, v, st)))
+    case Command.Outside           => api.reading.outside.flatMap(uses => ok(OutsideText.lines(uses, st)))
 
   private val proves: PartialFunction[Command, IO[ExitCode]] =
     case Command.Render => api.proving.render.flatMap(ms => ok(List(s"rendered ${ms.size} changed module(s)")))

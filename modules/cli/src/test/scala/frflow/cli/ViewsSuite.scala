@@ -6,8 +6,9 @@ import frflow.api.fixture.{Opened, Shelf}
 import frflow.api.Project
 import frflow.cli.command.Command
 import frflow.cli.term.{Style, Terminal}
-import frflow.cli.text.Depth
-import frflow.core.name.{NodeId, RelPath}
+import frflow.cli.text.{Depth, OutsideText}
+import frflow.core.analysis.OutsideUse
+import frflow.core.name.{NodeId, RelPath, SymbolName}
 
 /** What the reading commands print, and how lines meet a terminal: colors, Unicode, the width. */
 class ViewsSuite extends munit.CatsEffectSuite:
@@ -28,6 +29,17 @@ class ViewsSuite extends munit.CatsEffectSuite:
         assert(all.contains("Waiting: 2 for the developer"), all)
         assert(below.startsWith("! sameAbove"), below)
     }
+  }
+
+  test("outside: the definitions a word is given, each an assumption, then those nothing is stated of") {
+    val plain = Style.plain
+    val uses = List(OutsideUse("java.lang.String", "toUpperCase", ":java.lang.String", Some(SymbolName("capitals"))),
+      OutsideUse("scala.Int", "==", "scala.Int:scala.Boolean", None))
+    assertEquals(OutsideText.lines(uses, plain), List("",
+      "Assumed (1): taken to be the word, and nothing proves it", "  java.lang.String.toUpperCase  is capitals", "",
+      "Not stated (1): FrFlow's library says what each gives, or a call of it takes no step and nothing is proven " +
+        "of code that reaches it", "  scala.Int.=="))
+    assertEquals(OutsideText.lines(Nil, plain), List("The code read calls no definition from outside it."))
   }
 
   test("stands: what a node stands on at the bottom, and of each root; a claim not proven stands on itself") {

@@ -1,6 +1,6 @@
 package frflow.eval.stock
 
-import frflow.core.analysis.{ReadAs, Validate}
+import frflow.core.analysis.{OutsideUse, ReadAs, Validate}
 import frflow.core.code.{Code, Effect, Method}
 import frflow.core.name.{SymbolName, TypeName}
 import frflow.core.ty.Ty
@@ -31,4 +31,11 @@ import scala.annotation.experimental
     assertEquals(ReadAs.unread(t), Map(TypeName("Warehouse") -> warehouse))
     assertEquals(ReadAs.of(t, Ty.Data(TypeName("Warehouse"))), Some(ReadAs.Unread(TypeName("Warehouse"))))
     assertEquals(ReadAs.of(t, Ty.Data(TypeName("Shelf"))), Some(ReadAs.Data(TypeName("Shelf"))))
+  }
+
+  test("the members of a structure given no class are listed as definitions from outside, each with its word") {
+    val uses = OutsideUse.of(elaborated.theory).collect { case u if u.stated.nonEmpty =>
+      s"${u.owner}.${u.name}" -> u.stated.map(_.value) }
+    assertEquals(uses,
+      List(s"$warehouse.take" -> Some("warehouse_take"), s"$warehouse.units" -> Some("warehouse_units")))
   }

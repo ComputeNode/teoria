@@ -26,7 +26,7 @@ class CommandsSuite extends munit.CatsEffectSuite:
       "review --as dev", "reject expiry -m no",
       "confirm -m same", "revisit root -m look", "gone old -m renamed --yes", "rebase --as ann --yes",
       "deciders --as ann", "render", "check", "check pick --json", "status --json", "ci", "export",
-      "find some words", "scaffold pick").foreach(a => assert(parse(a).isRight, a))
+      "find some words", "outside", "scaffold pick").foreach(a => assert(parse(a).isRight, a))
     // the web view is an sbt task, not a command; the agent's commands are a layer's, not FrFlow's
     assert(List("serve", "ask decide name the user", "said hello").forall(parse(_).left.exists(_.errors.nonEmpty)))
     assertEquals(List("--plain tree", "tree --plain", "tree").map(parse(_).map(_._2)),
@@ -78,6 +78,13 @@ class CommandsSuite extends munit.CatsEffectSuite:
       assert(contrary.contains("Examples: 0/1 pass; 1 fail"), contrary)
       assert(both.contains("x one is given itself  Rocq: the claims are inconsistent here: they give both it and " +
         "its negation"), both)
+  }
+
+  test("outside: a model whose code reads nothing says so") {
+    for
+      api    <- Opened.api(Opened.before)
+      (_, t) <- Cli.all(api, Command.Outside)
+    yield assert(t.contains("The code read calls no definition from outside it."), t)
   }
 
   test("find: the nodes that mention some words, each in a line; wrapped to a terminal's width") {

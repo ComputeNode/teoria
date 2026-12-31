@@ -16,6 +16,8 @@ enum Command:
   /** What a node, or each root, stands on at the bottom. */
   case Stands(node: Option[NodeId])
   case Find(query: String)
+  /** The definitions from outside the code read calls, and what the model takes of each. */
+  case Outside
   case Review(as: Option[String])
   /** What it records, given the reason; the node it is about, when one (a gone node is said so). */
   case Decision(make: String => Decide, about: Option[NodeId], asked: Asked)

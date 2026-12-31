@@ -6,6 +6,7 @@ import frflow.api.Reading
 import frflow.api.derive.{Diffs, Finds}
 import frflow.api.view.diff.NodeDiff
 import frflow.api.view.{Found, View}
+import frflow.core.analysis.OutsideUse
 import frflow.core.name.NodeId
 import frflow.decision.content.Sha
 
@@ -20,6 +21,8 @@ private[api] final class Reads[F[_]: Async](s: Session[F]) extends Reading[F]:
   }
 
   def find(query: String): F[Found] = s.analysis.map(Finds.of(_, query))
+
+  def outside: F[List[OutsideUse]] = s.analysis.map(a => OutsideUse.of(a.decided.theory))
 
   /** The sources' paths and texts, sorted, hashed together. */
   def modelFingerprint: F[String] = s.guarded(

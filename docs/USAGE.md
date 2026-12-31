@@ -37,6 +37,7 @@ configuration, say) would place them wrongly: `status` would warn of the model's
 | | `show NODE [--full]`, `diff NODE` | a node in about a screen (`--full`: all of it); what moved since it was decided |
 | | `inbox`, `find WORDS\|PATH` | what waits for the developer, in the order to decide it; the nodes that govern a file, or mention some words |
 | | `stands [NODE]` | what the node, or each root, stands on at the bottom: the assumptions it is proven from, and the claims below it that are not proven |
+| | `outside` | the definitions from outside the code read calls: those a word of the model is given (`capitals.outside(…)`, a structure given no class), each taken to be the word, which nothing proves; then those the model states nothing of |
 | decide | `review` | decide what waits, node by node: `[a]ccept [r]eject [s]kip [v]iew [q]uit` |
 | | `accept NODE... [--revisit NODE...]`, `reject NODE`, `confirm`, `revisit NODE`, `gone NODE` | one decision, with `-m REASON`; asked to confirm on a terminal, `--yes` without one |
 | | `deciders --as NAME`, `rebase` | list your key as the project's first decider; accept the ledger as it reads now as where its history starts |

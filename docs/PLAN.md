@@ -88,12 +88,15 @@ compared with what the model computes, as `OxRunSuite` does for Ox.
 **B5. List the state of each outside definition a model uses.** A command prints, for a model, each outside
 definition its code calls and its state. What is stated and not proven is listed as an assumption.
 
-- Status: not done. What exists: the definitions from outside the code read calls are computed where the
-  code is normalised (`OutsideCalls`) and written in the generated code (`Code_outside`); a word given such a
-  definition says so where a node's content is shown (`CodeTexts`: "assumed a function", "known by what is
-  assumed"). What is missing: whether FrFlow's library computes a definition is known in Rocq only
-  (`Library.pure`), so the tool cannot tell "computed by the library" from "nothing known" without asking
-  Rocq; no command does.
+- Status: done in part.
+  - Done. `outside` prints the definitions from outside that the code read for a model calls
+    (`OutsideUse.of`, from `OutsideCalls` over the code normalised). First those a word is given
+    (`capitals.outside(…)`, a member of a structure given no class): each is taken to be the word, which
+    nothing proves, and is listed as assumed. Then those the model states nothing of.
+  - Not done. Of a definition the model states nothing of, the command does not say whether FrFlow's library
+    computes it or nothing is known of it: that is known in Rocq only (`Library.pure`), and the tool does not
+    ask Rocq. The list is of all the code read, also code no claim reaches (a companion's `given`, the
+    `writeReplace` the compiler gives an object).
 
 ## Part C. Statements about outside definitions, written in Scala (finding 1)
 

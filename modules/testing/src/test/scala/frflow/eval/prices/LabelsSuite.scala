@@ -1,6 +1,6 @@
 package frflow.eval.prices
 
-import frflow.core.analysis.Validate
+import frflow.core.analysis.{OutsideUse, Validate}
 import frflow.core.code.{Code, Effect, Method}
 import frflow.core.name.SymbolName
 import scala.annotation.experimental
@@ -22,4 +22,12 @@ import scala.annotation.experimental
         assertEquals(method, Method("java.lang.String", "toUpperCase", ":java.lang.String", Effect.Asks))
         assertEquals(onJvm(List("ada")), "ADA")
       case other                             => fail(s"capitals is given $other")
+  }
+
+  test("the definitions from outside the code calls: those a word is given, and those nothing is stated of") {
+    val uses = OutsideUse.of(elaborated.theory).map(u => s"${u.owner}.${u.name}" -> u.stated.map(_.value))
+    assertEquals(uses, List("java.lang.Character$.isWhitespace" -> Some("whitespace"),
+      "java.lang.String.toUpperCase" -> Some("capitals"), "scala.Int.==" -> None,
+      // the `writeReplace` the compiler gives the object `Labels` calls it
+      "scala.runtime.ModuleSerializationProxy.<init>" -> None))
   }
