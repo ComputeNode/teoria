@@ -3,6 +3,7 @@ package frflow.dsl.compiled.source
 import frflow.core.analysis.OutsideFunction
 import frflow.core.analysis.OutsideFunction.{Is, Member, Read}
 import frflow.core.code.{Effect, Method}
+import frflow.dsl.structure.StructureMacros
 import scala.quoted.*
 
 /** The definition a function written in a statement calls, read from its typed tree (`Outside`). */
@@ -10,6 +11,18 @@ object OutsideMacros:
   def stated[F: Type](code: Expr[F], is: Expr[Is])(using Quotes): Expr[OutsideFunction] = Reading().stated(code, is)
 
   def method[F: Type](code: Expr[F])(using Quotes): Expr[Method] = Reading().method(code)
+
+  /** Each member of the structure `T` as the tree read names it: one that changes the structure (Scala's
+    * `update`) as a method that changes, any other as one that asks.
+    */
+  def members[T: Type](using Quotes): Expr[Map[String, Method]] =
+    import quotes.reflect.*
+    val named = StructureMacros.members(TypeRepr.of[T]).map { (m, _, _) =>
+      val List(owner, name, signature) = MemberName.of(m): @unchecked
+      val effect = if m.flags.is(Flags.Mutable) then '{ Effect.Changes } else '{ Effect.Asks }
+      '{ ${ Expr(m.name) } -> Method(${ Expr(owner) }, ${ Expr(name) }, ${ Expr(signature) }, $effect) }
+    }
+    '{ ${ Expr.ofList(named) }.toMap }
 
   private final class Reading(using val q: Quotes):
     import q.reflect.*

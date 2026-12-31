@@ -131,6 +131,19 @@ assumption about an outside member to the rule for calls.
 - Then: the records in `Scala/LibraryJdk.v` (`AtomicBoolean`, `Semaphore`) become statements in Scala, and
   `Iterator`, `ArrayBuffer` and `StringBuilder` get statements.
 - Done when: `sumTwice` is proven to give 6.
+- Status: the first sentence is done; what follows "Then" and the "done when" are not.
+  - Done. A structure given no class has a type in the generated modules (what its object holds, unread:
+    `Reading.unread`, `r_unread`), each of its members carries the member as the code read names it
+    (`Code.Member`), and a statement that binds a member word takes that the member is the word and changes
+    that object alone (`Assumed.is_member`, `member_of`). A member called on an object whose class does not
+    define it is a call outside the code (`Anf.outside_member`); before, it was `Chaos`. The sample
+    `StockModel` (a shelf that holds a warehouse given no class) is proven end to end, and what is assumed of
+    the warehouse is shown possible (`PricesRocqSuite`, `Proofs/Stock`).
+  - Not done. The records of `Scala/LibraryJdk.v` are still written in Rocq. No class of a library
+    (`Iterator`, `ArrayBuffer`, `StringBuilder`) is stated: a structure is a trait of the developer's, and
+    those are not. `sumTwice` is not in the repository and is not proven.
+  - Limits. The state of such a structure is its one object; a member takes and gives plain values; no example
+    runs such code; the rule is for a thread with no others.
 
 **C3. Terms for the types these statements speak of.** `Int`, `Long`, `Char`, arrays, and tuples above two are
 not readable today.

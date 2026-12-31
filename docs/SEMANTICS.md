@@ -1005,6 +1005,10 @@ Definition run (c : code) (arg : val) : program res :=
   `Anf.enter` of it with the object as `this` (`Anf.member`, `Anf.on_object`). Where the object is a function
   the code wrote, the call runs the function (`Anf.closure`): it is the one call it is on the JVM, and an
   execution has one event for it.
+- A member that the class of the object it is called on has no definition of is a call outside the code: the
+  object is of a structure given no class (section 7.2). `Anf.outside_member` makes it one operation,
+  `ExtCall 0` of the member's label on the object and the arguments, as a call of any other definition from
+  outside is (`Outside.called`).
 - `stuck_call why` is `Chaos` for a call.
 
 A function's program ends with an `outcome`; a call gives a `res`. `leave` turns the first into the second at
@@ -1093,7 +1097,8 @@ Definition total {A : Type} (p : program A) (σ : state) (Q : A -> state -> Prop
 Code calls definitions the compiler does not read: methods of the JDK and of Scala's library. For some the
 meaning computes a value in place (`Scala/Library*.v`: arithmetic, comparisons, lists that do not change).
 A call of any other is the one operation `ExtCall 0 label args`, and a proof passes it only by what is
-stated of the library's program for the label. One form of statement exists (`Code/Assumed.v`):
+stated of the library's program for the label. Two forms of statement exist (`Code/Assumed.v`): of a
+function, here, and of a member of an object with state (section 7.2). The first:
 
 ```coq
 Definition is_function (f : A -> R) : Prop :=
@@ -1216,10 +1221,120 @@ Definition aNameIsShownInCapitals_Obl_impl : Prop :=
 - The proof is written by hand (`modules/testing/src/test/rocq/Proofs/Labels`): the method is stepped through,
   and the call of `toUpperCase` is passed by `o_capitals_0` (`alone_stated`).
 - The hypothesis is generated where each value the word takes has a reading and what it gives is a number
-  (a `BigInt`, an `Int`, a `Long`, a `Char`), a text, a truth value or nothing. A result that is an object would have to be in the state before
-  the call, since the definition is taken to change nothing: of such a result the statement could not hold. A
-  word of any other type (one that gives a record, a list) gets no hypothesis, and a claim that needs it is
-  not provable.
+  (a `BigInt`, an `Int`, a `Long`, a `Char`), a text, a truth value or nothing. A result that is an object
+  would have to be in the state before the call, since the definition is taken to change nothing: of such a
+  result the statement could not hold. A word of any other type (one that gives a record, a list) gets no
+  hypothesis, and a claim that needs it is not provable.
+
+### 7.2 A structure given no class, stated
+
+A structure is a trait of the developer's with a word for each member (`docs/LIFTED.md`). One given no class
+(`warehouse.provided`) stands for an object whose code is not read: a library's, or one behind a remote call.
+What is known of it is what the model assumes of its members.
+
+```scala
+trait Warehouse extends Mutable:
+  def units: BigInt
+  update def take(count: BigInt): Boolean
+
+final class FilledShelf(warehouse: Warehouse^, var filled: BigInt) extends Shelf:
+  update def fill(count: BigInt): Boolean =
+    val taken = warehouse.take(count)
+    if taken then filled = filled + count
+    taken
+
+val takenWhenHad = Node.assumption("The warehouse takes units out exactly when it has them.")(
+  forall((count: Term[BigInt]) => warehouse.take(count).result === (count <= warehouse.units)))
+
+val model: FrModel = FrModel("Stock")(takenWhenHad, filledWhenHad.assuming(takenWhenHad),
+  warehouse.provided, shelf.define(lifted[FilledShelf](warehouse)))
+```
+
+- `FilledShelf` is read from its TASTy. `warehouse.take(count)` in it is a member called on an object whose
+  class has no definition of `take`: one operation, `ExtCall 0` (section 6.2).
+- An object of the structure is taken to be of the class named as the trait is, and is read as what it holds,
+  with no field named:
+
+```coq
+Definition unread : Type := list (string * val).
+
+Definition read_unread (h : heap) (v : val) : option unread :=
+  match v with
+  | VObj (Ref c r) =>
+      match h r with
+      | Some (c', vs) => if String.eqb c cls && String.eqb c' cls then Some vs else None
+      | None => None
+      end
+  | _ => None
+  end.
+```
+
+- `cls` is the class. `h r` is the object at the place `r`: its class and its fields, each a name and a value.
+  `r_unread cls` is the reading made of `read_unread` (`Code/Reading.v`). In the generated modules the type
+  of the structure's states is `unread`, and a word of a member is a function over it.
+- What is stated of a member (`Code/Assumed.v`):
+
+```coq
+Definition is_member (cls : string) (m : unread -> A -> R * unread) : Prop :=
+  forall t σ r fs args a,
+    s_obj σ r = Some (cls, fs) ->
+    cased stated_enums (s_obj σ) -> read_params given (s_obj σ) args = Some a ->
+    exists p, library_runs label (VObj (Ref cls r) :: args) = Some p /\
+      total program_of t (others := no_others) p σ
+        (fun res σ' => σ' = set_obj σ r (cls, snd (m fs a)) /\
+           exists v, res = inr v /\ read gives (s_obj σ') v = Some (fst (m fs a))).
+```
+
+- `label`, `given` and `gives` are as in `is_function`. `s_obj σ r = Some (cls, fs)` says the object at `r` is
+  of the class and holds `fs`. `m fs a` is a pair: what the member gives, and what the object holds after.
+- `set_obj σ r o` is the state `σ` with the object `o` at the place `r`. So the member changes that one object
+  and nothing else.
+- `member_of` is `is_member` with the library written out, as `function_of` is `is_function`.
+- `total_member` is the rule for the call: the code goes on with a value read as `fst (m fs a)`, in a state
+  whose heap is as it was but at `r`, where the object holds `snd (m fs a)`. In a proof, `alone_outside` turns
+  the member call into the `ExtCall`, and `alone_member fact` applies the rule.
+
+The obligation of a claim binds a library and takes `member_of` for each member word it binds. For the claim
+on the shelf (lines broken here):
+
+```coq
+forall (the_library : Total.library), ...
+forall (o_warehouse_take_0 : Assumed.member_of Code_run the_library
+          "frflow.eval.stock.Stock$.Warehouse take scala.math.BigInt:scala.Boolean"%string
+          "frflow.eval.stock.Stock$.Warehouse"%string
+          (Computes.p_cons Reading.r_Z Computes.p_nil) Reading.r_prop
+          (fun state given => warehouse_take state (fst given))),
+forall (h_takenWhenHad : takenWhenHad_claim warehouse_take warehouse_units),
+filledWhenHad_claim shelf_held shelf_fill warehouse_units filledShelf_warehouse_held.
+```
+
+- `warehouse_take : Warehouse -> Z -> Prop * Warehouse` is the word of `take`: what it gives, and the
+  warehouse after. `Warehouse` is `unread`.
+- `h_takenWhenHad` is the assumption of the model. The proof (`modules/testing/src/test/rocq/Proofs/Stock`)
+  steps through `fill`, passes the call of `take` by `o_warehouse_take_0`, and rewrites by `h_takenWhenHad`.
+
+That the assumptions can hold is asked once for the model:
+
+```coq
+Definition Whole_Obl_consistent_0 : Prop :=
+  exists (the_library : Total.library),
+  exists (warehouse_take : Warehouse -> Z -> Prop * Warehouse), exists (warehouse_units : Warehouse -> Z),
+    Assumed.member_of Code_run the_library "... take ..." "...Warehouse" ... /\
+    Assumed.member_of Code_run the_library "... units ..." "...Warehouse" ... /\
+    takenWhenHad_claim warehouse_take warehouse_units.
+```
+
+- It says: some library, and some meaning of the two words, make the members what the words are and the
+  assumption true. For this model it is proven by hand (`Proofs/Stock/Whole.v`) with a library that answers
+  each call at once (`Assumed.member_answers`).
+
+Limits:
+
+- The state of such a structure is what its one object holds. An object it reaches is no part of it: a member
+  that changes another object is not stated by this form.
+- A member takes and gives numbers, texts, truth values or nothing, as an outside function does.
+- An example of code that calls such a member is not run: nothing gives the JVM an object of the structure.
+- The rule is for a thread with no others.
 
 The lemmas `total_done`, `total_then`, `total_perform`, `total_loop`, `total_call` and `total_wand` (a weaker
 postcondition) are the rules of `ends` for `total`.
@@ -1778,7 +1893,7 @@ own directory and of the directories before it. There are two exceptions, both i
 | `Naming.v`, `Conforms.v` | an execution (a history of events) and the laws that make it one of the code |
 | `Reading.v`, `ReadingFacts.v`, `ReadingEnums.v`, `ReadingTactics.v` | a machine value read as a typed value of a model |
 | `Computes.v` | a method of the code computes a function of a model |
-| `Assumed.v` | what is stated of a definition from outside: it is a function of what it is given (section 7.1) |
+| `Assumed.v` | what is stated of a definition from outside: it is a function of what it is given (section 7.1), or a member of an object that is not read (section 7.2) |
 | `Entry.v` | the program a call of the code is, as an equation (section 11.1) |
 | `UnmarkedLibrary.v`, `Unmarked.v` | no program of the library or of generated code performs a call-end mark (section 1.4) |
 | `WitnessWritten.v`, `WitnessGoes.v`, `Witness.v` | an execution written out, shown to be one of the code |
@@ -1823,7 +1938,8 @@ own directory and of the directories before it. There are two exceptions, both i
   wrong, it is missing.
 - **A definition from outside with no meaning in `Scala/Library*.v`** is a call named by its label, which
   takes no step unless the library a proof is given has a program for it. A proof passes it only by what is
-  stated of that library (section 7.1).
+  stated of that library (section 7.1). A member called on an object whose class does not define it is such a
+  call (section 7.2).
 - **A variable out of scope, a jump to no join point, a condition that is no truth value, a call with the wrong
   number of arguments** are `stuck` too. Code the Scala compiler accepted does none of these; the checks are
   there so that `run` is defined on every statement, also one the compiler would never produce.

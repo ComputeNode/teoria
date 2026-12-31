@@ -77,7 +77,7 @@ object Defining:
       * such structure.
       */
     inline def provided: Definition[T] =
-      Defined(d, Implementing.provided(FrModel.part, d, Spans.relative(Source.file)))
+      Defined(d, Implementing.provided(FrModel.part, d, Outside.members[T], Spans.relative(Source.file)))
 
   /** `d` given `code`, in the model file `at`. */
   def proven[A](d: Declaration[A], code: Definition[A], at: RelPath): Definition[A] =

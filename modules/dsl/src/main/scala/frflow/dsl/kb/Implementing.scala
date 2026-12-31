@@ -1,7 +1,7 @@
 package frflow.dsl.kb
 
 import cats.syntax.all.*
-import frflow.core.code.{Attachment, Code}
+import frflow.core.code.{Attachment, Code, Method}
 import frflow.core.name.{RelPath, SymbolName}
 import frflow.dsl.build.{Declarations, Deferred, Fault, Site}
 import frflow.dsl.lifted.steps.StructureCode
@@ -58,10 +58,15 @@ object Implementing:
     }
     alone ++ among
 
-  /** A structure provided where the code runs: each member's word provided, as a value is (`Code.Provided`). */
-  def provided(kb: FrModel, structure: StructureDeclaration[?], at: RelPath): FrModel =
-    structure.members.map(m => structure.member(m.name)).foldLeft(kb)((k, word) =>
-      k.attachMember(word.name, declared(word, Deferred.pure(Attachment(Code.Provided, at)))))
+  /** A structure provided where the code runs: each member's word provided, with the member as the code read
+    * names a call of it (`Code.Member`; `methods`, by the member's name).
+    */
+  def provided(kb: FrModel, structure: StructureDeclaration[?], methods: Map[String, Method], at: RelPath): FrModel =
+    structure.members.foldLeft(kb) { (k, m) =>
+      val word = structure.member(m.name)
+      val code = methods.get(m.name).fold(Code.Provided)(Code.Member(_))
+      k.attachMember(word.name, declared(word, Deferred.pure(Attachment(code, at))))
+    }
 
   private def code(d: Definition[?], proven: Option[Definition[?]], at: RelPath): Deferred[Attachment] =
     proven.flatMap(p => p.onTheSpot.map(p -> _)).fold(Deferred.failed(Site.Meaning(d.name),

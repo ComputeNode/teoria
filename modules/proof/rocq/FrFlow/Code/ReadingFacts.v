@@ -53,6 +53,20 @@ Proof. cbn. unfold read_prop. intros H. read_cases H. injection H as <-. eauto. 
 Lemma read_prop_of h b (P : Prop) : (b = true <-> P) -> read r_prop h (VBool b) = Some P.
 Proof. intros H. cbn. f_equal. apply propositional_extensionality. exact H. Qed.
 
+(** An object read as what it holds is an object of the class, and the heap has it holding that. *)
+Lemma read_unread_inv cls h v x :
+  read (r_unread cls) h v = Some x -> exists r, v = VObj (Ref cls r) /\ h r = Some (cls, x).
+Proof.
+  cbn. unfold read_unread. intros H. read_cases H.
+  match goal with Ec : (_ && _) = true |- _ => destruct (andb_prop _ _ Ec) as [Ec1 Ec2] end.
+  apply String.eqb_eq in Ec1, Ec2. subst. injection H as <-. eexists. split; [reflexivity | eassumption].
+Qed.
+
+(** An object of the class that the heap has is read as what it holds. *)
+Lemma read_unread_of cls (h : heap) r x :
+  h r = Some (cls, x) -> read (r_unread cls) h (VObj (Ref cls r)) = Some x.
+Proof. cbn. unfold read_unread. intros ->. rewrite String.eqb_refl. reflexivity. Qed.
+
 (** What the tactics below do first: a reading named through the description of a method (`Computes.method`) is
     written as the reading itself. `Computes` says how; here it is nothing. *)
 Ltac read_described := idtac.

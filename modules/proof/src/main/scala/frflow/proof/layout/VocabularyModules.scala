@@ -1,5 +1,6 @@
 package frflow.proof.layout
 
+import frflow.core.analysis.ReadAs
 import frflow.core.analysis.outside.Guards
 import frflow.core.name.DefName
 import frflow.core.spec.Form
@@ -33,10 +34,15 @@ object VocabularyModules:
   /** The domain's types: the vocabulary of executions' are the library's (`ExecutionsLibrary`), imported. */
   private def types(l: Lowering): ProverModule =
     val (library, own) = l.resolved.theory.vocabulary.types.partition(ExecutionsLibrary.has)
+    val unread = ReadAs.unread(l.resolved.theory).keys.toList.sortBy(_.value).map(n =>
+      Decl.Documented(s"A state of ${n.value}, a structure given no class: what its object holds, unread.",
+        Decl.Def(Nil, Names.ident(n.value), Nil, Atoms.name("Type"),
+          LExpr.Const(Names.path("FrFlow", "Code", "Reading", "unread")))))
     val imported = ModuleName(Names.path("FrFlow")) :: Option.when(library.nonEmpty)(ExecutionsLibrary.module).toList ++
-      Option.when(l.resolved.theory.code.executes)(l.layout.code)
+      Option.when(l.resolved.theory.code.executes)(l.layout.code) ++
+      Option.when(unread.nonEmpty)(ModuleName(Names.path("FrFlow", "Code", "Reading")))
     ProverModule(l.layout.types, imported, Preamble.generated, Names.path(l.kb.value), Nil,
-      inOrder(own, Nil).map(typeDecl))
+      unread ++ inOrder(own, Nil).map(typeDecl))
 
   /** Each type after the types its fields name. */
   private[layout] def inOrder(left: List[DataType], done: List[DataType]): List[DataType] =

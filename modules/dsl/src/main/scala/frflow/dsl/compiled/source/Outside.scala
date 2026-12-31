@@ -23,6 +23,9 @@ object Outside:
   /** The definition the code calls, as the tree read from the code names it. */
   inline def method[F](inline code: F): Method = ${ OutsideMacros.method[F]('code) }
 
+  /** The members of a structure, each by its name as the code read names a call of it. */
+  inline def members[T]: Map[String, Method] = ${ OutsideMacros.members[T] }
+
   /** A function of Scala as one of the list of what it is given, for what runs the definition on the JVM. */
   def onJvm(function: Any): List[Any] => Any = function match
     case f: Function1[Any, Any] @unchecked           => { case List(a) => f(a); case other => unfit(other) }

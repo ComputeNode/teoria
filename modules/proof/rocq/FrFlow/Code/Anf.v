@@ -354,10 +354,20 @@ Definition closure (T : table) (u : functions) (c : code) : option (val -> progr
   | _ => None
   end.
 
+(** A member that the class of the object it is called on has no definition of: the object comes from outside
+    the code (a structure given no class), and the call is a call of a definition from outside, one operation
+    named by the member's label, on the object and the arguments (`Outside.called`). *)
+Definition outside_member (s : sym) (on : val) (args : list val) : program res :=
+  match s with
+  | Member owner name signature => leave "" (perform (ExtCall 0 (label owner name signature) (on :: args)))
+  | _ => stuck_call (cat "a method the object's class does not have: " (key s))
+  end.
+
 (** A member of an object, called. A method is the function of the definition the object's class has for it.
     A value of the class is read; one computed once is computed by its function the first time. A function
     used as an object with one method is applied: the call runs the function, as the one call it is on the
-    JVM. Where the code has no function for it, anything may happen. *)
+    JVM. A member the object's class does not define is a call outside the code (`outside_member`). Where the
+    code has no function for what the class defines, anything may happen. *)
 Definition member (T : table) (u : functions) (s : sym) (on : val) (args : list val) : program res :=
   match on with
   | VCode f =>
@@ -385,7 +395,7 @@ Definition member (T : table) (u : functions) (s : sym) (on : val) (args : list 
                     end
                   else leave "" (get_field on name)
               | Some (ValDef _ _ _ None), _ => leave "" (get_field on name)
-              | _, _ => stuck_call (cat "a method the object's class does not have: " (key s))
+              | _, _ => outside_member s on args
               end
           end
       | None => stuck_call (cat "a method of the program called on what is no object of it: " (key s))

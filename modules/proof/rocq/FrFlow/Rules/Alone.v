@@ -189,6 +189,11 @@ Ltac alone_compare_of T known t u :=
 (** A call of a method of the code, run in place: from its first step. Its end is taken as `alone_end`. *)
 Ltac alone_into_of T known t u := apply alone_call, total_then; alone_enter_of T known t u.
 
+(** A member called on an object from outside the code: the goal is left at the call of the definition from
+    outside, which a statement about that definition passes (`Assumed.alone_member`). *)
+Ltac alone_outside_of T known t u :=
+  eapply (alone_outside_member T known t u eq_refl); [vm_compute; reflexivity | vm_compute; exact I |].
+
 (** A branch on a truth value that is not known: both ways. *)
 Ltac alone_branch :=
   lazymatch goal with
@@ -383,6 +388,8 @@ Ltac alone_compare := alone_here ltac:(fun T known t u => alone_compare_of T kno
 Ltac alone_make := alone_here ltac:(fun T known t u => alone_make_of T known t u).
 (** The initialiser of a parent class, entered. *)
 Ltac alone_parent := alone_here ltac:(fun T known t u => alone_parent_of T known t u).
+(** A member called on an object from outside the code. *)
+Ltac alone_outside := alone_here ltac:(fun T known t u => alone_outside_of T known t u).
 (** A field assigned. *)
 Ltac alone_assign := alone_here ltac:(fun T known t u => alone_assign_of T known t).
 (** A call of a method, by a lemma proven of it for a thread with no others. *)

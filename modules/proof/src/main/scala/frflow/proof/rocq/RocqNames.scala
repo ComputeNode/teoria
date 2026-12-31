@@ -70,5 +70,6 @@ object RocqNames:
     */
   private def ofCode: List[String] = List("Code.Computes.computed", "Code.Computes.among_all",
     "Code.Computes.calls_of", "Code.Computes.vals", "Scala.Tree.Member", "Code.Computes.p_nil",
-    "Code.Computes.p_cons", "Code.Assumed.function_of", "Rules.Total.library") ++
+    "Code.Computes.p_cons", "Code.Assumed.function_of", "Code.Assumed.member_of", "Rules.Total.library",
+    "Code.Reading.unread") ++
     List("Z", "int", "long", "string", "prop", "unit", "list", "option", "pair").map(r => s"Code.Reading.r_$r")

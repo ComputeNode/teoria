@@ -55,17 +55,26 @@ final class LowerComputes[E](kb: KbName, naming: Naming)(using syntax: Syntax[E]
   /** That a word is what a definition from outside the code gives (`FrFlow/Code/Assumed.v`):
     * `(Assumed.function_of K.Code.Code_run library "label" readings reading (fun given => word given.1 …))`: of
     * the library the statement binds, the definition is that function of the values it is given, one pair inside
-    * another.
+    * another. Of a member of a structure given no class, `(Assumed.member_of … "label" "class" readings reading
+    * (fun state given => …))`: what the member gives and the state it leaves, of the state and the values given.
     */
   def stated(s: Stated): E =
-    val given_ = Naming.helper("given", Set.empty).runA(naming).value
+    val (st, given_) =
+      (Naming.helper("state", Set.empty), Naming.helper("given", Set.empty)).tupled.runA(naming).value
     val taken = s.takes.indices.toList.map(i =>
       syntax.dot(List.fill(i)("2").foldLeft(syntax.name(given_))(syntax.dot(_, _)), "1"))
     val readings = s.takes.foldRight(const("FrFlow.Code.Computes.p_nil"))((r, rest) =>
       call(const("FrFlow.Code.Computes.p_cons"), List(reading(r), rest)))
-    call(const("FrFlow.Code.Assumed.function_of"), List(syntax.const(Names.path(kb.value, "Code", "run")),
-      syntax.name(LowerComputes.library), syntax.str(s.label), readings, reading(s.gives),
-      syntax.paren(syntax.fun(List(Binding.Bare(given_)), call(syntax.name(Names.ident(s.word.value)), taken)))))
+    val word = syntax.name(Names.ident(s.word.value))
+    val leading = List(syntax.const(Names.path(kb.value, "Code", "run")), syntax.name(LowerComputes.library),
+      syntax.str(s.label))
+    s.on.fold(call(const("FrFlow.Code.Assumed.function_of"), leading ++ List(readings, reading(s.gives),
+      syntax.paren(syntax.fun(List(Binding.Bare(given_)), call(word, taken)))))) { cls =>
+      val asked = call(word, syntax.name(st) :: taken)
+      val gives = if s.changes then asked else syntax.tuple(List(asked, syntax.name(st)))
+      call(const("FrFlow.Code.Assumed.member_of"), leading ++ List(syntax.str(cls), readings, reading(s.gives),
+        syntax.paren(syntax.fun(List(Binding.Bare(st), Binding.Bare(given_)), gives))))
+    }
 
   /** A reading, from the library's and the model's own of its domain types (`r_<Type>`). */
   def reading(r: ReadAs): E = r match
@@ -79,6 +88,7 @@ final class LowerComputes[E](kb: KbName, naming: Naming)(using syntax: Syntax[E]
     case ReadAs.OptionOf(a)  => call(const("FrFlow.Code.Reading.r_option"), List(reading(a)))
     case ReadAs.PairOf(a, b) => call(const("FrFlow.Code.Reading.r_pair"), List(reading(a), reading(b)))
     case ReadAs.Data(n)      => syntax.const(List(LowerComputes.reading(n)))
+    case ReadAs.Unread(n)    => syntax.const(List(LowerComputes.reading(n)))
 
 object LowerComputes:
   /** The name of the description of a member's method, as the model's module of readings declares it. */

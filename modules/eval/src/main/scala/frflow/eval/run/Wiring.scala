@@ -33,7 +33,7 @@ final class Wiring(semantics: Semantics, t: Theory):
   /** The code a Definition runs as, built from the values it reads: its proven define, or its fixed value. */
   private def runs(d: SymbolName, code: Code): Option[Values => AnyRef] = code match
     case Code.Valued(v) => typeOf(d).map(ty => _ => Fn.ref(semantics.literal(v, ty)))
-    case Code.Provided | Code.Executing(_) | Code.Among(_, _) => None
+    case Code.Provided | Code.Member(_) | Code.Executing(_) | Code.Among(_, _) => None
     case Code.Computed(_, _, _, call)                         =>
       typeOf(d).collect { case Ty.FnOf(ins, _) => called(ins.size, call) }
     case Code.Scheduled(_, call)                              =>

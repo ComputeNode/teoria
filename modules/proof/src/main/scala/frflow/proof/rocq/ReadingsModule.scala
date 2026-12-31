@@ -1,6 +1,7 @@
 package frflow.proof.rocq
 
 import frflow.core.anf.Sym
+import frflow.core.name.TypeName
 import frflow.core.ty.{DataType, Field}
 import frflow.proof.layout.{Layout, Lowering}
 import frflow.proof.prover.ast.*
@@ -22,7 +23,7 @@ object ReadingsModule:
     val computed = Computes.all(t)
     val read = computed.flatMap(c => c.holds :: c.gives :: c.takes)
     val types = read.flatMap(ReadAs.data(t, _)).distinct.flatMap(t.vocabulary.dataType)
-    val readings = types.map {
+    val readings = ReadAs.unread(t).toList.sortBy(_._1.value).map(unread) ++ types.map {
       case p: DataType.Product => record(l, p)
       case s: DataType.Sum     => EnumReadings.of(l, s)
     }
@@ -65,6 +66,13 @@ object ReadingsModule:
     val read = fields.foldRight("Reading.f_nil")((f, rest) => s"(Reading.f_cons ${RocqAnf.text(f.name)}%string " +
       s"${ReadAs.of(l.resolved.theory, f.ty).fold("")(text(l, _))} $rest)")
     s"(Reading.r_object ${RocqAnf.text(cls)}%string $read eq_refl)"
+
+  /** An object of a structure given no class: what it holds, unread. */
+  private def unread(name: TypeName, cls: String): String =
+    val typed = RocqNames.identifier(Names.ident(name.value).text)
+    s"""(** An object of $cls, a structure given no class, as a $typed: what it holds, unread. *)
+       |Definition ${RocqNames.identifier(LowerComputes.reading(name).text)} : Reading.reading $typed :=
+       |  Reading.r_unread ${RocqAnf.text(cls)}%string.""".stripMargin
 
   private def record(l: Lowering, p: DataType.Product): String =
     val name = typeName(p)

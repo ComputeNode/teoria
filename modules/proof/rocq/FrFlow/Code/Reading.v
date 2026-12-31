@@ -494,6 +494,57 @@ Section Object.
     Reading X read_object (cls :: field_touches fs) (field_enums fs) object_kept object_made.
 End Object.
 
+(** ** An object that is not read
+
+    An object of a structure given no class (one from a library, or behind a remote call) has no fields the
+    code names. It is read as what it holds: its fields, each a name and a value, as they are. *)
+
+(** What an object holds, unread. *)
+Definition unread : Type := list (string * val).
+
+Section Unread.
+  (** The class the objects are taken to be of. *)
+  Context (cls : string).
+
+  (** An object of the class `cls` that the heap has, read as what it holds. *)
+  Definition read_unread (h : heap) (v : val) : option unread :=
+    match v with
+    | VObj (Ref c r) =>
+        match h r with
+        | Some (c', vs) => if String.eqb c cls && String.eqb c' cls then Some vs else None
+        | None => None
+        end
+    | _ => None
+    end.
+
+  (** An unread object is read the same while the objects of its class are as they were. *)
+  Lemma unread_kept h h' v x : read_unread h v = Some x -> agree [cls] h h' -> read_unread h' v = Some x.
+  Proof.
+    unfold read_unread. intros H Ha. read_cases H.
+    match goal with Ec : (_ && _) = true |- _ =>
+      destruct (andb_prop _ _ Ec) as [_ Ecls]; apply String.eqb_eq in Ecls;
+      match goal with Eh : h _ = Some _ |- _ => rewrite Ecls in Eh; rewrite (Ha _ _ _ Eh (or_introl eq_refl)) end;
+      rewrite <- Ecls at 2; rewrite Ec
+    end.
+    exact H.
+  Qed.
+
+  (** Whatever an object may hold is read of some object of the class, in a heap that has what a given heap with
+      room has. *)
+  Lemma unread_made h x : room h -> cased [] h -> exists h' v, extends h h' /\ room h' /\ read_unread h' v = Some x.
+  Proof.
+    intros [n Hn] _. pose (h2 := fun r => if Nat.eq_dec r n then Some (cls, x) else h r).
+    exists h2, (VObj (Ref cls n)). repeat split.
+    - intros r o Ho. unfold h2. destruct (Nat.eq_dec r n) as [-> |]; [| exact Ho].
+      rewrite (Hn n (le_n n)) in Ho. discriminate.
+    - exists (S n). intros r Hle. unfold h2. destruct (Nat.eq_dec r n); [lia | apply Hn; lia].
+    - unfold read_unread, h2. destruct (Nat.eq_dec n n); [| contradiction]. rewrite String.eqb_refl. reflexivity.
+  Qed.
+
+  (** Reading of an object of the class `cls` as what it holds. *)
+  Definition r_unread : reading unread := Reading unread read_unread [cls] [] unread_kept unread_made.
+End Unread.
+
 (** ** A value of one of two kinds: an enum's value, an object of one of its cases' classes *)
 
 (** No value is read both ways. *)

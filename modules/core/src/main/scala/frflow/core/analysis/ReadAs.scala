@@ -2,15 +2,17 @@ package frflow.core.analysis
 
 import cats.syntax.all.*
 import frflow.core.Theory
-import frflow.core.code.CodeTable
+import frflow.core.code.{Code, CodeTable}
 import frflow.core.name.TypeName
 import frflow.core.ty.{DataType, NumKind, Ty}
+import frflow.core.vocab.SymbolType
 
 /** How a value of the machine the code read runs on is read as a typed value (`FrFlow/Code/Reading.v`): a number
   * of any size, a number of 32 bits or fewer (an `Int`, a `Char`) or of 64 (a `Long`), each as the number it is,
   * a text, a truth value, nothing; a list, an option, a pair of what is read; a value of a domain
   * type: a record, an object of its class read field by field; an enum, an object of the class of one of its
-  * cases, or, of a case that holds nothing, the object the enum's module holds for it.
+  * cases, or, of a case that holds nothing, the object the enum's module holds for it; an object of a structure
+  * given no class: what it holds, unread.
   */
 enum ReadAs:
   case Number, Int32, Int64, Text, Truth, Nothing
@@ -23,6 +25,7 @@ enum ReadAs:
   case OptionOf(of: ReadAs)
   case PairOf(first: ReadAs, second: ReadAs)
   case Data(name: TypeName)
+  case Unread(name: TypeName)
 
 object ReadAs:
   /** The reading of a type's values; none of a type with a value the library has no reading of yet: a map, a
@@ -41,9 +44,19 @@ object ReadAs:
     case Ty.ListOf(a)             => within(t, inside)(a).map(ListOf(_))
     case Ty.OptionOf(a)           => within(t, inside)(a).map(OptionOf(_))
     case Ty.TupleOf(List(a, b))   => (within(t, inside)(a), within(t, inside)(b)).mapN(PairOf(_, _))
+    case Ty.Data(n) if unread(t).contains(n) => Some(Unread(n))
     case Ty.Data(n) if !inside(n) =>
       fields(t, n).filter(_.forall(f => within(t, inside + n)(f).nonEmpty)).as(Data(n))
     case _                        => None
+
+  /** The structures given no class, each with the class its objects are taken to be of: the structure's trait,
+    * as the code read names it.
+    */
+  def unread(t: Theory): Map[TypeName, String] = t.code.attached.toList.flatMap { (s, a) =>
+    (a.code, t.vocabulary.symbol(s).map(_.ty)) match
+      case (Code.Member(m), Some(SymbolType.Typed(Ty.FnOf(Ty.Data(n) :: _, _)))) => List(n -> m.owner)
+      case _                                                                     => Nil
+  }.toMap
 
   /** The types of what an object of a domain type holds: a record's fields; an enum's cases' fields, where the
     * class of the cases that hold nothing is known.
@@ -65,6 +78,7 @@ object ReadAs:
   /** The domain types a reading reads, each after those its fields are read as, once. */
   def data(t: Theory, r: ReadAs): List[TypeName] = r match
     case Number | Int32 | Int64 | Text | Truth | Nothing => Nil
+    case Unread(_)                                       => Nil
     case ListOf(a)                       => data(t, a)
     case OptionOf(a)                     => data(t, a)
     case PairOf(a, b)                    => (data(t, a) ++ data(t, b)).distinct

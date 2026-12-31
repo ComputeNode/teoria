@@ -196,6 +196,14 @@ Lemma closure_unmarked (T : table) (u : Anf.functions) (c : code) (f : val -> pr
   Anf.closure T u c = Some f -> pending (f arg) [].
 Proof. unfold Anf.closure, option_map; each_found; unmarked. Qed.
 
+(** A member called on an object from outside the code has no mark. *)
+Lemma outside_member_unmarked (s : sym) (on : val) (args : list val) : pending (Anf.outside_member s on args) [].
+Proof.
+  unfold Anf.outside_member. destruct s; try apply stuck_call_unmarked.
+  apply leave_unmarked, perform_unmarked.
+Qed.
+#[export] Hint Resolve outside_member_unmarked : unmarked.
+
 (** A member of an object, called, has no mark. *)
 Lemma member_unmarked (T : table) (u : Anf.functions) (s : sym) (on : val) (args : list val) :
   pending (Anf.member T u s on args) [].

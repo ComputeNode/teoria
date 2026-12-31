@@ -206,8 +206,11 @@ FrModel("Shortener")(…, shortener.define(lifted[RetiringLinks]))
 
 A structure no class is read for is `provided` (`ledger.provided`, listed in the model as a Definition is): one
 from a library or behind a remote call, known by what is assumed of it (`Node.assumption`, said of it in every
-state as a claim is). A class that holds it is read and proven from those assumptions. The model is valid; Rocq
-does not build it yet, since a structure with no class has no type in the generated modules.
+state as a claim is). A class that holds it is read and proven from those assumptions: a call of one of its
+members is a call outside the code, passed in a proof by the hypothesis that the member is the model's word of
+it and changes that object alone (`docs/SEMANTICS.md`, section 7.2). A state of such a structure is what its
+object holds, unread. That the assumptions can hold is asked of Rocq once for the model (`consistent_<i>`), and
+is proven by hand where no witness is found. An example of code that calls such a member is not run.
 
 Not built in this shape: two classes for one trait in one model.
 
@@ -229,6 +232,7 @@ per type of the model that has one:
 | `Unit` | `unit` |
 | `List[A]`, `Option[A]`, a pair | the list, option or pair of what `A` is read as |
 | a case class, the class given for a structure | a record: an object of the class, each field read |
+| a structure given no class | what its object holds, unread: its fields, each a name and a value |
 | an enum | an inductive type: an object of the class of one of its cases; of a case with no field, the object the enum's module holds for it |
 
 The code read adds, subtracts and compares `Int`s and `Long`s as the JVM does, wrapping around; a statement
@@ -428,7 +432,8 @@ the property proven is the claims of the graph above the code.
    outside the code, of which nothing is known unless the model says it. A word can be given such a method
    (`capitals.outside((s: String) => s.toUpperCase)`): it is taken to be a function of what it is given that
    changes nothing, and a statement about a class whose code calls it takes that as a hypothesis
-   (`docs/SEMANTICS.md`, section 7.1). Not built: a contract of a method that changes state; showing an example of such code in Rocq, which has no program for the method.
+   (`docs/SEMANTICS.md`, section 7.1). A structure given no class is the same for an object with state
+   (section 7.2). Not built: such a statement of a class of a library itself (an `Iterator`); showing an example of such code in Rocq, which has no program for the method.
 5. **More of code that changes state.** Not yet: a search for the schedule that breaks a contract, and a
    contract over two calls at once (a call among others is read one call at a time).
 6. **More readings.** An array, a map, a set, `Either`, a tuple of three or more: a member over one of

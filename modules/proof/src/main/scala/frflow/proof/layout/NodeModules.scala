@@ -47,7 +47,7 @@ object NodeModules:
     val declared = o.required.flatMap(x => kept(x.goal)).flatMap(lowered(l, _))
     val obligations = (o.required ++ o.tried).map(LowerObligation(l.props)(_))
     val m = module(l, o.node, NodePart.Spec, claim.toList ++ conjuncts ++ declared ++ obligations :+ Decl.MatchEqns)
-    m.copy(imports = (m.imports ++ l.ofCode(o.required.map(_.goal))).distinct)
+    m.copy(imports = (m.imports ++ l.ofCode((o.required ++ o.tried).map(_.goal))).distinct)
 
   /** The binders of a node's claim: its opaque types, then its symbols, as `LowerProp` applies it. */
   private def claimParams(l: Lowering, n: NodeId): List[LBinder] =

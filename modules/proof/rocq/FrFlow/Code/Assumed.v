@@ -10,13 +10,19 @@
     state, the library's program ends, gives a value read as `f a`, and leaves the state as it was. With it a
     call of the definition is passed as a computation of `f` (`total_function`).
 
-    Nothing here says that a definition of the JDK or of Scala's library is such a function: a statement of
-    this form is assumed where it is used. *)
+    A second statement is of a member of a structure given no class. An object of such a structure is read as
+    what it holds (`Reading.unread`). `is_member label cls given gives m`: called on an object of the class
+    `cls` that holds `fs`, with values read as `a`, the library's program ends, gives a value read as
+    `fst (m fs a)`, and leaves the object holding `snd (m fs a)` and every other object as it was
+    (`total_member`).
+
+    Nothing here says that a definition of the JDK or of Scala's library is such a function or such a member:
+    a statement of either form is assumed where it is used. *)
 
 From Stdlib Require Import String List.
 Require Import FrFlow.Jvm.Prog FrFlow.Jvm.Machine.
 Require Import FrFlow.Scala.Tree FrFlow.Scala.Program FrFlow.Scala.Value.
-Require Import FrFlow.Code.Reading FrFlow.Code.Computes.
+Require Import FrFlow.Code.Reading FrFlow.Code.ReadingFacts FrFlow.Code.Computes.
 Require Import FrFlow.Rules.Total.
 Import ListNotations.
 
@@ -58,6 +64,59 @@ Section Assumed.
     intros r σ' (-> & v & -> & Hv). exact (Hk v Hv).
   Qed.
 
+  (** The definition is the member `m` of the objects of the class `cls`: called on such an object that holds
+      `fs`, with values read as `a`, the library's program for it ends, gives a value read as `fst (m fs a)`,
+      and leaves the state with that object holding `snd (m fs a)`. *)
+  Definition is_member (cls : string) (m : unread -> A -> R * unread) : Prop :=
+    forall t σ r fs args a,
+      s_obj σ r = Some (cls, fs) ->
+      cased stated_enums (s_obj σ) -> read_params given (s_obj σ) args = Some a ->
+      exists p, library_runs label (VObj (Ref cls r) :: args) = Some p /\
+        total program_of t (others := no_others) p σ
+          (fun res σ' => σ' = set_obj σ r (cls, snd (m fs a)) /\
+             exists v, res = inr v /\ read gives (s_obj σ') v = Some (fst (m fs a))).
+
+  (** A call of a definition that is the member `m`, on an object that holds `fs`: the code goes on with a value
+      read as what `m` gives, in a state whose heap is as it was but at the object, which holds what `m`
+      leaves (`ReadingFacts.put`). *)
+  Lemma total_member {B} cls (m : unread -> A -> R * unread) t σ r fs args a (k : res -> program B)
+      (Q : B -> Machine.state code obj -> Prop) :
+    is_member cls m -> s_obj σ r = Some (cls, fs) ->
+    cased stated_enums (s_obj σ) -> read_params given (s_obj σ) args = Some a ->
+    (forall σ' v, put (s_obj σ) r (cls, snd (m fs a)) (s_obj σ') -> read gives (s_obj σ') v = Some (fst (m fs a)) ->
+       total program_of t (others := no_others) (k (inr v)) σ' Q) ->
+    total program_of t (others := no_others) (Perform (ExtCall 0 label (VObj (Ref cls r) :: args)) k) σ Q.
+  Proof.
+    intros Hm Hr Hc Ha Hk. destruct (Hm t σ r fs args a Hr Hc Ha) as (p & Hp & Hends).
+    eapply total_named; [exact Hp |]. apply total_then. eapply total_wand; [exact Hends |].
+    intros res σ' (-> & v & -> & Hv). apply (Hk _ v); [| exact Hv].
+    split; cbn; unfold upd.
+    - destruct (PeanoNat.Nat.eq_dec r r); [reflexivity | contradiction].
+    - intros r' Hne. destruct (PeanoNat.Nat.eq_dec r' r); [contradiction | reflexivity].
+  Qed.
+
+  (** A state with an object put where it already is, is the state. *)
+  Lemma set_obj_same (σ : Machine.state code obj) r o : s_obj σ r = Some o -> set_obj σ r o = σ.
+  Proof.
+    intros H. destruct σ as [th objs ext wrong]. cbn in *. unfold set_obj. cbn. f_equal.
+    apply FunctionalExtensionality.functional_extensionality. intros x. unfold upd.
+    destruct (PeanoNat.Nat.eq_dec x r) as [-> |]; [symmetry; exact H | reflexivity].
+  Qed.
+
+  (** Such a statement of a member can hold: where the library answers a call of the label at once, with a
+      value that is read as `f` of what the values given are read as, in every heap, the definition is the
+      member that gives `f` of the values given and leaves the object as it was. *)
+  Lemma member_answers (cls : string) (f : A -> R) :
+    (forall r h args a, read_params given h args = Some a ->
+       exists v, library_runs label (VObj (Ref cls r) :: args) = Some (Done (inr v)) /\
+         forall h', read gives h' v = Some (f a)) ->
+    is_member cls (fun fs a => (f a, fs)).
+  Proof.
+    intros Hanswers t σ r fs args a Hr _ Ha. destruct (Hanswers r _ args a Ha) as (v & Hruns & Hv).
+    exists (Done (inr v)). split; [exact Hruns |]. apply total_done. cbn [fst snd].
+    split; [symmetry; apply set_obj_same; exact Hr |]. exists v. split; [reflexivity | apply Hv].
+  Qed.
+
 End Assumed.
 
 (** Such a statement can hold. Where the values given are read the same in every heap, and each typed result is
@@ -87,7 +146,19 @@ Definition function_of (program_of : code -> val -> program res) (lib : library)
     (given : params A) (gives : reading R) (f : A -> R) : Prop :=
   is_function program_of (lib := lib) label given gives f.
 
+(** The statement of a member, of the library named. *)
+Definition member_of (program_of : code -> val -> program res) (lib : library) {A R : Type} (label cls : string)
+    (given : params A) (gives : reading R) (m : unread -> A -> R * unread) : Prop :=
+  is_member program_of (lib := lib) label given gives cls m.
+
 (** A call of a definition from outside, passed by what is stated of it (`fact`, an `is_function`): the goal
     is left at what follows the call, with a value read as the function's. *)
 Ltac alone_stated fact :=
   eapply total_function; [exact fact | first [solve [cbn; intros ? []] | idtac] | reflexivity |].
+
+(** A call of a member of a structure given no class, passed by what is stated of it (`fact`, an `is_member`):
+    the goal is left at what follows the call, with a value read as what the member gives, in the state with
+    the object holding what the member leaves. What the object holds is taken from what is known. *)
+Ltac alone_member fact :=
+  eapply total_member;
+    [exact fact | eassumption | first [solve [cbn; intros ? []] | idtac] | reflexivity |].

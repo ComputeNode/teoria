@@ -425,4 +425,27 @@ Section Quiet.
     destruct rhs; [rewrite Hlazy |]; exact Hread.
   Qed.
 
+  (** A member called on an object from outside the code, whose class has no definition of it: the call is the
+      definition from outside, one operation on the object and the arguments (`Anf.outside_member`). *)
+  Lemma alone_outside_member {A} owner name sig cls r (args : list val) (k : Machine.res code obj -> program A)
+      (σ : state) (Q : A -> state -> Prop) :
+    impl T cls (Member owner name sig) = None ->
+    match named T cls name with Some (ValDef _ _ _ _) => False | _ => True end ->
+    quiet (Perform (ExtCall 0 (label owner name sig) (VObj (Ref cls r) :: args)) k) σ Q ->
+    quiet (Call (Method (Member owner name sig)) (VList (VObj (Ref cls r) :: args)) k) σ Q.
+  Proof.
+    intros Himpl Hnamed H. apply alone_call.
+    match goal with |- total _ _ (and_then ?p _) _ _ =>
+      replace p with (Anf.member T u (Member owner name sig) (VObj (Ref cls r)) args)
+        by (unfold Conforms.run; rewrite coded; reflexivity)
+    end.
+    assert (class_of_object (VObj (Ref cls r)) = Some cls) as Hcls by reflexivity.
+    unfold Anf.member. rewrite Hcls, Himpl. lazy zeta beta iota.
+    assert (and_then (Anf.outside_member (Member owner name sig) (VObj (Ref cls r)) args) k
+            = Perform (ExtCall 0 (label owner name sig) (VObj (Ref cls r) :: args)) k) as E.
+    { unfold Anf.outside_member, leave, perform. cbn [and_then]. f_equal.
+      apply FunctionalExtensionality.functional_extensionality. intros [e | v]; reflexivity. }
+    destruct (named T cls name) as [d |]; [destruct d |]; try contradiction; rewrite E; exact H.
+  Qed.
+
 End Quiet.

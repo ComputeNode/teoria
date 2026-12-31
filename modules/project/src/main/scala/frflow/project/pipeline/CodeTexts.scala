@@ -28,3 +28,4 @@ object CodeTexts:
     case Code.Among(m, _)     => s"every call of the code read for ${m.value}, made among other calls"
     case Code.Scheduled(m, _) => s"the code read for ${m.value}, run among the calls a schedule gives"
     case Code.Outside(m, _)   => s"what ${m.owner}.${m.name}, from outside the code, gives: assumed a function"
+    case Code.Member(m)       => s"${m.owner}.${m.name}, of a structure given no class: known by what is assumed"
